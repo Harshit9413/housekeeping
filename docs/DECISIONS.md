@@ -27,3 +27,9 @@ Small decisions made by the team. Big ones go to the owner first.
 - **Context:** Agent teams are experimental and cost more. The master prompt says default to sub-agents.
 - **Choice:** Sub-agents.
 - **Date:** 2026-12-07
+
+## D-005 — No Ollama install, no speed test
+- **Context:** I asked if I should install Ollama (a tool that runs AI models on the laptop) and test how fast it is.
+- **Choice:** Owner said no. Do not install it. Do not run a speed test. This step is removed from the plan.
+- **Note:** Local AI models can still appear in research as options. Nothing asks the owner to install or test them.
+- **Date:** 2026-12-07
