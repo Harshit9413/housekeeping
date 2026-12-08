@@ -43,13 +43,13 @@ The full pictures are already in docs/ARCHITECTURE.md §3 (flowchart) and docs/E
 
    The message is saved before we answer, so a crash cannot lose a checkout. The catch-up poll (we ask the PMS "what changed?" on a timer) goes through steps 2–3 too, because webhooks can be lost (AGENT_CONTRACTS §5.2; poll interval AC-P4).
 2. Orchestrator: room → **Dirty** (PI-02), makes a task, starts #2 Priority, then #1 Assignment → `task_assigned`.
-3. Cleaner sees it on **E-01**, taps Start (`cleaning_started`), ticks the checklist (**E-02**), takes photos (**E-03**), taps **Finish** (`cleaning_done`). Finish is refused while a must-do item is open (R1; UI_SPEC §6). Room → **Clean** (PI-02; who sets Clean is **PI-18**).
+3. Cleaner sees it on **E-01**, taps Start (`cleaning_started`), ticks the checklist (**E-02**), takes photos (**E-03**), taps **Finish** (`cleaning_done`). Finish is refused while a must-do item is open (R1; UI_SPEC §6). Room → **Clean** (PI-02; the Orchestrator sets Clean — **PI-18, D-007**).
    - Pause: the cleaner taps Pause (`cleaning_paused`), board → Paused; Start again → Cleaning (EVENTS §3; ROOM_STATES §2). Pause reason list: UI-P4.
 4. Orchestrator starts #3 Inspection (or #4 straight away if the hotel skips inspection — R3). If inspection was skipped, the PMS later gets **Clean**, never Inspected: **Proposal — to decide (PI-04)**.
 5. What #3 gives back:
-   - **Fail** → room → **Dirty** (ROOM_STATES §3.2) → rework task → #1 again (plan §5 main flow; EVENTS §3). The fail also shows on S-03 for the supervisor (F2). Same cleaner or a new task: **PI-21**.
+   - **Fail** → room → **Dirty** (ROOM_STATES §3.2) → rework task → #1 again (plan §5 main flow; EVENTS §3). The fail also shows on S-03 for the supervisor (F2). Same task, same cleaner, failed items listed; the supervisor may reassign (**PI-21, D-007**).
    - **Needs review** → F2. A person decides.
-   - **Pass**, and the hotel does **not** require a person → room → **Inspected** (PI-02, PI-18), start #4.
+   - **Pass**, and the hotel does **not** require a person → room → **Inspected** (PI-02; PI-18, D-007), start #4.
    - **Pass**, and the hotel **does** require a person → this is **not** a final pass. It goes to S-03 and a person gives the final Pass (plan §5 #3 "Must never: give a final Pass where the hotel requires a human"; F2).
 6. #4 checks R1–R6 (ROOM_STATES §5). Ready → `room_ready` → outbox → F11. Not ready → `room_not_ready` → the board shows which rules failed.
 7. All screens update by SSE in under 5 seconds (plan §8 quality targets — Proposal in the plan).
@@ -62,14 +62,14 @@ Stayover rooms end at "Serviced", not Ready: **Proposal — to decide (PI-03)**.
 
 ```mermaid
 flowchart TD
-    A[#3 Room Inspection] -->|inspection_failed| RW[Rework task → #1 at once - F1 step 5, PI-21]
+    A[#3 Room Inspection] -->|inspection_failed| RW[Rework, same cleaner → #1 at once - F1 step 5, PI-21 D-007]
     A -->|inspection_failed| B[S-03 Review inspections]
     A -->|inspection_needs_review| B
     A -->|AI pass, hotel requires a person - FL-P1| B
     A -->|inspection_passed - no person needed| P[#4 Readiness - see F1]
     B -->|Approve: Pass| HP[Person's Pass - FL-P2]
     HP --> P
-    B -->|Approve the fail / Send back| R[Rework → #1 - PI-21]
+    B -->|Approve the fail / Send back| R[Rework → #1 - PI-21 D-007]
     B -->|Override with reason| O[Inspection counts as passed - FL-P2]
     O --> P
     O --> L[audit_log: who, when, reason]
@@ -85,7 +85,7 @@ flowchart TD
 - After a person's Pass or an override, the Orchestrator needs an event to start #4. Today only `inspection_passed` starts #4 (AGENT_CONTRACTS §7). Proposal: send the same `inspection_passed`, with `source` = `human` or `override` (DATA_MODEL `inspections.source`) — **Proposal — to decide (FL-P2)**.
 - A fail starts rework at once (plan §5 main flow; EVENTS §3). If the supervisor later overrides that fail, what happens to the rework task already sent is not written anywhere — **Proposal — to decide (FL-P3)**.
 - Override takes effect at once and the manager reviews it later: **Proposal — to decide (PI-07)**.
-- The reviewer is not the person who did the override (two-person rule, AGENT_CONTRACTS §4). A hotel with only 1 manager: **PI-20**.
+- The reviewer is not the person who did the override (two-person rule, AGENT_CONTRACTS §4). A hotel with only 1 manager: the Owner/Admin is the second person, else it waits (**PI-20, D-007**).
 
 ---
 
@@ -112,13 +112,13 @@ flowchart TD
 - Voice notes become text first (speech-to-text through the AI gateway). Provider is open (X2, PI-12).
 - #5 never makes or posts a guest charge itself; a person approves (plan §1 rule 2, §5 #5). Posting to the PMS is not in the POC (plan §9).
 - #6 never closes a task without proof when the hotel needs proof (plan §5 #6).
-- Who approves "close without proof": the manager, in M-10 — **Proposal — to decide (PI-08)**. Approver is not the person who asked (AGENT_CONTRACTS §4); only 1 manager: **PI-20**.
+- Who approves "close without proof": the manager, in M-10 — **Proposal — to decide (PI-08)**. Approver is not the person who asked (AGENT_CONTRACTS §4); only 1 manager: Owner/Admin approves, else it waits (**PI-20, D-007**).
 - **Room block:** the maintenance worker asks on **T-04** (UI_SPEC; plan §7.5 "Request room block"). Two docs differ, still open:
   - Who makes `room_blocked`: EVENTS §3 says #6 Maintenance; API_SPEC §3.5 says the block-request endpoint sends it.
   - Can a Supervisor ask for a block: API_SPEC §3.5 says yes; PERMISSIONS row 20 says no (Manager and Maintenance only).
-- Out of order or Out of service for a block: **PI-22**.
+- Out of order or Out of service for a block: by reason — repair that stops sale → OOO, short block → OOS (**PI-22, D-007**).
 - A blocked room fails R4/R5 until the repair is done (ROOM_STATES §5). `repair_done` moves the card Blocked → Pending (ROOM_STATES §2).
-- Which of these room changes are written to the PMS (Dirty after repair, Out of order, ending the block): **PI-18**. See F11.
+- Which of these room changes are written to the PMS: Out of order / Out of service, and Dirty after repair where the PMS supports it (**PI-18, D-007**; X5). Ending the block: see F11.
 - OOO end time: open (B-Q3).
 
 ---
@@ -159,7 +159,7 @@ flowchart LR
 ```
 
 - #8 never orders without a person's approval (plan §5 #8, §1 rule 2).
-- The person who decides is not the person who asked (two-person rule, AGENT_CONTRACTS §4; PERMISSIONS §3). A hotel with only 1 manager: **PI-20**.
+- The person who decides is not the person who asked (two-person rule, AGENT_CONTRACTS §4; PERMISSIONS §3). A hotel with only 1 manager: Owner/Admin approves, else it waits (**PI-20, D-007**).
 - Supervisors cannot approve purchases (plan §3).
 
 ---
@@ -180,11 +180,11 @@ flowchart TD
 ```
 
 - Screens and APIs: X-01; `POST /lost-items`, `POST /loss-reports`, `GET /loss-reports/{id}/matches`, `POST /lost-items/{id}/return-request` (UI_SPEC §8; API_SPEC §3.9).
-- Who may log a found item and ask for a return (Front Desk scope): **PI-19**.
+- Front Desk may log a found item and ask for a return; a Manager approves (**PI-19, D-007**).
 - After the holding period the item status can become `disposed` (DATA_MODEL `lost_items.status`). Who marks it, and how: **Proposal — to decide (FL-P5)**.
 - Embeddings first, then code; LLM only if needed: **Proposal — to decide (PI-13)**.
 - Only approved roles see photos and guest data (plan §5 #11 privacy; PERMISSIONS §2).
-- Never return an item without a person checking ID and approving (plan §5 #11, §1 rule 2). Approver ≠ asker (AGENT_CONTRACTS §4); only 1 manager: **PI-20**.
+- Never return an item without a person checking ID and approving (plan §5 #11, §1 rule 2). Approver ≠ asker (AGENT_CONTRACTS §4); only 1 manager: Owner/Admin approves, else it waits (**PI-20, D-007**).
 
 ---
 
@@ -242,7 +242,7 @@ flowchart TD
 
 - Name list for one hotel's phone: **Proposal — to decide (PM-P3)**.
 - 5 wrong PINs → locked 5 minutes: **Proposal — to decide (PM-P4)**.
-- Who can reset a PIN: PERMISSIONS row 24 says Manager, Supervisor, Admin; API_SPEC `/auth/pin-reset` lists only Supervisor and Admin. The docs should be aligned.
+- Who can reset a PIN: Manager, Supervisor and Admin (**PI-25, D-007**; PERMISSIONS row 24; API_SPEC `/auth/pin-reset`).
 - Hotel walls: ARCHITECTURE §4, DATA_MODEL §6.
 
 ---
@@ -289,7 +289,7 @@ flowchart TD
     H --> X
 ```
 
-- **Which events start a write-back:** `room_ready` and `room_blocked` (AGENT_CONTRACTS §7). X5 (accepted, D-006) says all 6 conditions are sent where the PMS supports them. Which room changes are written back (for example Dirty after rework or after a repair, Clean, Inspected, the end of a block): **PI-18**.
+- **Which events start a write-back:** `room_ready` and `room_blocked` (AGENT_CONTRACTS §7). X5 (accepted, D-006) says all 6 conditions are sent where the PMS supports them. Which room changes are written back: Clean, Inspected, Out of order / Out of service and Ready; our own Dirty where the PMS supports it (**PI-18, D-007**; X5). The end of a block: see the open list below.
 - Ready is sent as Clean or Inspected (hotel setting, plan §4). If inspection was skipped: always Clean — **Proposal — to decide (PI-04)**.
 - **Retry waits** (for example 1, 2, 4, 8, 16 s, from research B §5) and the number of tries: **Proposal — to decide (AC-P2)**. Not settled.
 - **Before each retry, read the PMS status first.** If it already shows our value, stop (AGENT_CONTRACTS §5.4, research C).
@@ -337,18 +337,18 @@ Each line: what starts it → what happens → screen/API. Source in brackets.
 
 These are in the plan or design docs, but no flow is written because the rule itself is still open:
 - Stayover, pickup and deep-clean tasks (PI-03; ROOM_STATES §4).
-- Out of service, and ending an Out of order block, including telling the PMS (PI-22, PI-18; EVENTS `pms.room_unblocked` is inbound only).
+- Out of service, and ending an Out of order block, including telling the PMS (PI-22 and PI-18 decided in D-007; how the block ends is still open; EVENTS `pms.room_unblocked` is inbound only).
 - Room move and DND sent by the PMS (`pms.room_move`, `pms.dnd_on/off` — EVENTS §2, B-Q6).
 - PMS down for a long time on the way in: only the catch-up poll is designed (AGENT_CONTRACTS §5.2, AC-P4).
 - The job that deletes photos after `delete_after` (plan §8).
 - Admin setup and readiness-rule versions (A-01 … A-06; UI-P5).
-- The 50-photo AI quality test needs the owner's approval first (**PI-23**).
+- The 50-photo AI quality test needs the owner's approval first (**PI-23, D-007**).
 
 ---
 
 ## Open points in this file
 
-From other files (listed in their home files): PI-03, PI-04, PI-06, PI-07, PI-08, PI-09, PI-12, PI-13, PI-18, PI-19, PI-20, PI-21, PI-22, PI-23, PM-P1, PM-P3, PM-P4, API-P5, AC-P1, AC-P2, AC-P4, UI-P4, UI-P5, B-Q3, B-Q6, X2, the offline clash window size.
+From other files (listed in their home files): PI-03, PI-04, PI-06, PI-07, PI-08, PI-09, PI-12, PI-13, PM-P1, PM-P3, PM-P4, API-P5, AC-P1, AC-P2, AC-P4, UI-P4, UI-P5, B-Q3, B-Q6, X2, the offline clash window size.
 
 New, found while writing flows (all **Proposal — to decide**):
 
@@ -362,4 +362,4 @@ New, found while writing flows (all **Proposal — to decide**):
 | FL-P6 | Staff intake: does damage skip #5? Where does "other" go? | Damage always goes through #5 (`damage_reported`); "other" goes to the supervisor. |
 | FL-P7 | When do repeated 429 or a second 401 give up? | They count as tries and end in `pms_writeback_failed`. |
 
-Cross-doc differences found (not fixed here; FLOWS does not own these files): `room_blocked` producer (EVENTS vs API_SPEC), Supervisor block request (API_SPEC vs PERMISSIONS row 20), rush senders (EVENTS vs PERMISSIONS row 2), PIN reset by Manager (PERMISSIONS row 24 vs API_SPEC), ARCHITECTURE.md §4 "answer the PMS first, then do the work" wording.
+Cross-doc differences found (not fixed here; FLOWS does not own these files): `room_blocked` producer (EVENTS vs API_SPEC), Supervisor block request (API_SPEC vs PERMISSIONS row 20), rush senders (EVENTS vs PERMISSIONS row 2), ARCHITECTURE.md §4 "answer the PMS first, then do the work" wording.

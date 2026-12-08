@@ -161,7 +161,7 @@ Plan §7: offline actions are queued; a clash keeps the latest valid action and 
 
 Owner split (O2 — accepted): **ai-engineer** builds the set and scores it; **qa-engineer** checks the result and reports it.
 
-**Owner approval first (PI-23 — open):** the owner said no model tests until he approves them. So before Phase 4 runs the 50-photo check (or times it), we ask the owner for explicit approval. Until then, every test uses the fake AI gateway only.
+**Owner approval first (PI-23, accepted D-007):** the owner said no model tests until he approves them. So before Phase 4 runs the 50-photo check (or times it), we ask the owner for explicit approval. Until then, every test uses the fake AI gateway only.
 
 | Point | What | Source |
 |---|---|---|
@@ -311,4 +311,4 @@ Plan §8 targets in P7: screen update ≤ 5 s (`live-board.spec.ts`); AI photo a
 | M9 | Reference phone |
 | PI-10, PI-14 | Photo licences; floor split |
 | X2 | AI provider (decides which AI the 50-photo test scores) |
-| PI-23 | Owner's explicit approval before the live 50-photo check (open) |
+| PI-23 | Owner's explicit approval before the live 50-photo check (rule accepted in D-007; the approval itself is still to come) |

@@ -53,3 +53,20 @@ Small decisions made by the team. Big ones go to the owner first.
 - **Still open (owner decides):** X1 Redis or Postgres queue; X2 AI provider (Anthropic or local model; a local model is blocked by D-005); X9 book author (A-Q1); the 9 open decisions in plan §10; PI-01…PI-17; P1–P17 in the big report.
 - **Note:** docs/PROJECT_PLAN.md is not edited. Where it differs from this decision, this decision wins.
 - **Date:** 2026-12-07
+
+## D-007 — Owner accepts the suggested answers for PI-18 … PI-26
+- **Context:** The re-check on 2026-12-08 found 9 more gaps (PI-18 … PI-26 in docs/PLAN_ISSUES.md). Each had a suggested answer. Owner said: "approved. Also, use your suggested answers for PI-18 to PI-26. Please document all nine decisions before implementation."
+- **Choice (accepted):**
+  - PI-18: The Orchestrator sets **Clean** (cleaning finished) and **Inspected** (inspection passed). These are not "ready". Only agent #4 sets **Ready**. Our system writes Clean, Inspected, Out of order / Out of service and Ready back to the PMS.
+    - **Dirty note:** the accepted text does not name Dirty. X5 (D-006) still holds: all 6 conditions are sent where the PMS supports them. So a Dirty that our system sets itself (rework, repair done) is also written back where the PMS supports it. The owner can change this.
+  - PI-19: Front Desk can create a found-item record (a guest reports it at the desk) and ask for a return. A Manager approves the return (plan §1 rule 2).
+  - PI-20: Two-person approval: if the hotel has only one Manager, the Owner/Admin is the second person. If there is no second person, the action waits.
+  - PI-21: After a failed inspection, the same task goes back to the same cleaner as "rework", with the failed items listed. The supervisor may give it to someone else.
+  - PI-22: A room block carries a reason. A repair that stops the room being sold → Out of order. A short block (for example a deep clean or a small fix) → Out of service.
+  - PI-23: Before Phase 4 runs the 50-photo AI check, ask the owner for clear approval. Until then, tests use only the fake AI gateway (D-005).
+  - PI-24: Live screen updates use SSE (server-sent events: the server pushes updates one way). API-P10.
+  - PI-25: PIN reset is in the POC. Manager, Supervisor and Admin can reset a PIN (screen S-06).
+  - PI-26: Admin creates the Ready rule set (R1–R6). The Manager changes the values for their own hotel. PM-P5.
+- **Still open:** PI-01 … PI-17 and the items in D-006 "Still open".
+- **Note:** docs/PROJECT_PLAN.md is not edited. Where it differs from this decision, this decision wins.
+- **Date:** 2026-12-08

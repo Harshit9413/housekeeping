@@ -101,7 +101,7 @@ All paths start with `/api/v1`. ✓ = allowed. "Own" = own records only. Blank =
 | POST | /auth/pin-login | Name + PIN → cookie; lock after 5 tries | | | | ✓ | ✓ | | plan §3, research I |
 | POST | /auth/logout | End the session | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | research I |
 | GET | /auth/me | Who am I, my hotel, my role, my language | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | MASTER_PROMPT §10 P1 ("sees only its own screens") |
-| POST | /auth/pin-reset | Reset a staff PIN (**Proposal — to decide**: the plan does not name a PIN reset) | ✓ | ✓ | | | | ✓ | research I, PERMISSIONS.md row 24 |
+| POST | /auth/pin-reset | Reset a staff PIN (the plan does not name a PIN reset; in the POC for Manager, Supervisor, Admin — **PI-25, D-007**) | ✓ | ✓ | | | | ✓ | research I, PERMISSIONS.md row 24 |
 
 ### 3.2 Rooms and board
 
@@ -164,7 +164,7 @@ Every phone write here carries `client_action_id`, `action_time` (phone clock) a
 | PATCH | /repairs/{id}/status | Accepted → In progress → Waiting for parts → Done | ✓ | | | | Own | | plan §7.5, PERMISSIONS.md row 20 |
 | POST | /repairs/{id}/photos | Before / after photo | | | | | Own | | plan §7.5 |
 | POST | /repairs/{id}/close-without-proof | Asks a person to approve (goes to approvals) | | | | | Own | | plan §1 rule 2, PI-08 |
-| POST | /rooms/{id}/block-request | Ask to block a room, **with a reason** → `room_blocked`. Out of order or Out of service by reason (PI-22, open). | ✓ | | | | Own | | plan §7.5, §5 #6, PERMISSIONS.md row 20, PI-22 |
+| POST | /rooms/{id}/block-request | Ask to block a room, **with a reason** → `room_blocked`. Out of order or Out of service by reason (PI-22, D-007). | ✓ | | | | Own | | plan §7.5, §5 #6, PERMISSIONS.md row 20, PI-22 |
 
 - "Done" is refused without an after-photo **when the hotel setting asks for it** (plan §7.5).
 - Maintenance can **never** change cleaning status (plan §3).
@@ -205,10 +205,10 @@ Supervisor cannot buy anything (plan §3).
 | Method | Path | What it does | M | S | FD | St | Mt | A | Source |
 |---|---|---|---|---|---|---|---|---|---|
 | POST | /lost-items | Log a found item (photo, room, note) | ✓ | ✓ | | ✓ | | | plan §5 #11 |
-| GET | /lost-items | List, with holding-period reminders | ✓ | ✓ | ✓ | | | | plan §5 #11, MASTER_PROMPT §10 P6; FD: PI-19 (open) |
-| POST | /loss-reports | Guest says they lost something | ✓ | | ✓ | | | | plan §5 #11, PERMISSIONS.md row 10; FD: PI-19 (open) |
-| GET | /loss-reports/{id}/matches | Possible matches (pgvector, then code score) | ✓ | | ✓ | | | | PI-13 — Proposal — to decide; FD: PI-19 (open) |
-| POST | /lost-items/{id}/return-request | Ask to return → approvals. ID check is **logged, the ID image is never stored.** | ✓ | | ✓ | | | | plan §8, MASTER_PROMPT §14; FD: PI-19 (open) |
+| GET | /lost-items | List, with holding-period reminders | ✓ | ✓ | ✓ | | | | plan §5 #11, MASTER_PROMPT §10 P6; FD: PI-19 (D-007) |
+| POST | /loss-reports | Guest says they lost something | ✓ | | ✓ | | | | plan §5 #11, PERMISSIONS.md row 10; FD: PI-19 (D-007) |
+| GET | /loss-reports/{id}/matches | Possible matches (pgvector, then code score) | ✓ | | ✓ | | | | PI-13 — Proposal — to decide; FD: PI-19 (D-007) |
+| POST | /lost-items/{id}/return-request | Ask to return → approvals. ID check is **logged, the ID image is never stored.** | ✓ | | ✓ | | | | plan §8, MASTER_PROMPT §14; FD: PI-19 (D-007) |
 
 ### 3.10 Approvals
 
@@ -219,7 +219,7 @@ Supervisor cannot buy anything (plan §3).
 | POST | /approvals/{id}/reject | Reject, with a reason | ✓ | | | | | | plan §1 rule 2 |
 
 - **Two-person rule:** the approver is not the requester. Same person → 403. (research C, NIST)
-- **Only one manager (PI-20, open):** the Owner/Admin is the second person; if there is none, the action waits.
+- **Only one manager (PI-20, D-007):** the Owner/Admin is the second person; if there is none, the action waits.
 - Nothing is ever approved by itself (MASTER_PROMPT §14).
 - Guest charges are only **recorded** in the POC, not posted to the PMS (plan §9 "not in the POC"; plan §10 decision 8 open). #5 never creates or posts a charge (plan §5 #5).
 - Inspection overrides are **reviewed after**, not approved first (PI-07 — Proposal — to decide).
@@ -243,7 +243,7 @@ Supervisor cannot buy anything (plan §3).
 | CRUD | /admin/hotels | Hotels, time zone | | | | | | ✓ | plan §3, §6 |
 | CRUD | /admin/users | Users, roles, PINs | | | | | | ✓ | plan §3 |
 | CRUD | /admin/rooms | Rooms, floors, room types | | | | | | ✓ | plan §3, PI-15 |
-| CRUD | /admin/readiness-rules | R1–R6 settings per hotel. Who creates vs who changes values: PM-P5 (Proposal — to decide). | ✓ | | | | | ✓ | plan §4, §10 decision 7, PERMISSIONS.md rows 22–23 |
+| CRUD | /admin/readiness-rules | R1–R6 settings per hotel. Admin creates the rule set; the Manager changes the values (PM-P5 / PI-26, D-007). | ✓ | | | | | ✓ | plan §4, §10 decision 7, PERMISSIONS.md rows 22–23 |
 | CRUD | /admin/checklists | Checklists per cleaning type | ✓ | | | | | ✓ | MASTER_PROMPT §10 P3 |
 | PATCH | /admin/settings | Hotel settings (after-photo needed, inspection skip, credit limit) | ✓ | | | | | ✓ | plan §3, §7.5 |
 
@@ -292,7 +292,7 @@ Supervisor screen for failed writes: `GET /api/v1/pms/writeback-failures` (M, S)
 
 ## 6. Live updates (SSE)
 
-**SSE is a Proposal — to decide (API-P10).** Plan §6 says "WebSocket or SSE".
+**SSE is accepted (API-P10 / PI-24, D-007).** Plan §6 says "WebSocket or SSE".
 
 `GET /api/v1/events/stream` — SSE (server-sent events: one-way live messages from the server to the browser).
 
@@ -335,9 +335,7 @@ Message types (**Proposal — to decide (API-P6)**): `room.changed`, `task.chang
 | API-P7 | Rate limit numbers |
 | API-P8 | Keep the app-level hotel check next to RLS (research I) |
 | API-P9 | Supervisor inspection photo upload route |
-| API-P10 | SSE vs WebSocket (plan §6 says "WebSocket or SSE") |
 | API-P11 | AI route paths (staff intake, voice note) |
-| PM-P5 | Manager vs Admin over the Ready rules (PERMISSIONS.md) |
-| PI-03, PI-04, PI-06, PI-07, PI-08, PI-09, PI-13, PI-19, PI-20, PI-22 | See PLAN_ISSUES.md |
+| PI-03, PI-04, PI-06, PI-07, PI-08, PI-09, PI-13 | See PLAN_ISSUES.md |
 | B-Q11 | Apaleo webhook signing |
 | X1 | Redis or Postgres queue (affects the worker, not the paths) |

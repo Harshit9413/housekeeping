@@ -62,8 +62,8 @@ flowchart LR
     MOCK[Mock PMS or real PMS] -- webhook + catch-up poll --> PMSA
     O -- outbox --> PMSA
     PMSA -- write-back with retries --> MOCK
-    API -- live updates - SSE or WebSocket, open --> W
-    API -- live updates - SSE or WebSocket, open --> P
+    API -- live updates - SSE, D-007 --> W
+    API -- live updates - SSE, D-007 --> P
 ```
 
 ## 3. Main flow: PMS checkout → "ready" in the PMS (plan §5, MASTER_PROMPT §9)
@@ -125,10 +125,10 @@ For the POC we trace in our own tables, not OpenTelemetry:
 - Every screen string lives in translation files. Second language is Open (plan §10 decision 6).
 - Photos: rooms only, never people; kept 90 days by default; ID images never stored.
 - Login: email + password on the web; PIN + name picker on shared phones. Passwords and PINs are hashed (plan §8). Argon2id is **Proposal — to decide** (research I, OWASP).
-- Live updates: plan §6 says "WebSocket or SSE". SSE with cookie login is **Proposal — to decide** (research F, I).
+- Live updates: plan §6 says "WebSocket or SSE". SSE with cookie login — **accepted (PI-24, D-007)** (research F, I).
 - Targets: screens update in under 5 seconds; the AI photo check answers in under 30 seconds.
 - POC: 1 demo hotel (50 rooms, 3 floors) and a mock PMS. Seed data has a second hotel for wall tests.
 
 ## 7. Open points
 
-X1 (queue), X2 (AI provider), plan §10 decisions 1–9 (incl. photo storage and hosting), PI-13 (Lost and Found matching), SSE or WebSocket for live updates (plan §6), Argon2id (research I), P1 (merge agents into modules — not decided; the plan's 12 agents stand). TR-P1 (planned code folders, see [TRACEABILITY.md](TRACEABILITY.md)).
+X1 (queue), X2 (AI provider), plan §10 decisions 1–9 (incl. photo storage and hosting), PI-13 (Lost and Found matching), Argon2id (research I), P1 (merge agents into modules — not decided; the plan's 12 agents stand). TR-P1 (planned code folders, see [TRACEABILITY.md](TRACEABILITY.md)).

@@ -15,7 +15,7 @@ Words used: *contract* = the fixed promise of what an agent takes in and gives b
 1. **Only the Orchestrator starts an agent.** Agents never call each other.
 2. **One input, one output.** The output is a result, or an error with a reason.
 3. **Agents return events.** They do not send them. The Orchestrator saves them in the outbox and decides what runs next.
-4. **Each agent changes only its own data.** Only #4 Room Readiness sets Ready. Other room conditions are set by the Orchestrator from events (**Proposal — to decide PI-02 and PI-18**; docs/ROOM_STATES.md §3.2).
+4. **Each agent changes only its own data.** Only #4 Room Readiness sets Ready. Other room conditions are set by the Orchestrator from events (**Proposal — to decide PI-02**; Clean and Inspected: PI-18 accepted, D-007; docs/ROOM_STATES.md §3.2).
 5. **Every run is logged** in `agent_runs`: input ID, result or error, time, model, tokens, cost. Personal data is masked.
 6. **Idempotent.** The same event twice does no double work (UNIQUE on `agent_runs (hotel_id, agent_name, input_event_id)`; `processed_events`, DM-P6).
 7. **"Needs review" instead of a guess.** See §3.
@@ -152,7 +152,7 @@ Order of steps (research D, own recommendation):
 ### 5.4 Outbound: write-back
 
 - Triggered **only** by status events from the outbox. No agent calls the adapter.
-- Which events cause a write-back (**Proposal — to decide PI-18**): `room_ready` (Clean or Inspected), `cleaning_done` (Clean), `inspection_passed` (Inspected), `room_blocked` (Out of order or Out of service — PI-22). Plan §6 also lists **Dirty**; whether our own Dirty (rework, `repair_done`) is sent is open in PI-18. The PMS's own automatic Dirty is never answered (B-Q7, below).
+- Which events cause a write-back (**PI-18, accepted D-007**): `room_ready` (Clean or Inspected), `cleaning_done` (Clean), `inspection_passed` (Inspected), `room_blocked` (Out of order or Out of service — PI-22, D-007). Plan §6 also lists **Dirty**: X5 (D-006) still applies, so our own Dirty (rework, `repair_done`) is sent where the PMS supports it (D-007 note; the owner can change this). The PMS's own automatic Dirty is never answered (B-Q7, below).
 - Sends **all 6 conditions where the PMS supports them** (X5, D-006).
 - What each condition is called in each PMS: **the mapping table in docs/ROOM_STATES.md §6**. Not repeated here.
 - Clean or Inspected for Ready: hotel setting (plan §4). If inspection was skipped, always send **Clean** (**Proposal — to decide PI-04**).
@@ -191,7 +191,7 @@ Order of steps (research D, own recommendation):
 
 - **Input:** the ordered room list from #2; staff on shift; load (room credits by room type and cleaning type — needs PI-15); floors; per-person limits.
 - **Runs when:** start of shift, checkout, absence, `inspection_failed`, supervisor request (plan §5).
-- **Output:** list of room → employee, each with a reason. Rework goes to the **same cleaner**; the supervisor may reassign (**Proposal — to decide PI-21**). Writes `assignments`.
+- **Output:** list of room → employee, each with a reason. Rework goes to the **same cleaner**; the supervisor may reassign (**PI-21, accepted D-007**). Writes `assignments`.
 - **Events:** `task_assigned`.
 - **Must never:** go over the per-person limit; assign someone who is absent; move a room that is being cleaned without supervisor OK.
 - **Tests:** `test_assignment_never_exceeds_limit`, `test_assignment_skips_absent_staff`, `test_assignment_does_not_move_room_in_cleaning_without_ok`, `test_rework_goes_to_same_cleaner`.
@@ -323,7 +323,7 @@ From docs/EVENTS.md ("What the Orchestrator does next"). Shown here so each agen
 | `item_found`, `loss_reported` | #11 |
 | `room_blocked` | room → Out of order or Out of service (PI-22) |
 | `room_not_ready` | no agent — show failed rules on the board |
-| `room_ready`, and the condition changes listed in §5.4 | PMS write-back (§5.4; which ones: PI-18); `room_ready` also updates all screens |
+| `room_ready`, and the condition changes listed in §5.4 | PMS write-back (§5.4; which ones: PI-18, D-007); `room_ready` also updates all screens |
 | `pms_writeback_failed` | no agent — show to the supervisor (stored: DM-P10) |
 | schedule / request | #10, #12 |
 
@@ -338,7 +338,7 @@ From docs/EVENTS.md ("What the Orchestrator does next"). Shown here so each agen
 | AC-P3 | default AI score threshold | Proposal — to decide |
 | AC-P4 | catch-up poll interval | Proposal — to decide |
 | AC-P5 | webhook timestamp tolerance (research D suggests 5 minutes) | Proposal — to decide |
-| PI-02, PI-04, PI-07, PI-08, PI-11, PI-12, PI-13, PI-15, PI-16, PI-18, PI-21, PI-22 | see docs/PLAN_ISSUES.md | Proposal — to decide |
+| PI-02, PI-04, PI-07, PI-08, PI-11, PI-12, PI-13, PI-15, PI-16 | see docs/PLAN_ISSUES.md | Proposal — to decide |
 | DM-P1, DM-P5, DM-P6, DM-P10 | AI limit column, pms_events, processed_events, failed write-backs (docs/DATA_MODEL.md) | Proposal — to decide |
 | X1 | Redis or Postgres queue — contracts here work with either | Owner decides |
 | X2 | AI provider — sets the cost of AI agents | Owner decides |

@@ -24,7 +24,7 @@ Date: 2026-12-07. Easy meanings for words used in our docs. A–Z.
 | Catch-up poll | A timed check where we ask the PMS "what changed?", in case a message was lost. |
 | Circuit breaker | When the AI keeps failing, we stop calling it for a while (AGENT_CONTRACTS.md). |
 | Clash | Two people changed the same room while one phone was offline. |
-| Clean | Room condition: cleaned, inspection not yet passed. Set by the Orchestrator (PI-18, open). |
+| Clean | Room condition: cleaned, inspection not yet passed. Set by the Orchestrator (PI-18, D-007). |
 | Cleaning | Board step: the cleaner is working in the room (plan §4). |
 | Cleaning type | Kind of clean: Departure clean, Stayover clean, Pickup, Deep clean. Each has its own checklist and time (plan §4). |
 | Condition | How clean the room is (Dirty, Pickup, Clean, Inspected, OOO, OOS). Ours. |
@@ -50,7 +50,7 @@ Date: 2026-12-07. Easy meanings for words used in our docs. A–Z.
 | Hotel walls | Our name for keeping each hotel's data hidden from other hotels. |
 | i18next | Library for screen text in many languages. |
 | Idempotency key | A unique label on a message. If we see the same label twice, we do the work only once. |
-| Inspected | Room condition: passed inspection (by AI #3 or a supervisor). Set by the Orchestrator (PI-18, open). Not yet Ready: only agent #4 sets Ready. |
+| Inspected | Room condition: passed inspection (by AI #3 or a supervisor). Set by the Orchestrator (PI-18, D-007). Not yet Ready: only agent #4 sets Ready. |
 | Inspecting | Board step: the room is being checked (AI #3 or a supervisor) (plan §4). |
 | Late checkout | The guest leaves later than normal. |
 | LLM | Large language model: an AI that reads and writes text. |
@@ -61,7 +61,7 @@ Date: 2026-12-07. Easy meanings for words used in our docs. A–Z.
 | Offline | The phone has no internet. Actions are saved and sent later. |
 | OHIP | Oracle Hospitality Integration Platform: the way to link to OPERA. Costs money. |
 | OOO (Out of order) | Room cannot be used and is removed from the rooms that can be sold. |
-| OOS (Out of service) | Room can still be sold but is not given out for now. Used for a short block; OOO for a repair that stops sale (PI-22, open). |
+| OOS (Out of service) | Room can still be sold but is not given out for now. Used for a short block; OOO for a repair that stops sale (PI-22, D-007). |
 | Orchestrator | Plain code that runs the flow. The only part that starts agents. |
 | Outbox | A table where an event is saved in the same database step as the change, so it is never lost. |
 | Override | A supervisor changes an AI result, with a reason. |
@@ -91,11 +91,11 @@ Date: 2026-12-07. Easy meanings for words used in our docs. A–Z.
 | Serviced | Proposed end state for a stayover room (PI-03). |
 | SQLAlchemy | Python tool to talk to the database. |
 | Staff intake | Optional: a cleaner types or speaks a message; AI turns it into a typed request; the cleaner confirms (plan §5). |
-| SSE (server-sent events) | One-way live messages from the server to the screen. **Proposal — to decide**: plan §6 says "WebSocket or SSE". |
+| SSE (server-sent events) | One-way live messages from the server to the screen. Plan §6 says "WebSocket or SSE"; the owner chose SSE (PI-24, D-007). |
 | Stayover | The guest stays another night; daily service. |
 | testcontainers | Tool that starts a real database just for tests. |
 | Tracing | Recording each step of work so we can see what happened later. |
-| Two-person rule | The person who approves must not be the person who asked (research C). With only one manager: PI-20 (open). |
+| Two-person rule | The person who approves must not be the person who asked (research C). With only one manager: the Owner/Admin is the second person, else the action waits (PI-20, D-007). |
 | UTC | World standard time. We store all times in it. |
 | Vacant | No guest in the room. |
 | VD / VC / VI / OD / OC / OI | Short labels (Vacant Dirty, Vacant Clean...). Only labels; we do not store them. |

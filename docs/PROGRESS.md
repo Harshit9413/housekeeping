@@ -9,7 +9,7 @@
 | P0-T05 | 0 | Research topics A–I + summary | researcher | done | docs/research/, docs/RESEARCH_SUMMARY.md | — | 2026-12-07 | Awaiting owner review; no plan changes |
 | P0-T06 | 0 | Planning documents | architect, docs-writer | done | docs/, CLAUDE.md, docs/FLOWS.md, docs/TRACEABILITY.md | test-name cross-check | 2026-12-08 | |
 | P0-T07 | 0 | Phase files, phase logs and phase checker | project-manager | done | docs/PHASES.md, docs/phases/, logs/, docs/evidence/, scripts/check_phases.py | check_phases.py --self-test | 2026-12-08 | |
-| P0-T08 | 0 | Simple Report + 10-line plan summary; wait for "approved" | project-manager | todo | — | — | 2026-12-07 | |
+| P0-T08 | 0 | Simple Report + 10-line plan summary; wait for "approved" | project-manager | done | docs/DECISIONS.md (D-007), logs/phase-0/2026-12-08-session.md | check_phases.py | 2026-12-08 | Owner said "approved"; PI-18 … PI-26 accepted (D-007) |
 | P1-T01 | 1 | Repo folders (api, worker, web, tests) | devops-engineer | todo | — | — | 2026-12-08 | |
 | P1-T02 | 1 | Docker Compose: api, worker, db (PostgreSQL 18 + pgvector), queue store (Redis or Postgres — X1 open), web | devops-engineer | todo | — | — | 2026-12-08 | |
 | P1-T03 | 1 | FastAPI skeleton with a health check | backend-engineer | todo | — | — | 2026-12-08 | |

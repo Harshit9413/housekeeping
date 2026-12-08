@@ -46,14 +46,14 @@ Default idempotency key (**Proposal — to decide**): `event_name + hotel_id + r
 | `task_assigned` | Proposal — to decide (plan §5 #1 output) | #1 Room Assignment | hotel_id, task_id, room_id, staff_id, cleaning_type | task_id + staff_id + task version | Board and phone update |
 | `cleaning_started` | Proposal — to decide (board flow §4) | Staff app via API | hotel_id, task_id, room_id, staff_id, action_time, seen_version | task_id + "started" + seen_version | Board → Cleaning |
 | `cleaning_paused` | Proposal — to decide (board side state) | Staff app via API | hotel_id, task_id, reason, action_time, seen_version | task_id + "paused" + seen_version | Board → Paused |
-| `cleaning_done` | Proposal — to decide (board flow §4) | Staff app via API | hotel_id, task_id, room_id, checklist_ids, photo_refs, action_time, seen_version | task_id + "done" + seen_version | Room → Clean and write Clean to the PMS (**Proposal — to decide PI-18**); start #3 Inspection (or #4 if inspection skipped) |
-| `inspection_passed` | Proposal — to decide (plan §5 #3 Pass) | #3 Room Inspection | hotel_id, task_id, room_id, score, rules_fired | task_id + inspection_id | Room → Inspected and write Inspected to the PMS (**Proposal — to decide PI-18**); start #4 Readiness |
-| `inspection_failed` | **Plan** (§5) | #3 Room Inspection | hotel_id, task_id, room_id, reasons | task_id + inspection_id | Rework: the same task goes back to the same cleaner with the failed items listed; the supervisor may reassign (**Proposal — to decide PI-21**); start #1 |
+| `cleaning_done` | Proposal — to decide (board flow §4) | Staff app via API | hotel_id, task_id, room_id, checklist_ids, photo_refs, action_time, seen_version | task_id + "done" + seen_version | Room → Clean and write Clean to the PMS (**PI-18, D-007**); start #3 Inspection (or #4 if inspection skipped) |
+| `inspection_passed` | Proposal — to decide (plan §5 #3 Pass) | #3 Room Inspection | hotel_id, task_id, room_id, score, rules_fired | task_id + inspection_id | Room → Inspected and write Inspected to the PMS (**PI-18, D-007**); start #4 Readiness |
+| `inspection_failed` | **Plan** (§5) | #3 Room Inspection | hotel_id, task_id, room_id, reasons | task_id + inspection_id | Rework: the same task goes back to the same cleaner with the failed items listed; the supervisor may reassign (**PI-21, D-007**); start #1 |
 | `inspection_needs_review` | Proposal — to decide (plan §5 "Needs review"; X6) | #3 Room Inspection | hotel_id, task_id, score, rules_fired | task_id + inspection_id | Ask the supervisor |
 | `damage_reported` | Proposal — to decide (plan §5 #5 input) | Staff app via API | hotel_id, room_id, staff_id, photo_refs, note_or_voice_ref | report_id | Start #5 Damage Triage |
 | `repair_requested` | **Plan** (§5) | #5 Damage Triage (or staff intake) | hotel_id, room_id, issue_id, severity, blocks_room | issue_id | Start #6 Maintenance |
-| `room_blocked` | Proposal — to decide (PI-02; plan §5 #6 "request block") | #6 Maintenance, or the API when Maintenance (or a Manager) asks for a block: `POST /rooms/{id}/block-request` (plan §3, §7.5; docs/API_SPEC.md). Which of the two writes the event: Proposal — to decide | hotel_id, room_id, issue_id, kind (OOO/OOS), expected_end (B-Q3) | issue_id + "block" | Room → Out of order or Out of service, by `kind`: a repair that stops sale → OOO, a short block → OOS (**Proposal — to decide PI-22**); write to PMS (PI-18) |
-| `repair_done` | **Plan** (§5) | #6 Maintenance | hotel_id, room_id, issue_id, evidence_ref (or approval_id) | issue_id + "done" | Room → Dirty (PI-02); new cleaning task. Write Dirty to the PMS? Plan §6 lists Dirty for write-back, but the PI-18 proposal list leaves it out (**to decide in PI-18**) |
+| `room_blocked` | Proposal — to decide (PI-02; plan §5 #6 "request block") | #6 Maintenance, or the API when Maintenance (or a Manager) asks for a block: `POST /rooms/{id}/block-request` (plan §3, §7.5; docs/API_SPEC.md). Which of the two writes the event: Proposal — to decide | hotel_id, room_id, issue_id, kind (OOO/OOS), expected_end (B-Q3) | issue_id + "block" | Room → Out of order or Out of service, by `kind`: a repair that stops sale → OOO, a short block → OOS (**PI-22, D-007**); write to PMS (PI-18, D-007) |
+| `repair_done` | **Plan** (§5) | #6 Maintenance | hotel_id, room_id, issue_id, evidence_ref (or approval_id) | issue_id + "done" | Room → Dirty (PI-02); new cleaning task. Write Dirty to the PMS where the PMS supports it (plan §6, X5; D-007 note on PI-18) |
 | `room_ready` | **Plan** (§5) | #4 Room Readiness **only** | hotel_id, room_id, task_id, rule_set_version, pms_condition (Clean/Inspected) | room_id + task_id + rule_set_version | Write to PMS; update all screens |
 | `room_not_ready` | Proposal — to decide | #4 Room Readiness | hotel_id, room_id, failed_rules | room_id + task_id + rule_set_version | Show failed rules on the board |
 | `linen_delivered` | **Plan** (§5) | #9 Laundry (only with a handover record) | hotel_id, batch_id, items, handover_id | batch_id + handover_id | Start #7 Linen Inventory |
@@ -102,9 +102,6 @@ sequenceDiagram
 ## 6. Open points
 
 - Every event marked "Proposal — to decide" above.
-- PI-18: who sets Clean and Inspected, and which changes are written back to the PMS (incl. Dirty after `repair_done`).
-- PI-21: rework after a failed inspection.
-- PI-22: Out of order vs Out of service for `room_blocked`.
 - AC-P2: retry wait times and max tries.
 - B-Q6: room move and late checkout events (many PMS messages not verified).
 - The exact idempotency key format.

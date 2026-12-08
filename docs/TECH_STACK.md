@@ -17,7 +17,7 @@ The plan's stack (plan §6, MASTER_PROMPT §9) is itself a **proposal**. Items s
 | Search by meaning | pgvector | 0.8.7 | For #11 Lost and Found |
 | Password/PIN storage | Argon2id — **Proposal — to decide** | — | Plan §8 only says "hashed passwords". Argon2id is research I's advice (OWASP). Plus a lock after too many wrong PINs |
 | Photo clean-up | Pillow ImageOps (re-save the image) | — | Removes location data (EXIF) |
-| Live updates | SSE (one-way live messages) with cookie login — **Proposal — to decide** | — | Plan §6 says "WebSocket or SSE"; no decision yet. SSE is research F/I's advice. The browser's SSE tool cannot send a login header |
+| Live updates | SSE (one-way live messages) with cookie login — **accepted (PI-24, D-007)** | — | Plan §6 says "WebSocket or SSE"; owner chose SSE (D-007). SSE is research F/I's advice. The browser's SSE tool cannot send a login header |
 
 ## 2. Frontend (screens)
 

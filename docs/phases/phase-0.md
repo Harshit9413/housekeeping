@@ -29,7 +29,7 @@ Each sub-phase is a small step inside the phase. The grouping is **Proposal — 
 | P0-T05 | Research topics A–I + summary | researcher | done | 2026-12-07 |
 | P0-T06 | Planning documents | architect, docs-writer | done | 2026-12-08 |
 | P0-T07 | Phase files, phase logs and phase checker | project-manager | done | 2026-12-08 |
-| P0-T08 | Simple Report + 10-line plan summary; wait for "approved" | project-manager | todo | — |
+| P0-T08 | Simple Report + 10-line plan summary; wait for "approved" | project-manager | done | 2026-12-08 |
 
 ## What is finished
 
@@ -40,7 +40,8 @@ Each sub-phase is a small step inside the phase. The grouping is **Proposal — 
 - P0-T05: research A–I in docs/research/ and docs/RESEARCH_SUMMARY.md.
 - P0-T06: design docs (ARCHITECTURE, TECH_STACK, ROOM_STATES, EVENTS, DATA_MODEL, AGENT_CONTRACTS, PERMISSIONS, API_SPEC, UI_SPEC, TEST_PLAN, GLOSSARY), CLAUDE.md, FLOWS.md (F1–F13; F13 added 2026-12-08) and TRACEABILITY.md (every plan line → design → flow → screen → task → code → test).
 - P0-T07: PHASES.md, docs/phases/phase-0..7.md with sub-phases, logs/phase-0..7/, docs/evidence/, scripts/check_phases.py (with --self-test). On 2026-12-08 the checker was made stricter: it also checks owner, phase and status match, no duplicate or missing rows, "done" has a date, every task is in one sub-phase, the phase gate, and the log folders. PROGRESS.md now lists every task of Phases 1–7 as todo.
-- Decisions D-001 … D-006 in docs/DECISIONS.md (D-005: no Ollama, no speed test; D-006: owner accepted the summary's suggestions).
+- P0-T08: Simple Report sent; owner replied "approved" on 2026-12-08 and accepted the suggested answers for PI-18 … PI-26 (D-007).
+- Decisions D-001 … D-007 in docs/DECISIONS.md (D-005: no Ollama, no speed test; D-006: owner accepted the summary's suggestions).
 
 ## Checks before the phase is done
 
@@ -49,7 +50,7 @@ Each sub-phase is a small step inside the phase. The grouping is **Proposal — 
 - [x] No application code was written.
 - [x] docs/PROJECT_PLAN.md is unchanged.
 - [x] `python3 scripts/check_phases.py` passes.
-- [ ] Owner replied "approved" (or sent changes).
+- [x] Owner replied "approved" (or sent changes).
 
 ## Log
 
@@ -61,3 +62,4 @@ Session logs: [logs/phase-0/](../../logs/phase-0/) (one file per session: `YYYY-
 - 2026-12-07 — owner asked for design, flows and architecture tied to every plan line → docs/FLOWS.md; owner asked for sub-phases → all phase files split into sub-phases.
 - 2026-12-08 — [session log](../../logs/phase-0/2026-12-08-session.md): docs/TRACEABILITY.md written; P0-T04, T06, T07 done; waiting for owner's "approved" (P0-T08).
 - 2026-12-08 — owner: "release verify agents to reverify of all things" → 5 checker helpers re-checked Phase 0; checker made stricter; P1–P7 rows added to PROGRESS; 9 owner choices logged (PI-18 … PI-26); 4 fix helpers fixed the confirmed findings in the docs; false "plan names Anthropic" claims corrected in research (source is MASTER_PROMPT §9). PROJECT_PLAN.md not touched.
+- 2026-12-08 — owner: "approved" + accepted the suggested answers for PI-18 … PI-26 → D-007 written into the design docs; P0-T08 done; Phase 0 closed.
