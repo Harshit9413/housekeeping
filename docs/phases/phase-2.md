@@ -1,0 +1,68 @@
+# Phase 2 — PMS link, Orchestrator and agents #2, #1, #4
+
+Plan: [docs/PHASES.md](../PHASES.md). Status values: todo / doing / review / done / blocked.
+
+## Goal
+
+Connect to a fake hotel system (mock PMS) both ways. Events flow in, the Orchestrator routes them, rooms get an order (#2) and a cleaner (#1), and only #4 marks a room Ready, which goes back to the PMS.
+
+## Sub-phases
+
+Each sub-phase is a small step inside the phase. The grouping is **Proposal — to decide** (not in the plan). A sub-phase is done when all its tasks are done and its exit check is true. Write one line in the session log when a sub-phase finishes. The owner's "go" is still needed only at the end of the whole phase.
+
+| Sub-phase | Name | Tasks | Exit check |
+|---|---|---|---|
+| 2.1 | Mock PMS and adapter | P2-T01, P2-T02, P2-T03 | Mock PMS fires events and accepts write-back of all 6 conditions with retries. |
+| 2.2 | Events backbone | P2-T04, P2-T05, P2-T06, P2-T07 | Outbox, queue and agent_runs work; test_webhook_same_event_once passes. |
+| 2.3 | Room states and rules | P2-T08, P2-T09 | Occupancy, condition, flags and history stored; test_ready_blocked_when_R1_fails … R6 pass. |
+| 2.4 | Orchestrator and agents #2, #1, #4 | P2-T10, P2-T11, P2-T12, P2-T13 | Orchestrator routes events; #2 ranks, #1 assigns with a reason; test_only_agent_4_can_set_ready passes. |
+| 2.5 | Proof and close | P2-T14, P2-T15, P2-T16, P2-T17, P2-T18 | Checkout → Ready → mock PMS shows Clean/Inspected (proof test); reviews done; Simple Report; STOP. |
+
+## Tasks
+
+| Task ID | Title | Owner | Status | Done on |
+|---|---|---|---|---|
+| P2-T01 | PMS adapter contract in docs/AGENT_CONTRACTS.md (O4) | architect | todo | — |
+| P2-T02 | Mock PMS that fires checkouts, arrivals, room moves, late checkouts, DND | backend-engineer | todo | — |
+| P2-T03 | Mock PMS receives status write-back with retries; all 6 conditions (X5) | backend-engineer | todo | — |
+| P2-T04 | Standard events + outbox table | database-engineer | todo | — |
+| P2-T05 | Job queue and workers (tool depends on X1) | backend-engineer | todo | — |
+| P2-T06 | Idempotency (same event twice is ignored) + catch-up poll | backend-engineer | todo | — |
+| P2-T07 | agent_runs log table (X7) | database-engineer | todo | — |
+| P2-T08 | Room states: occupancy, condition, flags, history | database-engineer | todo | — |
+| P2-T09 | Readiness rule engine R1–R6 with per-hotel settings | backend-engineer | todo | — |
+| P2-T10 | Orchestrator (fixed code flow) | backend-engineer | todo | — |
+| P2-T11 | Agent #2 Cleaning Priority | backend-engineer | todo | — |
+| P2-T12 | Agent #1 Room Assignment (with a reason for each choice) | backend-engineer | todo | — |
+| P2-T13 | Agent #4 Room Readiness (the only one that sets Ready) + its "must never" test | backend-engineer | todo | — |
+| P2-T14 | Proof test: checkout → prioritised → assigned with reason → clean + inspection pass → Ready → mock PMS shows Clean/Inspected | qa-engineer | todo | — |
+| P2-T15 | Test report in docs/evidence/phase-2/TEST_REPORT.md | qa-engineer | todo | — |
+| P2-T16 | Code review | lead-reviewer | todo | — |
+| P2-T17 | Security review | security-reviewer | todo | — |
+| P2-T18 | Update PROGRESS, ISSUES, DECISIONS, session log; Simple Report; STOP for owner's "go" | project-manager | todo | — |
+
+## What is finished
+
+Nothing yet.
+
+## Checks before the phase is done
+
+Definition of Done (MASTER_PROMPT §11) and these checks:
+
+- [ ] Code reviewed (pr-review-toolkit + lead-reviewer; pr-review-toolkit is not installed yet — see P0-T01); security notes cleared.
+- [ ] Unit and integration tests pass; a Playwright test exists for every screen touched, at desktop and phone size; screenshots in docs/evidence/phase-2/.
+- [ ] Every "must never" rule touched has a passing test.
+- [ ] No skipped tests without an ISSUES.md entry.
+- [ ] PROGRESS.md, ISSUES.md, DECISIONS.md and the session log updated; docs updated.
+- [ ] `make up` works from a clean clone; `make test` is green.
+- [ ] Simple Report sent.
+- [ ] The proof test passes.
+- [ ] Only agent #4 can set Ready (test).
+- [ ] A duplicate PMS event changes nothing (test).
+- [ ] Every agent run is in agent_runs.
+
+## Log
+
+Session logs: [logs/phase-2/](../../logs/phase-2/) (one file per session: `YYYY-MM-DD-session.md`).
+
+- No entries yet.

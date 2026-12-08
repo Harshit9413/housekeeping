@@ -1,0 +1,130 @@
+# Architecture
+
+Date: 2026-12-07. Written in easy words.
+
+**Source:** docs/PROJECT_PLAN.md §5 and §6 (the plan calls its §6 a proposal), MASTER_PROMPT §9, research B, C, D, I, and D-006.
+Open items say **Open** or **Proposal — to decide**.
+
+## 1. The parts
+
+| Part | What it does |
+|---|---|
+| Web app (dashboard) | For Manager, Supervisor, Front Desk, Admin. Talks only to the API. |
+| Phone PWA | For cleaners and maintenance. Works offline. PWA = a website that installs like an app. Talks only to the API. |
+| API (FastAPI backend) | The one door for all screens. Checks login and role. |
+| Orchestrator | Plain code that runs the flow. Reads events, starts agents. The only one that starts agents. |
+| 12 agents | Each does one job (list below). Code first; AI only for photos, voice and text. |
+| AI gateway | One door to the AI: model choice, per-hotel limits, cost log, fake mode for tests. Provider is **Open (X2)**. |
+| PMS adapter | One per PMS. Turns PMS messages into our standard events (IN). Sends conditions back with retries (OUT). |
+| Mock PMS | A fake PMS for the POC and tests: buttons, scenarios, failure switches (research B §5). |
+| PostgreSQL + RLS | The database. `hotel_id` on every row. RLS keeps hotels apart (§4). pgvector for search by meaning. |
+| File storage interface | S3-style. Local disk in the POC. The database keeps only a link. Photos are resized and location data removed. |
+| Queue / cache / live updates | **Open (X1)**: Redis (plan §6) or Postgres (research D, P3). |
+| Monitoring | Logs and our own trace tables (§5). |
+
+### The 12 agents (plan §5)
+
+| # | Agent | Kind |
+|---|---|---|
+| 1 | Room Assignment | Code |
+| 2 | Cleaning Priority | Code (optional AI for guest notes). Never plans a DND or Refused room. |
+| 3 | Room Inspection | Photo AI + code. Pass / Fail / Needs review |
+| 4 | Room Readiness | Code only. The only one that marks a room ready. |
+| 5 | Damage Reporting and Triage | Photo AI + text AI. Guest charge drafts (person approves). Name is Open (plan §10 decision 1). |
+| 6 | Maintenance Coordination | Code (optional AI). Can ask for a room block. |
+| 7 | Linen Inventory | Code |
+| 8 | Cleaning Supplies | Code |
+| 9 | Laundry | Code |
+| 10 | Staff Performance | Code + AI summary |
+| 11 | Lost and Found | pgvector + code |
+| 12 | Analytics | SQL + AI summary |
+
+Rules (plan §5): one input, one output; an agent changes only its own data; every run is logged (masked) with time, model, tokens and cost; the same event twice never causes double work; below the confidence threshold **or** when a code rule fires, the answer is "Needs review" (X6).
+
+## 2. Big picture
+
+```mermaid
+flowchart LR
+    subgraph Screens
+        W[Web app]
+        P[Phone PWA]
+    end
+    W --> API
+    P --> API
+    API --> DB[(PostgreSQL + RLS + pgvector)]
+    API --> FS[File storage - local disk]
+    API --> O[Orchestrator]
+    O --> Q[Queue - Open X1]
+    Q --> AG[12 agents]
+    AG --> GW[AI gateway - provider Open X2]
+    AG --> DB
+    PMSA[PMS adapter] --> O
+    MOCK[Mock PMS or real PMS] -- webhook + catch-up poll --> PMSA
+    O -- outbox --> PMSA
+    PMSA -- write-back with retries --> MOCK
+    API -- SSE live updates --> W
+    API -- SSE live updates --> P
+```
+
+## 3. Main flow: PMS checkout → "ready" in the PMS (plan §5, MASTER_PROMPT §9)
+
+All 12 flows, step by step: [FLOWS.md](FLOWS.md) (this one is F1). Which design, task, code and test covers each plan line: [TRACEABILITY.md](TRACEABILITY.md).
+
+```mermaid
+flowchart TD
+    A[PMS: guest checks out] -->|webhook| B[PMS adapter]
+    B -->|pms.checkout| C[Orchestrator]
+    C -->|room → Dirty| C
+    C --> D[#2 Cleaning Priority]
+    D --> E[#1 Room Assignment]
+    E -->|task_assigned| F[Cleaner phone]
+    F -->|cleaning_started, cleaning_done| C
+    C --> G[#3 Room Inspection]
+    G -->|inspection_failed| H[Rework task]
+    H --> E
+    G -->|inspection_passed| I[#4 Room Readiness: R1–R6]
+    I -->|not ready: list failed rules| J[Board shows why]
+    I -->|room_ready| K[Outbox]
+    K --> L[PMS adapter write-back with retries]
+    L --> M[PMS shows Clean or Inspected]
+    K --> N[All screens update - under 5 s]
+```
+
+Safety parts of this flow (research B):
+- Webhooks plus a catch-up poll every few minutes, because webhooks can be lost or out of order.
+- Each PMS event ID is stored; duplicates are skipped; older news is dropped by PMS time (B-Q5).
+- We answer the PMS "received" first, then do the work (Mews wants a reply within 5 s).
+- Write-back goes through the outbox (same database step as the change). After the last failure it goes to a "failed" list the supervisor sees.
+
+## 4. Hotel walls (keeping hotels apart)
+
+- Every row has `hotel_id`.
+- **RLS** (row-level security = the database itself hides other hotels' rows) is on for every hotel table.
+- The app logs in to the database as a **normal user that does not own the tables**. RLS does not apply to the table owner, so this is required (PostgreSQL docs; research D, I).
+- Each request sets the current hotel; RLS rules use it.
+- Test: seed data has **2 hotels** (X3 accepted) so tests can prove one hotel cannot see the other.
+
+## 5. Tracing (X7 accepted)
+
+For the POC we trace in our own tables, not OpenTelemetry:
+
+| Table | What it keeps |
+|---|---|
+| `agent_runs` | Each agent run: agent, input ID, result or error, time taken |
+| `ai_calls` | Each AI call: model, tokens, cost, time (personal data masked) |
+| `audit_log` | Who or what changed what, when and why |
+| `room_status_history` | Each room condition change, with who and why (PI-02) |
+
+## 6. Other rules
+
+- All times stored in UTC; shown in the hotel's time zone.
+- Every screen string lives in translation files. Second language is Open (plan §10 decision 6).
+- Photos: rooms only, never people; kept 90 days by default; ID images never stored.
+- Login: email + password on the web; PIN + name picker on shared phones. Passwords and PINs use Argon2id.
+- Live updates use SSE with cookie login.
+- Targets: screens update in under 5 seconds; the AI photo check answers in under 30 seconds.
+- POC: 1 demo hotel (50 rooms, 3 floors) and a mock PMS. Seed data has a second hotel for wall tests.
+
+## 7. Open points
+
+X1 (queue), X2 (AI provider), plan §10 decisions 1–9 (incl. photo storage and hosting), PI-13 (Lost and Found matching), P1 (merge agents into modules — not decided; the plan's 12 agents stand). TR-P1 (planned code folders, see [TRACEABILITY.md](TRACEABILITY.md)).

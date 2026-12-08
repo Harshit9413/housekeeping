@@ -33,3 +33,23 @@ Small decisions made by the team. Big ones go to the owner first.
 - **Choice:** Owner said no. Do not install it. Do not run a speed test. This step is removed from the plan.
 - **Note:** Local AI models can still appear in research as options. Nothing asks the owner to install or test them.
 - **Date:** 2026-12-07
+
+## D-006 — Owner accepts the research summary's suggestions
+- **Context:** docs/RESEARCH_SUMMARY.md §5 and §6 listed overlaps and conflicts with proposals. Owner said: "follow the summary's suggestions, start step 2 and 4".
+- **Choice (accepted):**
+  - O1: The lead writes the first CLAUDE.md; docs-writer keeps it current.
+  - O2: ai-engineer builds and scores the 50-photo test; qa-engineer checks the result and reports it.
+  - O3: lead-reviewer, security-reviewer and qa-engineer can each block a phase; project-manager records it; the owner has the final say.
+  - O4: architect writes the PMS adapter contract (in docs/AGENT_CONTRACTS.md); backend-engineer writes the code.
+  - O5: PI-05 and P10 are merged into one offline clash rule (in docs/ROOM_STATES.md).
+  - X3: seed data has 2 hotels (to test that hotels cannot see each other).
+  - X4: browser tests live in `tests/e2e/`, set in the Playwright config.
+  - X5: PMS write-back sends all 6 conditions where the PMS supports them (plan §6 lists 4; plan §4 lists 6).
+  - X6: "Needs review" = AI score below the threshold **or** a fixed code rule fires.
+  - X7: tracing uses our own tables (agent_runs, ai_calls, audit_log), not OpenTelemetry, for the POC.
+  - X8: plain SQLAlchemy 2, not SQLModel.
+  - X10: "Pickup" has one meaning, written in docs/ROOM_STATES.md.
+  - The summary's §1 "copy" list and §2 "avoid" list are the direction for the build.
+- **Still open (owner decides):** X1 Redis or Postgres queue; X2 AI provider (Anthropic or local model; a local model is blocked by D-005); X9 book author (A-Q1); the 9 open decisions in plan §10; PI-01…PI-17; P1–P17 in the big report.
+- **Note:** docs/PROJECT_PLAN.md is not edited. Where it differs from this decision, this decision wins.
+- **Date:** 2026-12-07

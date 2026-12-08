@@ -1,0 +1,66 @@
+# Phase 1 — Foundation
+
+Plan: [docs/PHASES.md](../PHASES.md). Status values: todo / doing / review / done / blocked.
+
+## Goal
+
+Build the base the rest stands on: folders, Docker, a small API with a health check, the first database tables, login for every role (PIN on phones), walls between hotels, fake starting data, logging, Makefile and CI.
+
+## Sub-phases
+
+Each sub-phase is a small step inside the phase. The grouping is **Proposal — to decide** (not in the plan). A sub-phase is done when all its tasks are done and its exit check is true. Write one line in the session log when a sub-phase finishes. The owner's "go" is still needed only at the end of the whole phase.
+
+| Sub-phase | Name | Tasks | Exit check |
+|---|---|---|---|
+| 1.1 | Repo, Docker and Makefile | P1-T01, P1-T02, P1-T10 | `make up` starts every service. |
+| 1.2 | API and database base | P1-T03, P1-T04, P1-T08 | Health check answers; first migration runs; logs have no secrets or guest IDs. |
+| 1.3 | Login and hotel walls | P1-T05, P1-T06, P1-T07 | Each role can log in; PIN locks after too many tries; RLS tests prove hotel 1 cannot see hotel 2 (TEST_PLAN §5). |
+| 1.4 | Web skeleton, CI and Playwright | P1-T09, P1-T11, P1-T12, P1-T13 | Web app shows a login and an empty screen per role; CI runs `make test`; seed.spec.ts passes on desktop and phone. |
+| 1.5 | Proof and close | P1-T14, P1-T15, P1-T16, P1-T17 | TEST_REPORT, code review and security review done; Simple Report; STOP. |
+
+## Tasks
+
+| Task ID | Title | Owner | Status | Done on |
+|---|---|---|---|---|
+| P1-T01 | Repo folders (api, worker, web, tests) | devops-engineer | todo | — |
+| P1-T02 | Docker Compose: api, worker, db (PostgreSQL 18 + pgvector), queue store (Redis or Postgres — X1 open), web | devops-engineer | todo | — |
+| P1-T03 | FastAPI skeleton with a health check | backend-engineer | todo | — |
+| P1-T04 | First database migrations (Alembic, plain SQLAlchemy 2 — X8) | database-engineer | todo | — |
+| P1-T05 | Login for all 6 roles; PIN login on phones; lock after too many wrong PINs | backend-engineer | todo | — |
+| P1-T06 | Hotel separation in the database (row-level security; app is not the table owner) | database-engineer | todo | — |
+| P1-T07 | Seed script with 2 hotels (X3). Hotel 1: 50 rooms on 3 floors, 8 cleaners, 2 maintenance, 1 supervisor, 1 front desk, 1 manager. Size of hotel 2: Proposal — to decide | database-engineer | todo | — |
+| P1-T08 | Structured logging (no secrets, no guest IDs) | backend-engineer | todo | — |
+| P1-T09 | Web app skeleton (React + TS + Vite + Tailwind + i18next + PWA) with login and empty screens per role | frontend-engineer | todo | — |
+| P1-T10 | Makefile: `make up`, `make test` | devops-engineer | todo | — |
+| P1-T11 | CI (runs the tests on every push) | devops-engineer | todo | — |
+| P1-T12 | Playwright project in tests/e2e (X4), desktop + phone, seed test that logs in as each role | qa-engineer | todo | — |
+| P1-T13 | Run init-agents (Playwright test agents) | qa-engineer | todo | — |
+| P1-T14 | Test report in docs/evidence/phase-1/TEST_REPORT.md | qa-engineer | todo | — |
+| P1-T15 | Code review | lead-reviewer | todo | — |
+| P1-T16 | Security review | security-reviewer | todo | — |
+| P1-T17 | Update PROGRESS, ISSUES, DECISIONS, session log; Simple Report; STOP for owner's "go" | project-manager | todo | — |
+
+## What is finished
+
+Nothing yet.
+
+## Checks before the phase is done
+
+Definition of Done (MASTER_PROMPT §11) and these checks:
+
+- [ ] Code reviewed (pr-review-toolkit + lead-reviewer; pr-review-toolkit is not installed yet — see P0-T01); security notes cleared.
+- [ ] Unit and integration tests pass; a Playwright test exists for every screen touched, at desktop and phone size; screenshots in docs/evidence/phase-1/.
+- [ ] Every "must never" rule touched has a passing test.
+- [ ] No skipped tests without an ISSUES.md entry.
+- [ ] PROGRESS.md, ISSUES.md, DECISIONS.md and the session log updated; docs updated.
+- [ ] `make up` works from a clean clone; `make test` is green.
+- [ ] Simple Report sent.
+- [ ] Every role logs in and sees only its own screens (desktop and phone).
+- [ ] A user of hotel 1 cannot see any row of hotel 2 (test).
+- [ ] `make up` works from a clean clone; `make test` is green; CI is green.
+
+## Log
+
+Session logs: [logs/phase-1/](../../logs/phase-1/) (one file per session: `YYYY-MM-DD-session.md`).
+
+- No entries yet.
