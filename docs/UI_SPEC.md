@@ -43,7 +43,7 @@ How (**Proposal — to decide, research F §3**):
 
 ### 1.3 Live updates
 
-- Web screens (board, manager dashboard, front desk) listen to **SSE** at `/api/v1/events/stream` (API_SPEC.md §6).
+- Web screens (board, manager dashboard, front desk) listen to **SSE** at `/api/v1/events/stream` (API_SPEC.md §6). SSE is a **Proposal — to decide (API-P10)**: plan §6 says "WebSocket or SSE".
 - The message only says *what changed*. The screen then **re-reads** that data.
 - Target: a change shows on screen **within 5 seconds** (plan §8).
 - If the stream drops, the screen shows "Reconnecting…" and re-reads everything when back. **Proposal — to decide (UI-P2).**
@@ -80,7 +80,7 @@ How (**Proposal — to decide, research F §3**):
 | L-01 | Web login | Email, password | Log in | POST /auth/login |
 | L-02 | Phone login | List of names (pick yours), PIN pad (big keys) | Log in | GET /auth/pin-users, POST /auth/pin-login |
 
-- After 5 wrong PINs: "Locked for 5 minutes. Ask your supervisor." (research I — **Proposal — to decide**).
+- After 5 wrong PINs: "Locked for 5 minutes. Ask your supervisor." Counted per staff member and per device (research I; PERMISSIONS.md PM-P4 — **Proposal — to decide**).
 - After login each role sees **only its own screens** (MASTER_PROMPT §10 P1 proof).
 
 ---
@@ -105,8 +105,9 @@ One dashboard page with these panels. Each panel is a screen ID.
 
 Rules:
 - Approve is disabled when the manager is the person who asked (two-person rule, research C).
+- Only one manager: the Owner/Admin is the second person; if there is none, the action waits (**PI-20 — open**).
 - Inspection overrides are listed to **review after**, not to approve first (**PI-07 — Proposal — to decide**).
-- Guest charges are recorded only, not posted to the PMS (plan §9).
+- Guest charges are recorded only, not posted to the PMS (plan §9; plan §10 decision 8 open).
 - AI summary text is labelled "AI summary" (MASTER_PROMPT §10 P6).
 
 ---
@@ -117,10 +118,10 @@ Rules:
 |---|---|---|---|---|
 | S-01 | Assign employees | Room list; agent's suggested cleaner; **reason shown**; each cleaner's load vs limit | **Accept**; **drag** a room to another cleaner; over the limit → **warning + reason required** | GET /tasks/{id}/assign-suggestion, POST /tasks/{id}/assign |
 | S-02 | Live board | Columns: Pending → Assigned → Cleaning → Inspecting → Ready; side states Paused, Rework, Blocked, DND/Refused (plan §4). Card: room, cleaner, cleaning type, flags (VIP, Late checkout, Early arrival…), failed readiness rules. **Clash list** (from §1.2). **PMS write-back failures.** | Open card; retry a failed write-back (**API-P5 — Proposal — to decide**) | GET /board + SSE |
-| S-03 | Review inspections | List of **Fail** and **Needs review**. Detail: photos, **AI issue list**, code rules that fired (X6) | **Approve** / **Send back** (rework) / **Override with reason** | /inspections/… |
+| S-03 | Review inspections | List of **Fail** and **Needs review**. Detail: photos, **AI issue list**, code rules that fired (X6) | **Approve** / **Send back** (rework) / **Override with reason**; add an inspection photo (**API-P9 — Proposal — to decide**) | /inspections/… |
 | S-04 | Staff workload | **Load per person**, **absent staff** | **One-click reassign** of an absent person's rooms | GET /workload, POST /workload/reassign-absent |
 | S-05 | Delayed tasks | Room, step, how late, guest arrival; **sorted by guest arrival** | Open card; rush | GET /tasks/delayed |
-| S-06 | PIN reset | Staff name | Reset PIN | POST /auth/pin-reset |
+| S-06 | PIN reset (**Proposal — to decide**: not in plan §7.2; research I) | Staff name | Reset PIN | POST /auth/pin-reset |
 
 Rules:
 - Drag-to-reassign must work with a keyboard and a touch screen too (accessibility basics). **Proposal — to decide (UI-P3).**
@@ -161,7 +162,7 @@ Rules:
 - Staff see their own tasks and times only, **no performance measures** (PI-09 — Proposal — to decide).
 - E-07 comes from plan §3 ("lost-item reports"), not from the §7.4 list.
 - Voice note: speech-to-text provider is open (PI-12, plan §10 decision 4). Browser speech recognition is **not** used (it sends audio to Google or Apple — RESEARCH_SUMMARY §2 item 5).
-- Optional **staff intake**: type or speak a message → shown back as a typed request → cleaner taps **Confirm** (plan §5, MASTER_PROMPT §10 P4).
+- Optional **staff intake**: type or speak a message → shown back as a typed request → cleaner taps **Confirm** (plan §5, MASTER_PROMPT §10 P4). API: POST /intake, POST /intake/{id}/confirm (**API-P11 — Proposal — to decide**).
 
 ---
 
@@ -172,7 +173,7 @@ Rules:
 | T-01 | Repair requests | **Room**, **problem**, **photo**, **urgency** | Open repair | GET /repairs/mine |
 | T-02 | Repair detail | Status: **Accepted → In progress → Waiting for parts → Done** | Move to next status; add before/after photo | PATCH /repairs/{id}/status, POST /repairs/{id}/photos |
 | T-03 | After photo | Camera with "Rooms only, never people" | Take photo. **Done is locked until the after-photo is taken** when the hotel setting asks for it. | POST /repairs/{id}/photos |
-| T-04 | Request room block | Room, reason, expected end time (B-Q3) | Request block (out of order) | POST /rooms/{id}/block-request |
+| T-04 | Request room block | Room, reason, expected end time (B-Q3) | Request block, with a reason. Out of order or Out of service by reason (**PI-22 — open**) | POST /rooms/{id}/block-request |
 | T-05 | Close without proof | Reason | Ask a manager (goes to approvals) | POST /repairs/{id}/close-without-proof |
 
 Maintenance never sees cleaning-status buttons (plan §3).
@@ -189,10 +190,10 @@ Plan §7 has 5 apps and no admin screens. These screens are needed for setup (pl
 | A-01 | Hotels (name, time zone) | Admin | /admin/hotels |
 | A-02 | Users and roles | Admin | /admin/users |
 | A-03 | Rooms, floors, room types | Admin | /admin/rooms |
-| A-04 | Readiness rules R1–R6 | Admin, Manager | /admin/readiness-rules |
+| A-04 | Readiness rules R1–R6 | Admin, Manager (who does what: PERMISSIONS.md PM-P5) | /admin/readiness-rules |
 | A-05 | Checklists per cleaning type | Admin, Manager | /admin/checklists |
 | A-06 | Hotel settings (after-photo needed, inspection skip, photo keep days — default 90, plan §8) | Admin, Manager | /admin/settings |
-| X-01 | Lost and found (items, holding-period reminder, matches, return request with "ID checked" tick — **no ID photo**) | Manager, Front Desk | /lost-items, /loss-reports |
+| X-01 | Lost and found (items, holding-period reminder, matches, return request with "ID checked" tick — **no ID photo**) | Manager, Front Desk (Front Desk part: **PI-19 — open**). Supervisor and Staff log found items through E-07 (PERMISSIONS.md row 9). | /lost-items, /loss-reports |
 | X-02 | Laundry batches and handover | Manager, Supervisor | /laundry/batches |
 | X-03 | Linen and supplies stock | Manager, Supervisor | /linen/stock, /supplies/stock |
 
@@ -210,5 +211,8 @@ Plan §7 has 5 apps and no admin screens. These screens are needed for setup (pl
 | M9 | Reference phone |
 | M10 / plan §10 decision 6 | Second language (Hindi proposed) |
 | Plan §10 decision 2 | Front Desk view |
-| PI-06, PI-07, PI-08, PI-09, PI-11, PI-12, PI-17 | See PLAN_ISSUES.md |
+| PI-06, PI-07, PI-08, PI-09, PI-11, PI-12, PI-17, PI-19, PI-20, PI-22 | See PLAN_ISSUES.md |
+| PM-P4, PM-P5 | PIN lock count; Manager vs Admin over Ready rules (PERMISSIONS.md) |
+| API-P9, API-P10, API-P11 | Inspection photo upload; SSE vs WebSocket; AI route paths (API_SPEC.md) |
+| S-06 | PIN reset screen (not in plan §7) |
 | research F | Offline photos "pending"; prompt-for-update; button rules in §1.1 |

@@ -12,8 +12,8 @@ Working rules: docs/MASTER_PROMPT.md. The owner is not a developer: easy words, 
 |---|---|
 | Plan, rules, decisions | docs/PROJECT_PLAN.md, docs/MASTER_PROMPT.md, docs/DECISIONS.md, docs/PLAN_ISSUES.md |
 | Research | docs/RESEARCH_SUMMARY.md, docs/research/ |
-| Design docs | docs/ARCHITECTURE.md, TECH_STACK.md, ROOM_STATES.md, EVENTS.md, DATA_MODEL.md, AGENT_CONTRACTS.md, PERMISSIONS.md, API_SPEC.md, UI_SPEC.md, TEST_PLAN.md, GLOSSARY.md |
-| Flows and traceability | docs/FLOWS.md (12 step-by-step stories), docs/TRACEABILITY.md (every plan line → design → flow → screen → task → code → test) |
+| Design docs | docs/ARCHITECTURE.md, docs/TECH_STACK.md, docs/ROOM_STATES.md, docs/EVENTS.md, docs/DATA_MODEL.md, docs/AGENT_CONTRACTS.md, docs/PERMISSIONS.md, docs/API_SPEC.md, docs/UI_SPEC.md, docs/TEST_PLAN.md, docs/GLOSSARY.md |
+| Flows and traceability | docs/FLOWS.md (13 step-by-step stories), docs/TRACEABILITY.md (every plan line → design → flow → screen → task → code → test) |
 | Phases and tasks | docs/PHASES.md, one file per phase in docs/phases/phase-N.md, each split into sub-phases (N.1, N.2 …) |
 | Tracking | docs/PROGRESS.md, docs/ISSUES.md, logs/phase-N/YYYY-MM-DD-session.md |
 | Proof (screenshots, test reports) | docs/evidence/phase-N/ |

@@ -19,7 +19,7 @@ Words used: *table* = one list of records in the database. *Column* = one field 
 2. **Audit columns on every table:** `created_at`, `created_by`, `updated_at`, `updated_by`.
    - `created_by` / `updated_by` hold a user ID **or** an agent name (for example `agent:#4`) **or** `system`. Plan §1 rule 4: who or what did it.
    - Times are stored in UTC (docs/ARCHITECTURE.md §6).
-3. **Append-only tables** (rows are never changed or deleted; a fix is a new row): `room_status_history`, `stock_movements`, `events_outbox` (except its "sent" fields), `agent_runs`, `ai_calls`, `audit_log`. On these, `updated_at`/`updated_by` equal the created values.
+3. **Append-only tables** (rows are never changed or deleted; a fix is a new row): `room_status_history`, `stock_movements`, `events_outbox` (except its sending fields: `sent_at`, `attempts`, `status`, `last_error`), `agent_runs`, `ai_calls`, `audit_log`. On these, `updated_at`/`updated_by` equal the created values.
 4. **IDs** are UUIDs (random unique labels). Needed for random photo file names (research I) and safe to show in URLs.
 5. **Status values are fixed lists** (CHECK or enum), so unknown values cannot be stored. Room values must match docs/ROOM_STATES.md (database-engineer file).
 6. **No guest names.** Guests are referenced only by the PMS reservation ID (`pms_reservation_ref`). (research I.)
@@ -89,7 +89,7 @@ Every table also has `id`, `hotel_id` (except `hotels`) and the 4 audit columns.
 | Table | Main columns | Source / notes |
 |---|---|---|
 | **hotels** | name, time_zone, pms_kind, pms_writeback_as (`clean` / `inspected`), inspection_mode, photo_keep_days (default 90), lost_item_hold_days, settings (JSON) | plan §4 ("Clean or Inspected — hotel setting"), plan §8, research I (90 days). `ai_daily_limit` → **Proposal — to decide DM-P1** (E §8, M4). |
-| **users** | role_id, display_name, email (web only), password_hash (web only), pin_hash (phones only), failed_pin_count, locked_until, last_login_at, is_active | plan §8 login; research I (Argon2id, PIN lock). See docs/PERMISSIONS.md §4. |
+| **users** | role_id, display_name, email (web only), password_hash (web only), pin_hash (phones only), failed_pin_count, locked_until, last_login_at, is_active | plan §8 login; research I (Argon2id — **Proposal — to decide**; plan §8 says only "hashed passwords"; PIN lock). See docs/PERMISSIONS.md §4. |
 | **roles** | name (`manager`, `supervisor`, `front_desk`, `staff`, `maintenance`, `admin`), description | plan §3. |
 | **staff** | user_id, display_name, staff_kind (`cleaner`, `maintenance`, `supervisor`, `front_desk`, `manager`), max_credits_per_shift, home_floor, is_active | plan §5 #1 ("limits", "floors"). `skills` list → **Proposal — to decide PI-16**. |
 | **shifts** | staff_id, shift_date, starts_at, ends_at, status (`planned`, `present`, `absent`) | plan §5 #1 ("staff on shift", "absence"). |
@@ -110,7 +110,7 @@ Every table also has `id`, `hotel_id` (except `hotels`) and the 4 audit columns.
 | **assignments** | task_id, staff_id, shift_id, reason, assigned_by_type (`agent` / `user`), assigned_by, is_current, replaced_at | plan §5 #1 ("with a reason"). A reassignment adds a new row and sets the old one `is_current = false`, so history is kept. |
 | **checklists** | task_id (empty = template), template_id, cleaning_type, name | plan §4 R1. Template rows and per-task copies in one table → **Proposal — to decide DM-P3**. |
 | **checklist_items** | checklist_id, label, section (`normal` / `restock`), is_must_do, needs_photo, is_ticked, ticked_by, ticked_at, client_action_id | plan §4 R1, R2, R6; PI-17 (restock = a checklist section — Proposal). |
-| **photos** | file_path, sha256, task_id, checklist_item_id, inspection_id, damage_report_id, maintenance_request_id, lost_item_id, taken_at, delete_after, person_flag | **Path only, no image bytes.** At least one link column is set (CHECK). File name is a random UUID; file is outside the web root; EXIF removed by re-saving (research I). `person_flag`: PI-11 (Proposal). **Never an ID image** (plan §8). |
+| **photos** | file_path, sha256, task_id, checklist_item_id, inspection_id, damage_report_id, maintenance_request_id, lost_item_id, taken_at, delete_after | **Path only, no image bytes.** At least one link column is set (CHECK). File name is a random UUID; file is outside the web root; EXIF removed by re-saving (research I). No person flag column: a photo that shows a person is deleted, not stored (PI-11, Proposal). **Never an ID image** (plan §8). |
 | **inspections** | task_id, result (`pass` / `fail` / `needs_review`), source (`ai`, `human`, `override`), inspector_user_id, confidence, needs_review_reasons, override_reason, approval_id, ai_call_id | plan §5 #3; X6 (Needs review = low score **or** code rule). |
 | **inspection_issues** | inspection_id, checklist_item_id, photo_id, description, confidence | plan §5 #3 ("issues: item, photo, confidence"). |
 
@@ -147,7 +147,7 @@ Every table also has `id`, `hotel_id` (except `hotels`) and the 4 audit columns.
 | Table | Main columns | Source / notes |
 |---|---|---|
 | **approvals** | kind (`guest_charge`, `lost_item_return`, `purchase_order`, `inspection_override`, `repair_close_without_evidence`), target_table, target_id, requested_by, reason, decision (`pending`, `approved`, `rejected`), decided_by, decided_at, decision_note | plan §1 rule 2, §7.1. **CHECK `decided_by <> requested_by`** (two-person rule, D-006 / summary §1 item 6). |
-| **events_outbox** | event_id, event_name, payload (JSON, masked), idempotency_key, causation_id, correlation_id, hop_count, sent_at, attempts | docs/EVENTS.md §1; research C (outbox written in the same database step; `causation_id` + `hop_count` limit). UNIQUE(hotel_id, idempotency_key). |
+| **events_outbox** | event_id, event_name, payload (JSON, masked), idempotency_key, causation_id, correlation_id, hop_count, sent_at, attempts, status (`pending`, `sent`, `failed`), last_error | docs/EVENTS.md §1; research C (outbox written in the same database step; `causation_id` + `hop_count` limit). UNIQUE(hotel_id, idempotency_key). `status` + `last_error`: where a failed PMS write-back (`pms_writeback_failed`) is kept for the supervisor's "failed" list (research B §5) — **Proposal — to decide DM-P10**. |
 | **agent_runs** | agent_name, input_event_id, input_hash, status (`ok`, `needs_review`, `error`), output (JSON, masked), error_code, error_reason, model, tokens, cost, started_at, finished_at | plan §5 shared rules; X7. UNIQUE(hotel_id, agent_name, input_event_id) so the same event cannot run twice. |
 | **ai_calls** | agent_run_id, provider, model, prompt_version, input_hash, tokens_in, tokens_out, seconds, cost, result_status, cache_hit | research E §8; X7. No raw guest data or photos stored here. |
 | **audit_log** | actor_type (`user`, `agent`, `system`), actor_id, action, table_name, row_id, before (JSON, masked), after (JSON, masked), reason, at | plan §1 rule 4. Also logs PIN lockouts and PIN resets (research I). |
@@ -244,4 +244,6 @@ All names, emails and PINs are made up. No real guest or staff data. (MASTER_PRO
 | DM-P7 | jobs table (depends on X1) | Proposal — to decide |
 | DM-P8 | HNSW index for vectors | Proposal — to decide |
 | DM-P9 | admin per hotel vs cross-hotel admin | Proposal — to decide |
+| DM-P10 | `events_outbox.status` + `last_error` hold failed PMS write-backs (`pms_writeback_failed`) | Proposal — to decide |
+| PI-11 | photos with a person are deleted, not stored (no flag column) | Proposal — to decide |
 | X1, X2 | queue and AI provider | Owner decides |

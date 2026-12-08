@@ -15,7 +15,7 @@ Words used: *contract* = the fixed promise of what an agent takes in and gives b
 1. **Only the Orchestrator starts an agent.** Agents never call each other.
 2. **One input, one output.** The output is a result, or an error with a reason.
 3. **Agents return events.** They do not send them. The Orchestrator saves them in the outbox and decides what runs next.
-4. **Each agent changes only its own data.** Only #4 Room Readiness sets Ready. Other room conditions are set by the Orchestrator from events (**Proposal — to decide PI-02**; docs/ROOM_STATES.md §3.2).
+4. **Each agent changes only its own data.** Only #4 Room Readiness sets Ready. Other room conditions are set by the Orchestrator from events (**Proposal — to decide PI-02 and PI-18**; docs/ROOM_STATES.md §3.2).
 5. **Every run is logged** in `agent_runs`: input ID, result or error, time, model, tokens, cost. Personal data is masked.
 6. **Idempotent.** The same event twice does no double work (UNIQUE on `agent_runs (hotel_id, agent_name, input_event_id)`; `processed_events`, DM-P6).
 7. **"Needs review" instead of a guess.** See §3.
@@ -129,7 +129,7 @@ The PMS adapter is not one of the 12 agents. It is the only code that talks to a
 ### 5.1 Inbound: webhook (a message the PMS pushes to us)
 
 Order of steps (research D, own recommendation):
-1. Check the **signature over the raw body** and the **timestamp** (max 5 minutes old). Fail → `401`.
+1. Check the **signature over the raw body** and the **timestamp** (max age: **Proposal — to decide AC-P5**; research D suggests 5 minutes, the spec gives no number). Fail → `401`.
    - Standard Webhooks headers where the PMS uses them: `webhook-id`, `webhook-timestamp`, `webhook-signature`.
    - Each PMS signs in its own way. Apaleo's signing is **not verified** (B-Q11).
 2. Insert into `pms_events` with `UNIQUE(hotel_id, pms_source, external_event_id)` and `ON CONFLICT DO NOTHING` (DM-P5, Proposal).
@@ -151,15 +151,16 @@ Order of steps (research D, own recommendation):
 
 ### 5.4 Outbound: write-back
 
-- Triggered **only** by status events from the outbox (`room_ready`, and the condition changes the Orchestrator makes under PI-02, including `room_blocked`). No agent calls the adapter.
+- Triggered **only** by status events from the outbox. No agent calls the adapter.
+- Which events cause a write-back (**Proposal — to decide PI-18**): `room_ready` (Clean or Inspected), `cleaning_done` (Clean), `inspection_passed` (Inspected), `room_blocked` (Out of order or Out of service — PI-22). Plan §6 also lists **Dirty**; whether our own Dirty (rework, `repair_done`) is sent is open in PI-18. The PMS's own automatic Dirty is never answered (B-Q7, below).
 - Sends **all 6 conditions where the PMS supports them** (X5, D-006).
 - What each condition is called in each PMS: **the mapping table in docs/ROOM_STATES.md §6**. Not repeated here.
 - Clean or Inspected for Ready: hotel setting (plan §4). If inspection was skipped, always send **Clean** (**Proposal — to decide PI-04**).
 - Each call carries an Idempotency-Key.
-- **Retries:** timeout → retry with the same key; 5xx → wait 1/2/4/8/16 s with a little randomness; 429 → wait the retry-after time; 401 → refresh login once; 400 → no retry (research B §5; docs/EVENTS.md §5).
+- **Retries:** timeout → retry with the same key; 5xx → wait and retry with growing waits plus a little randomness (research B example: 1/2/4/8/16 s; exact waits and max tries: **Proposal — to decide AC-P2**); 429 → wait the retry-after time; 401 → refresh login once; 400 → no retry (research B §5; docs/EVENTS.md §5).
 - **Before a retry, read the PMS status first.** If it already shows our value, stop (research C).
 - One **circuit breaker** (stop calling for a while after many failures) per outside service (research C).
-- After the last failure: `pms_writeback_failed`, shown to the supervisor.
+- After the last failure: `pms_writeback_failed`, shown to the supervisor. Where it is stored: docs/DATA_MODEL.md `events_outbox` (**Proposal — to decide DM-P10**).
 - Do not answer a PMS's own automatic "dirty" change with another write (no loops, B-Q7).
 
 ### 5.5 The 4 adapter functions
@@ -190,13 +191,13 @@ Order of steps (research D, own recommendation):
 
 - **Input:** the ordered room list from #2; staff on shift; load (room credits by room type and cleaning type — needs PI-15); floors; per-person limits.
 - **Runs when:** start of shift, checkout, absence, `inspection_failed`, supervisor request (plan §5).
-- **Output:** list of room → employee, each with a reason. Rework goes to the **same cleaner**. Writes `assignments`.
+- **Output:** list of room → employee, each with a reason. Rework goes to the **same cleaner**; the supervisor may reassign (**Proposal — to decide PI-21**). Writes `assignments`.
 - **Events:** `task_assigned`.
 - **Must never:** go over the per-person limit; assign someone who is absent; move a room that is being cleaned without supervisor OK.
 - **Tests:** `test_assignment_never_exceeds_limit`, `test_assignment_skips_absent_staff`, `test_assignment_does_not_move_room_in_cleaning_without_ok`, `test_rework_goes_to_same_cleaner`.
 - **Cost:** ₹0.
 
-### #2 Priority — code (optional LLM for guest notes)
+### #2 Cleaning Priority — code (optional LLM for guest notes)
 
 - **Input:** room states; departures; arrivals and times; early check-in; VIP; late checkout; DND / make-up-room flags; stayovers; rush requests (`rush_requested`, PI-06).
 - **Output:** ordered list with a reason per room. Rooms with missing data are **flagged**, not hidden.
@@ -234,7 +235,7 @@ Order of steps (research D, own recommendation):
 - **Tests:** `test_damage_unclear_photo_needs_review`, `test_damage_never_posts_charge`, `test_charge_draft_needs_approval`.
 - **Cost:** depends on X2 (vision + LLM). Speech-to-text provider: plan §10 decision 4 (PI-12, open).
 
-### #6 Maintenance — code (optional LLM)
+### #6 Maintenance Coordination — code (optional LLM for unclear requests)
 
 - **Input:** `repair_requested`; teams; skills (PI-16); availability.
 - **Output:** repair task in `maintenance_requests`; a block request in `room_blocks` when needed.
@@ -262,7 +263,7 @@ Order of steps (research D, own recommendation):
 - **Tests:** `test_purchase_draft_never_orders_without_approval`, `test_supply_stock_changes_only_by_movement`.
 - **Cost:** ₹0.
 
-### #9 Laundry — code
+### #9 Laundry Management — code
 
 - **Owns batches only** (`laundry_batches`), not stock. Stock moves go through #7's `stock_movements`.
 - **Input:** batch sent, batch returned with a handover record.
@@ -281,7 +282,7 @@ Order of steps (research D, own recommendation):
 - **Tests:** `test_performance_hidden_from_staff_and_front_desk`, `test_performance_shows_formula`.
 - **Cost:** ₹0 for the code; optional LLM depends on X2.
 
-### #11 Lost and Found — embeddings + code
+### #11 Lost and Found — embeddings (pgvector) or LLM for matching + code (PI-13, open)
 
 - **Input:** `item_found` (staff), `loss_reported` (front desk / manager).
 - **Output:** record in `lost_items` / `guest_loss_reports`; matches in `item_matches` with reason and score (embeddings find candidates, code scores — **Proposal — to decide PI-13**); return request in `approvals`. Reminder at the end of the holding period.
@@ -290,7 +291,7 @@ Order of steps (research D, own recommendation):
 - **Tests:** `test_return_needs_id_check_and_approval`, `test_no_id_image_column_or_upload`.
 - **Cost:** depends on X2 (one embedding per record; vector size 512 or 768, PI-13).
 
-### #12 Analytics — SQL (optional LLM)
+### #12 Housekeeping Analytics — code (SQL), optional LLM text
 
 - **Input:** a report request or a schedule.
 - **Output:** numbers made by SQL. Any AI text is labelled **"AI summary"** and may only describe numbers that SQL produced.
@@ -303,21 +304,27 @@ Order of steps (research D, own recommendation):
 
 ## 7. Who starts what (Orchestrator routing)
 
-From docs/EVENTS.md. Shown here so each agent's trigger is in one place.
+From docs/EVENTS.md ("What the Orchestrator does next"). Shown here so each agent's trigger is in one place. Rows marked with a PI or DM ID are **Proposal — to decide**.
 
 | Event | Orchestrator starts |
 |---|---|
-| `pms.checkout`, `pms.arrival_expected`, `pms.late_checkout`, `rush_requested`, shift start, absence | #2 then #1 |
-| `inspection_failed` | rework task, then #1 |
-| `cleaning_done` | #3 (or #4 if inspection is skipped by a hotel rule) |
-| `inspection_passed` | #4 |
+| `pms.checkout`, `pms.arrival_expected`, `pms.late_checkout`, `rush_requested`, shift start, absence | #2 then #1 (`pms.checkout` first sets room → Dirty, PI-02) |
+| `task_assigned` | no agent — board and phone update |
+| `cleaning_started`, `cleaning_paused` | no agent — board update |
+| `inspection_failed` | rework: same task back to the same cleaner (PI-21), then #1 |
+| `cleaning_done` | room → Clean (PI-18); #3 (or #4 if inspection is skipped by a hotel rule) |
+| `inspection_passed` | room → Inspected (PI-18); #4 |
+| `inspection_needs_review` | no agent — ask the supervisor |
 | `damage_reported` | #5 |
 | `repair_requested` | #6 |
 | `repair_done` | room → Dirty (PI-02), new task, #2 then #1 |
 | `linen_delivered` | #7 |
 | `supply_requested` | #8 |
 | `item_found`, `loss_reported` | #11 |
-| `room_ready`, `room_blocked` | PMS write-back (§5.4) |
+| `room_blocked` | room → Out of order or Out of service (PI-22) |
+| `room_not_ready` | no agent — show failed rules on the board |
+| `room_ready`, and the condition changes listed in §5.4 | PMS write-back (§5.4; which ones: PI-18); `room_ready` also updates all screens |
+| `pms_writeback_failed` | no agent — show to the supervisor (stored: DM-P10) |
 | schedule / request | #10, #12 |
 
 ---
@@ -330,8 +337,9 @@ From docs/EVENTS.md. Shown here so each agent's trigger is in one place.
 | AC-P2 | retry wait times and max tries for jobs | Proposal — to decide |
 | AC-P3 | default AI score threshold | Proposal — to decide |
 | AC-P4 | catch-up poll interval | Proposal — to decide |
-| PI-02, PI-04, PI-07, PI-08, PI-11, PI-12, PI-13, PI-15, PI-16 | see docs/PLAN_ISSUES.md | Proposal — to decide |
-| DM-P1, DM-P5, DM-P6 | AI limit column, pms_events, processed_events (docs/DATA_MODEL.md) | Proposal — to decide |
+| AC-P5 | webhook timestamp tolerance (research D suggests 5 minutes) | Proposal — to decide |
+| PI-02, PI-04, PI-07, PI-08, PI-11, PI-12, PI-13, PI-15, PI-16, PI-18, PI-21, PI-22 | see docs/PLAN_ISSUES.md | Proposal — to decide |
+| DM-P1, DM-P5, DM-P6, DM-P10 | AI limit column, pms_events, processed_events, failed write-backs (docs/DATA_MODEL.md) | Proposal — to decide |
 | X1 | Redis or Postgres queue — contracts here work with either | Owner decides |
 | X2 | AI provider — sets the cost of AI agents | Owner decides |
 | P7 | Apaleo as first real PMS test system | Proposal — to decide |

@@ -74,7 +74,7 @@ Turndown (evening service) is **later, not in the POC** (POC = proof of concept,
 
 This is the life of one cleaning **task**, not the room condition.
 Main path: Pending → Assigned → Cleaning → Inspecting → Ready.
-Side states: Paused, Rework, Blocked (maintenance), DND/Refused.
+Side states: Paused, Rework, Blocked (maintenance), DND/Refused, Not ready (Proposal — to decide, see notes).
 
 ```mermaid
 stateDiagram-v2
@@ -85,13 +85,18 @@ stateDiagram-v2
     Paused --> Cleaning : cleaner resumes
     Cleaning --> Inspecting : cleaner taps Done
     Inspecting --> Ready : inspection passed and #4 says Ready
+    Cleaning --> Ready : inspection skipped by hotel rule and #4 says Ready
     Inspecting --> Rework : inspection failed
-    Rework --> Assigned : new rework task via #1
+    Rework --> Assigned : same task back to the same cleaner via #1 (PI-21)
+    Inspecting --> Not_ready : #4 says Not ready (room_not_ready)
+    Cleaning --> Not_ready : inspection skipped and #4 says Not ready
+    Not_ready --> Ready : failed rules fixed and #4 says Ready
     Pending --> DND_Refused : DND or Refused flag
     Assigned --> DND_Refused : DND or Refused flag
     DND_Refused --> Pending : flag removed
     Cleaning --> Blocked : repair blocks the room
     Inspecting --> Blocked : repair blocks the room
+    Paused --> Blocked : repair blocks the room
     Blocked --> Pending : repair_done
     Ready --> [*]
 ```
@@ -99,6 +104,8 @@ stateDiagram-v2
 Notes:
 - #2 Cleaning Priority must **never** plan a DND or Refused room (plan §5).
 - If a hotel rule skips inspection, the card goes from Cleaning straight to the readiness check (R3 allows "skipped by hotel rule").
+- **Proposal — to decide:** the Not ready state (from the `room_not_ready` event, docs/EVENTS.md) and the Paused → Blocked line are not in the plan. They are added so every event has a place on the board.
+- **Proposal — to decide (PI-21):** after a failed inspection, the same task goes back to the same cleaner as "rework" with the failed items listed. The supervisor may reassign.
 
 **Proposal — to decide (PI-03):** for a **stayover** room the last state is **"Serviced"** (cleaning done), not Ready. Ready, and the write-back of Clean/Inspected to the PMS, apply to **vacant** rooms only.
 
@@ -117,23 +124,25 @@ Notes:
 | Cleaning finished (Inspecting) | Clean |
 | Inspection passed | Inspected |
 | Rework | Dirty |
-| Blocked | Out of order (if #6 asks for a block) |
+| Blocked | Out of order, or Out of service for a short block (if #6 asks for a block; **Proposal — to decide PI-22**) |
 | DND/Refused | No change |
 | Ready | What #4 Room Readiness decides (Clean or Inspected — a hotel setting) |
 
 **Proposal — to decide (PI-04):** if inspection was skipped, send **Clean**, never Inspected.
 
-### 3.2 Who sets which condition (Proposal — to decide, PI-02)
+### 3.2 Who sets which condition (Proposal — to decide, PI-02 and PI-18)
 
 | Condition change | Who sets it | Trigger |
 |---|---|---|
 | → Dirty | Orchestrator | pms.checkout, inspection_failed (rework), repair_done |
-| → Clean | Orchestrator | cleaning_done |
-| → Inspected | Orchestrator | inspection_passed |
-| → Out of order | Orchestrator | room_blocked (asked for by #6) |
+| → Clean | Orchestrator (**Proposal — to decide PI-18**) | cleaning_done |
+| → Inspected | Orchestrator (**Proposal — to decide PI-18**) | inspection_passed |
+| → Out of order or Out of service | Orchestrator | room_blocked (asked for by #6). Repair that stops sale → OOO; short block → OOS (**Proposal — to decide PI-22**) |
 | → Ready (final Clean/Inspected to PMS) | **Only #4 Room Readiness** | room_ready |
 
 Plan §5 rule: "Only #4 marks a room ready." An agent changes only its own data.
+PI-02's proposal lists checkout → Dirty, room_blocked → Out of order and repair_done → Dirty. Clean and Inspected set by the Orchestrator are the **PI-18 proposal** (they are not Ready; only #4 sets Ready).
+**Which changes are written back to the PMS (Proposal — to decide PI-18):** Clean, Inspected, Out of order / Out of service and Ready. Plan §6 also lists **Dirty** for write-back; whether our own Dirty (rework, repair_done) is sent is open in PI-18. X5 (D-006): send all 6 conditions where the PMS supports them.
 Every change is saved in `room_status_history` with **who** and **why** (PI-02).
 
 ---
@@ -240,6 +249,9 @@ For PMS events (not phones): we keep each event ID, and use the PMS time or vers
 | ID | What is open |
 |---|---|
 | PI-01, PI-02, PI-03, PI-04, PI-17 | Proposals above. |
+| PI-18 | Who sets Clean and Inspected; which changes are written back to the PMS. |
+| PI-21 | Rework after a failed inspection. |
+| PI-22 | Out of order vs Out of service for `room_blocked`. |
 | Plan §10 decision 7 | Default readiness rules and inspection policy. |
 | A-Q3 | DND welfare alert and its time. |
 | A-Q8 | Inspection sample rate. |

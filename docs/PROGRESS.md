@@ -2,7 +2,7 @@
 
 | Task ID | Phase | Title | Owner agent | Status | Files | Tests | Updated | Notes |
 |---------|-------|-------|-------------|--------|-------|-------|---------|-------|
-| P0-T01 | 0 | Tool check (Step 0) | project-manager | done | — | — | 2026-12-07 | 7 tools missing; none block Phase 0 |
+| P0-T01 | 0 | Tool check (Step 0) | project-manager | done | logs/phase-0/2026-12-07-session.md | — | 2026-12-07 | 7 tools missing; none block Phase 0 |
 | P0-T02 | 0 | Save plan + master prompt, write PLAN_ISSUES | project-manager | done | docs/PROJECT_PLAN.md, docs/MASTER_PROMPT.md, docs/PLAN_ISSUES.md | — | 2026-12-07 | 17 plan issues |
 | P0-T03 | 0 | Create 12 sub-agents | project-manager | done | .claude/agents/ | — | 2026-12-07 | |
 | P0-T04 | 0 | Create 12 project skills | project-manager | done | .claude/skills/ | read-through only | 2026-12-08 | |
@@ -10,3 +10,106 @@
 | P0-T06 | 0 | Planning documents | architect, docs-writer | done | docs/, CLAUDE.md, docs/FLOWS.md, docs/TRACEABILITY.md | test-name cross-check | 2026-12-08 | |
 | P0-T07 | 0 | Phase files, phase logs and phase checker | project-manager | done | docs/PHASES.md, docs/phases/, logs/, docs/evidence/, scripts/check_phases.py | check_phases.py --self-test | 2026-12-08 | |
 | P0-T08 | 0 | Simple Report + 10-line plan summary; wait for "approved" | project-manager | todo | — | — | 2026-12-07 | |
+| P1-T01 | 1 | Repo folders (api, worker, web, tests) | devops-engineer | todo | — | — | 2026-12-08 | |
+| P1-T02 | 1 | Docker Compose: api, worker, db (PostgreSQL 18 + pgvector), queue store (Redis or Postgres — X1 open), web | devops-engineer | todo | — | — | 2026-12-08 | |
+| P1-T03 | 1 | FastAPI skeleton with a health check | backend-engineer | todo | — | — | 2026-12-08 | |
+| P1-T04 | 1 | First database migrations (Alembic, plain SQLAlchemy 2 — X8) | database-engineer | todo | — | — | 2026-12-08 | |
+| P1-T05 | 1 | Login for all 6 roles; PIN login on phones; lock after too many wrong PINs | backend-engineer | todo | — | — | 2026-12-08 | |
+| P1-T06 | 1 | Hotel separation in the database (row-level security; app is not the table owner) | database-engineer | todo | — | — | 2026-12-08 | |
+| P1-T07 | 1 | Seed script with 2 hotels (X3). Hotel 1: 50 rooms on 3 floors, 8 cleaners, 2 maintenance, 1 supervisor, 1 front desk, 1 manager. Size of hotel 2: Proposal — to decide | database-engineer | todo | — | — | 2026-12-08 | |
+| P1-T08 | 1 | Structured logging (no secrets, no guest IDs) | backend-engineer | todo | — | — | 2026-12-08 | |
+| P1-T09 | 1 | Web app skeleton (React + TS + Vite + Tailwind + i18next + PWA) with login and empty screens per role | frontend-engineer | todo | — | — | 2026-12-08 | |
+| P1-T10 | 1 | Makefile: `make up`, `make test` | devops-engineer | todo | — | — | 2026-12-08 | |
+| P1-T11 | 1 | CI (runs the tests on every push) | devops-engineer | todo | — | — | 2026-12-08 | |
+| P1-T12 | 1 | Playwright project in tests/e2e (X4), desktop + phone, seed test that logs in as each role | qa-engineer | todo | — | — | 2026-12-08 | |
+| P1-T13 | 1 | Run init-agents (Playwright test agents) | qa-engineer | todo | — | — | 2026-12-08 | |
+| P1-T14 | 1 | Test report in docs/evidence/phase-1/TEST_REPORT.md | qa-engineer | todo | — | — | 2026-12-08 | |
+| P1-T15 | 1 | Code review | lead-reviewer | todo | — | — | 2026-12-08 | |
+| P1-T16 | 1 | Security review | security-reviewer | todo | — | — | 2026-12-08 | |
+| P1-T17 | 1 | Update PROGRESS, ISSUES, DECISIONS, session log; Simple Report; STOP for owner's "go" | project-manager | todo | — | — | 2026-12-08 | |
+| P2-T01 | 2 | PMS adapter contract in docs/AGENT_CONTRACTS.md (O4) | architect | todo | — | — | 2026-12-08 | |
+| P2-T02 | 2 | Mock PMS that fires checkouts, arrivals, room moves, late checkouts, DND | backend-engineer | todo | — | — | 2026-12-08 | |
+| P2-T03 | 2 | Mock PMS receives status write-back with retries; all 6 conditions (X5) | backend-engineer | todo | — | — | 2026-12-08 | |
+| P2-T04 | 2 | Standard events + outbox table | database-engineer | todo | — | — | 2026-12-08 | |
+| P2-T05 | 2 | Job queue and workers (tool depends on X1) | backend-engineer | todo | — | — | 2026-12-08 | |
+| P2-T06 | 2 | Idempotency (same event twice is ignored) + catch-up poll | backend-engineer | todo | — | — | 2026-12-08 | |
+| P2-T07 | 2 | agent_runs log table (X7) | database-engineer | todo | — | — | 2026-12-08 | |
+| P2-T08 | 2 | Room states: occupancy, condition, flags, history | database-engineer | todo | — | — | 2026-12-08 | |
+| P2-T09 | 2 | Readiness rule engine R1–R6 with per-hotel settings | backend-engineer | todo | — | — | 2026-12-08 | |
+| P2-T10 | 2 | Orchestrator (fixed code flow) | backend-engineer | todo | — | — | 2026-12-08 | |
+| P2-T11 | 2 | Agent #2 Cleaning Priority | backend-engineer | todo | — | — | 2026-12-08 | |
+| P2-T12 | 2 | Agent #1 Room Assignment (with a reason for each choice) | backend-engineer | todo | — | — | 2026-12-08 | |
+| P2-T13 | 2 | Agent #4 Room Readiness (the only one that sets Ready) + its "must never" test | backend-engineer | todo | — | — | 2026-12-08 | |
+| P2-T14 | 2 | Proof test: checkout → prioritised → assigned with reason → clean + inspection pass → Ready → mock PMS shows Clean/Inspected | qa-engineer | todo | — | — | 2026-12-08 | |
+| P2-T15 | 2 | Test report in docs/evidence/phase-2/TEST_REPORT.md | qa-engineer | todo | — | — | 2026-12-08 | |
+| P2-T16 | 2 | Code review | lead-reviewer | todo | — | — | 2026-12-08 | |
+| P2-T17 | 2 | Security review | security-reviewer | todo | — | — | 2026-12-08 | |
+| P2-T18 | 2 | Update PROGRESS, ISSUES, DECISIONS, session log; Simple Report; STOP for owner's "go" | project-manager | todo | — | — | 2026-12-08 | |
+| P3-T01 | 3 | Staff "My rooms" screen | frontend-engineer | todo | — | — | 2026-12-08 | |
+| P3-T02 | 3 | Checklists per cleaning type | backend-engineer | todo | — | — | 2026-12-08 | |
+| P3-T03 | 3 | Start / Pause / Finish buttons | frontend-engineer | todo | — | — | 2026-12-08 | |
+| P3-T04 | 3 | Photos linked to checklist items (location data removed; files not in the database) | backend-engineer | todo | — | — | 2026-12-08 | |
+| P3-T05 | 3 | Damage report | frontend-engineer | todo | — | — | 2026-12-08 | |
+| P3-T06 | 3 | DND and refused-service buttons | frontend-engineer | todo | — | — | 2026-12-08 | |
+| P3-T07 | 3 | Supply requests | frontend-engineer | todo | — | — | 2026-12-08 | |
+| P3-T08 | 3 | Offline queue (vite-plugin-pwa + Dexie) + one offline clash rule (O5) | frontend-engineer | todo | — | — | 2026-12-08 | |
+| P3-T09 | 3 | Live supervisor board (SSE) | frontend-engineer | todo | — | — | 2026-12-08 | |
+| P3-T10 | 3 | Drag to reassign, with an over-limit warning | frontend-engineer | todo | — | — | 2026-12-08 | |
+| P3-T11 | 3 | Show delayed tasks by arrival time | backend-engineer | todo | — | — | 2026-12-08 | |
+| P3-T12 | 3 | Front Desk board + "rush this room" | frontend-engineer | todo | — | — | 2026-12-08 | |
+| P3-T13 | 3 | Playwright tests for every screen at phone and desktop size | qa-engineer | todo | — | — | 2026-12-08 | |
+| P3-T14 | 3 | Test report in docs/evidence/phase-3/TEST_REPORT.md | qa-engineer | todo | — | — | 2026-12-08 | |
+| P3-T15 | 3 | Code review | lead-reviewer | todo | — | — | 2026-12-08 | |
+| P3-T16 | 3 | Security review | security-reviewer | todo | — | — | 2026-12-08 | |
+| P3-T17 | 3 | Update PROGRESS, ISSUES, DECISIONS, session log; Simple Report; STOP for owner's "go" | project-manager | todo | — | — | 2026-12-08 | |
+| P4-T01 | 4 | AI gateway: vision, text, speech-to-text, embeddings scaffold, cost log (ai_calls), per-hotel limits, fake mode (provider: X2 open) | ai-engineer | todo | — | — | 2026-12-08 | |
+| P4-T02 | 4 | Agent #3 Room Inspection; "needs review" = score below threshold OR a code rule fires (X6) | ai-engineer | todo | — | — | 2026-12-08 | |
+| P4-T03 | 4 | Agent #5 Damage Reporting with voice notes and guest-charge drafts | ai-engineer | todo | — | — | 2026-12-08 | |
+| P4-T04 | 4 | Approvals inbox (guest charges go here) | backend-engineer | todo | — | — | 2026-12-08 | |
+| P4-T05 | 4 | Agent #6 Maintenance Coordination with room blocks | backend-engineer | todo | — | — | 2026-12-08 | |
+| P4-T06 | 4 | Maintenance app ("after" photo before Done when required) | frontend-engineer | todo | — | — | 2026-12-08 | |
+| P4-T07 | 4 | Inspection review screen: Approve / Send back / Override with reason | frontend-engineer | todo | — | — | 2026-12-08 | |
+| P4-T08 | 4 | Optional staff intake | frontend-engineer | todo | — | — | 2026-12-08 | |
+| P4-T09 | 4 | Build the labelled 50-photo test set (clean, dirty, damaged, blurry) and score agreement with a person (O2) | ai-engineer | todo | — | — | 2026-12-08 | |
+| P4-T10 | 4 | Check the 50-photo result and report it (O2) | qa-engineer | todo | — | — | 2026-12-08 | |
+| P4-T11 | 4 | CI uses fake AI mode only | devops-engineer | todo | — | — | 2026-12-08 | |
+| P4-T12 | 4 | Test report in docs/evidence/phase-4/TEST_REPORT.md | qa-engineer | todo | — | — | 2026-12-08 | |
+| P4-T13 | 4 | Code review | lead-reviewer | todo | — | — | 2026-12-08 | |
+| P4-T14 | 4 | Security review | security-reviewer | todo | — | — | 2026-12-08 | |
+| P4-T15 | 4 | Update PROGRESS, ISSUES, DECISIONS, session log; Simple Report; STOP for owner's "go" | project-manager | todo | — | — | 2026-12-08 | |
+| P5-T01 | 5 | Stock movements table | database-engineer | todo | — | — | 2026-12-08 | |
+| P5-T02 | 5 | Agent #7 Linen Inventory (owns the stock count) | backend-engineer | todo | — | — | 2026-12-08 | |
+| P5-T03 | 5 | Agent #9 Laundry Management (owns batches) + handover records | backend-engineer | todo | — | — | 2026-12-08 | |
+| P5-T04 | 5 | Ownership rule test (#9 batches, #7 stock) | qa-engineer | todo | — | — | 2026-12-08 | |
+| P5-T05 | 5 | Agent #8 Cleaning Supplies + supply-request routing | backend-engineer | todo | — | — | 2026-12-08 | |
+| P5-T06 | 5 | Par alerts (stock below the set level) | backend-engineer | todo | — | — | 2026-12-08 | |
+| P5-T07 | 5 | Forecast | backend-engineer | todo | — | — | 2026-12-08 | |
+| P5-T08 | 5 | Purchase drafts → approvals inbox | backend-engineer | todo | — | — | 2026-12-08 | |
+| P5-T09 | 5 | Inventory and laundry screens | frontend-engineer | todo | — | — | 2026-12-08 | |
+| P5-T10 | 5 | Test report in docs/evidence/phase-5/TEST_REPORT.md | qa-engineer | todo | — | — | 2026-12-08 | |
+| P5-T11 | 5 | Code review | lead-reviewer | todo | — | — | 2026-12-08 | |
+| P5-T12 | 5 | Security review | security-reviewer | todo | — | — | 2026-12-08 | |
+| P5-T13 | 5 | Update PROGRESS, ISSUES, DECISIONS, session log; Simple Report; STOP for owner's "go" | project-manager | todo | — | — | 2026-12-08 | |
+| P6-T01 | 6 | Agent #10 Staff Performance: every measure shows its formula | backend-engineer | todo | — | — | 2026-12-08 | |
+| P6-T02 | 6 | Agent #11 Lost & Found: matching with pgvector | ai-engineer | todo | — | — | 2026-12-08 | |
+| P6-T03 | 6 | Lost & Found: ID check logged (never stored), holding-period reminder, return approval | backend-engineer | todo | — | — | 2026-12-08 | |
+| P6-T04 | 6 | Agent #12 Analytics: SQL only, AI summaries clearly labelled | ai-engineer | todo | — | — | 2026-12-08 | |
+| P6-T05 | 6 | Manager dashboard: every item in plan §7.1, incl. floor map and AI cost | frontend-engineer | todo | — | — | 2026-12-08 | |
+| P6-T06 | 6 | Test report in docs/evidence/phase-6/TEST_REPORT.md | qa-engineer | todo | — | — | 2026-12-08 | |
+| P6-T07 | 6 | Code review | lead-reviewer | todo | — | — | 2026-12-08 | |
+| P6-T08 | 6 | Security review | security-reviewer | todo | — | — | 2026-12-08 | |
+| P6-T09 | 6 | Update PROGRESS, ISSUES, DECISIONS, session log; Simple Report; STOP for owner's "go" | project-manager | todo | — | — | 2026-12-08 | |
+| P7-T01 | 7 | Second language | frontend-engineer | todo | — | — | 2026-12-08 | |
+| P7-T02 | 7 | Time zones per hotel | backend-engineer | todo | — | — | 2026-12-08 | |
+| P7-T03 | 7 | Data retention jobs (delete old data on time) | backend-engineer | todo | — | — | 2026-12-08 | |
+| P7-T04 | 7 | Rate limits | backend-engineer | todo | — | — | 2026-12-08 | |
+| P7-T05 | 7 | Full security review | security-reviewer | todo | — | — | 2026-12-08 | |
+| P7-T06 | 7 | Quality targets from plan §8 | qa-engineer | todo | — | — | 2026-12-08 | |
+| P7-T07 | 7 | Full Playwright regression on desktop and phone | qa-engineer | todo | — | — | 2026-12-08 | |
+| P7-T08 | 7 | docs/DEMO_SCRIPT.md (15-minute story) | docs-writer | todo | — | — | 2026-12-08 | |
+| P7-T09 | 7 | One-page guide per role | docs-writer | todo | — | — | 2026-12-08 | |
+| P7-T10 | 7 | Final report: result for every success measure + list of what is POC-only | project-manager | todo | — | — | 2026-12-08 | |
+| P7-T11 | 7 | Test report in docs/evidence/phase-7/TEST_REPORT.md | qa-engineer | todo | — | — | 2026-12-08 | |
+| P7-T12 | 7 | Code review | lead-reviewer | todo | — | — | 2026-12-08 | |
+| P7-T13 | 7 | Security review | security-reviewer | todo | — | — | 2026-12-08 | |
+| P7-T14 | 7 | Update PROGRESS, ISSUES, DECISIONS, session log; Simple Report; STOP for owner's "go" | project-manager | todo | — | — | 2026-12-08 | |

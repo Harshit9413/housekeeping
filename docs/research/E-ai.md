@@ -30,7 +30,7 @@ Each claim ends with a source number like [E1] and one label:
 
 ## 1. Anthropic Claude: the plan's original choice (paid alternative)
 
-Plan v2 §10 decision 4 names Anthropic. Under the ₹0 rule it can only be an option, not the default.
+MASTER_PROMPT §9 proposes "an Anthropic adapter first". Under the ₹0 rule it can only be an option, not the default. (Correction 2026-12-08: the plan's §10 decision 4 only lists "AI provider(s)" as open and names no provider; "Anthropic adapter first" comes from MASTER_PROMPT §9.)
 
 ### 1.1 Vision (reading photos) [E1] **Officially documented capability**
 - Accepts JPEG, PNG, GIF and WebP.
@@ -253,7 +253,7 @@ OWASP lists prompt injection as risk LLM01 for 2025 [E39]. **Officially document
 
 ## Open questions / plan issues found
 
-1. **Plan §10 decision 4 (AI provider):** Anthropic is paid. Proposal P5 makes a local model the free default, with Anthropic or Cloudflare as optional extras. Owner to decide.
+1. **Plan §10 decision 4 (AI provider, open; the plan names none — "Anthropic adapter first" is from MASTER_PROMPT §9):** Anthropic is paid. Proposal P5 makes a local model the free default, with Anthropic or Cloudflare as optional extras. Owner to decide.
 2. **PI-12 (speech-to-text):** Anthropic has no STT, so a second provider is needed whatever is chosen. Proposal P14: whisper.cpp + Vosk for Hindi. Whisper's Hindi accuracy is Not verified.
 3. **PI-11 (no people in photos):** the plan has no detector. Proposal P13 adds a non-AGPL one. Note: Ultralytics YOLO is AGPL and should be avoided.
 4. **Local model accuracy on room photos is unknown.** Research papers suggest general models may struggle. The plan's §9 labelled-photo measure (P8, PI-10) is the only planned way to judge it; the source and labelling of those photos is still open (PI-10).

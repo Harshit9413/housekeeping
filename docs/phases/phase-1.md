@@ -53,11 +53,10 @@ Definition of Done (MASTER_PROMPT §11) and these checks:
 - [ ] Every "must never" rule touched has a passing test.
 - [ ] No skipped tests without an ISSUES.md entry.
 - [ ] PROGRESS.md, ISSUES.md, DECISIONS.md and the session log updated; docs updated.
-- [ ] `make up` works from a clean clone; `make test` is green.
+- [ ] `make up` works from a clean clone; `make test` is green; CI is green.
 - [ ] Simple Report sent.
 - [ ] Every role logs in and sees only its own screens (desktop and phone).
 - [ ] A user of hotel 1 cannot see any row of hotel 2 (test).
-- [ ] `make up` works from a clean clone; `make test` is green; CI is green.
 
 ## Log
 

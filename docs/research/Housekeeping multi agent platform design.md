@@ -7,7 +7,7 @@
 - **Most of the 12 planned "agents" are better written as plain code.** Assigning rooms, setting priority, deciding when a room is ready, counting linen and building reports all follow fixed rules. They do not need an AI. Only three jobs need AI: checking room photos, reading messy notes or voice messages, and (optionally) writing a short summary for managers.
 - **The safest design is one controller written in code, plus 2–3 narrow AI helpers.** The AI can only *suggest*. Code and humans *decide*. The AI never marks a room as Ready, never changes numbers and never changes stock. This matches the owner's own plan, §1 rule 1.
 - **Postgres can do almost everything at ₹0.** That includes the job queue, live updates, the audit log and photo-matching search. Redis, Temporal, MinIO and Keycloak can wait. Removing them is a *proposal / to decide*.
-- **A free local AI model (Ollama + Qwen3.5-4B) is probably good enough to start, but nobody has tested it on this laptop.** On a similar laptop CPU, one answer takes about 15–25 seconds. The plan's 30-second photo target is tight. Accuracy is unknown until it is tested on the 50-photo set.
+- **A free local AI model (Ollama + Qwen3.5-4B) is probably good enough to start, but nobody has tested it on this laptop.** On a similar laptop CPU, one answer may take about 15–25 seconds. This is our own estimate, not a measurement (see the **[OWN]** estimate under "Free local AI models" → Speed). The plan's 30-second photo target is tight. Accuracy is unknown until it is tested on the 50-photo set.
 - **No hotel has independently proven results from "AI agents" in housekeeping yet.** Vendors use the word "agent", but what actually runs today is rules plus single AI features. A small, measured, honest POC would stand out.
 - **Every change to the owner's plan in this report is a proposal, not a decision.** They are all collected in the "Proposals to decide" table near the end.
 
@@ -437,9 +437,12 @@ Hardware:
 - The free route is to keep the AI gateway "OpenAI-compatible". Then switching between local Ollama and any cloud model means changing only a URL. **[OWN]**
 
 **Default AI plan [OWN] *(proposal / to decide, plan §10 decision 4)*:**
+
+> **Owner decision D-005 (2026-12-07):** do not install Ollama and do not run a speed test or benchmark. The text below is kept as research only. It is not a step to do.
+
 - Run Ollama with Qwen3.5-4B, thinking mode off, behind an OpenAI-compatible adapter. Keep the plan's "fake mode" for tests.
 - Use a cloud fallback only for photos with no people and no guest details.
-- **First step:** time `qwen3.5:4b` and `gemma4:e4b` on the i5-10400 with 10 room photos and 10 voice notes. Record seconds per photo and agreement with a human.
+- **First step (blocked by D-005 — do not do it):** time `qwen3.5:4b` and `gemma4:e4b` on the i5-10400 with 10 room photos and 10 voice notes. Record seconds per photo and agreement with a human.
 
 ### Testing
 
@@ -576,7 +579,7 @@ Nothing below is approved. Each item is **[OWN]** and changes or adds to the own
 | P2 | Plain Python + Postgres + Pydantic AI; DBOS only if needed; no CrewAI, AutoGen or Temporal | Orchestration choice |
 | P3 | Drop Redis (use Postgres for the queue and live updates); Valkey if a cache is ever needed | Plan §6 |
 | P4 | Drop MinIO and Keycloak for now; photos on local disk; simple built-in login | Plan §6 |
-| P5 | Local Ollama + Qwen3.5-4B as the default AI instead of Anthropic; OpenAI-compatible adapter; cloud only as a privacy-safe fallback | Plan §10 decision 4 |
+| P5 | Local Ollama + Qwen3.5-4B as the default AI instead of Anthropic; OpenAI-compatible adapter; cloud only as a privacy-safe fallback | Plan §10 decision 4 (open, names no provider); MASTER_PROMPT §9 (Anthropic adapter first). Note 2026-12-08: the plan's §10 decision 4 only lists "AI provider(s)" as open and names no provider; "Anthropic adapter first" comes from MASTER_PROMPT §9. |
 | P6 | Laptop + named Cloudflare Tunnel for hosting; Oracle A1 if always-on is needed | Hosting |
 | P7 | Apaleo sandbox first, plus a self-hosted QloApps or Kamra adapter | Plan §10 decision 3 |
 | P8 | Treat the 50-photo test as a first screen; two labellers; aim for about 250 photos for a firm claim | Plan §9 |
@@ -594,4 +597,6 @@ Nothing below is approved. Each item is **[OWN]** and changes or adds to the own
 
 The research points one way. Housekeeping is a shared-state, rule-heavy process. That is exactly where multi-agent AI systems add cost and failure modes without clear gains. The owner's own rule already sets the right boundary: AI never sets room status, numbers or stock. If that rule is kept strictly, the "agents" collapse into a small, testable workflow. Postgres guards it against duplicates, stale writes, loops and self-approval. AI is used only where reading a photo or a messy note truly needs it.
 
-The real risks are not architectural. They are two numbers nobody has measured yet: how fast a 4B model answers on this i5-10400, and how often it agrees with a human on real room photos. Both can be measured in a day at ₹0. They should be measured before any framework, hosting or PMS decision is locked in. A POC that publishes those numbers honestly, including the confidence ranges, would have evidence that no competitor in the market has published.
+The real risks are not architectural. They are two numbers nobody has measured yet: how fast a 4B model answers on this i5-10400, and how often it agrees with a human on real room photos. Both can be measured in a day at ₹0. They should be measured before any framework, hosting or PMS decision is locked in.
+
+> **Owner decision D-005 (2026-12-07):** do not install Ollama and do not run a speed test or benchmark. The text below is kept as research only. It is not a step to do. Any model test (including the 50-photo check) needs the owner's explicit approval first (PLAN_ISSUES PI-23). A POC that publishes those numbers honestly, including the confidence ranges, would have evidence that no competitor in the market has published.

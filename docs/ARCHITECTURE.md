@@ -34,10 +34,10 @@ Open items say **Open** or **Proposal — to decide**.
 | 6 | Maintenance Coordination | Code (optional AI). Can ask for a room block. |
 | 7 | Linen Inventory | Code |
 | 8 | Cleaning Supplies | Code |
-| 9 | Laundry | Code |
-| 10 | Staff Performance | Code + AI summary |
-| 11 | Lost and Found | pgvector + code |
-| 12 | Analytics | SQL + AI summary |
+| 9 | Laundry Management | Code |
+| 10 | Staff Performance | Code; optional AI summary |
+| 11 | Lost and Found | Embeddings (pgvector) or text AI for matching + code. Which one: **Proposal — to decide PI-13** |
+| 12 | Housekeeping Analytics | Code (SQL); optional AI text |
 
 Rules (plan §5): one input, one output; an agent changes only its own data; every run is logged (masked) with time, model, tokens and cost; the same event twice never causes double work; below the confidence threshold **or** when a code rule fires, the answer is "Needs review" (X6).
 
@@ -62,13 +62,13 @@ flowchart LR
     MOCK[Mock PMS or real PMS] -- webhook + catch-up poll --> PMSA
     O -- outbox --> PMSA
     PMSA -- write-back with retries --> MOCK
-    API -- SSE live updates --> W
-    API -- SSE live updates --> P
+    API -- live updates - SSE or WebSocket, open --> W
+    API -- live updates - SSE or WebSocket, open --> P
 ```
 
 ## 3. Main flow: PMS checkout → "ready" in the PMS (plan §5, MASTER_PROMPT §9)
 
-All 12 flows, step by step: [FLOWS.md](FLOWS.md) (this one is F1). Which design, task, code and test covers each plan line: [TRACEABILITY.md](TRACEABILITY.md).
+All 13 flows, step by step: [FLOWS.md](FLOWS.md) (this one is F1). Which design, task, code and test covers each plan line: [TRACEABILITY.md](TRACEABILITY.md).
 
 ```mermaid
 flowchart TD
@@ -93,7 +93,11 @@ flowchart TD
 Safety parts of this flow (research B):
 - Webhooks plus a catch-up poll every few minutes, because webhooks can be lost or out of order.
 - Each PMS event ID is stored; duplicates are skipped; older news is dropped by PMS time (B-Q5).
-- We answer the PMS "received" first, then do the work (Mews wants a reply within 5 s).
+- Webhook order (research D; docs/AGENT_CONTRACTS.md §5.1):
+  1. Check the signature. Bad → `401`.
+  2. Save the PMS event with `INSERT … ON CONFLICT DO NOTHING` (a duplicate is skipped).
+  3. In the **same transaction**, add the outbox row.
+  4. Answer `200`. A duplicate also gets `200`. The real work runs after this (Mews wants a reply within 5 s).
 - Write-back goes through the outbox (same database step as the change). After the last failure it goes to a "failed" list the supervisor sees.
 
 ## 4. Hotel walls (keeping hotels apart)
@@ -120,11 +124,11 @@ For the POC we trace in our own tables, not OpenTelemetry:
 - All times stored in UTC; shown in the hotel's time zone.
 - Every screen string lives in translation files. Second language is Open (plan §10 decision 6).
 - Photos: rooms only, never people; kept 90 days by default; ID images never stored.
-- Login: email + password on the web; PIN + name picker on shared phones. Passwords and PINs use Argon2id.
-- Live updates use SSE with cookie login.
+- Login: email + password on the web; PIN + name picker on shared phones. Passwords and PINs are hashed (plan §8). Argon2id is **Proposal — to decide** (research I, OWASP).
+- Live updates: plan §6 says "WebSocket or SSE". SSE with cookie login is **Proposal — to decide** (research F, I).
 - Targets: screens update in under 5 seconds; the AI photo check answers in under 30 seconds.
 - POC: 1 demo hotel (50 rooms, 3 floors) and a mock PMS. Seed data has a second hotel for wall tests.
 
 ## 7. Open points
 
-X1 (queue), X2 (AI provider), plan §10 decisions 1–9 (incl. photo storage and hosting), PI-13 (Lost and Found matching), P1 (merge agents into modules — not decided; the plan's 12 agents stand). TR-P1 (planned code folders, see [TRACEABILITY.md](TRACEABILITY.md)).
+X1 (queue), X2 (AI provider), plan §10 decisions 1–9 (incl. photo storage and hosting), PI-13 (Lost and Found matching), SSE or WebSocket for live updates (plan §6), Argon2id (research I), P1 (merge agents into modules — not decided; the plan's 12 agents stand). TR-P1 (planned code folders, see [TRACEABILITY.md](TRACEABILITY.md)).

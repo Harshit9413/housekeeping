@@ -75,7 +75,7 @@ Both end with a **cookie session** (a small login ticket the browser keeps):
 
 - 5 wrong PINs → locked for 5 minutes. Counted per staff member **and** per device.
 - Every failed try is written to `audit_log`.
-- A supervisor can reset a PIN.
+- A supervisor, manager or admin can reset a PIN (PERMISSIONS.md row 24).
 
 ### 2.3 Hotel check on every call
 
@@ -84,7 +84,7 @@ Two walls, both always on:
 1. **App check.** One FastAPI dependency (shared check code) runs on every route. It reads the session, finds the user's hotel and role, and refuses wrong roles. A test fails if any route does not use it. (research I — keeping this app check next to RLS is a Proposal — to decide (API-P8))
 2. **Database check (RLS).** Row-level security (the database hides other hotels' rows) is ENABLED and FORCED on every hotel table. FastAPI logs in as `hk_app` (not the table owner, not superuser, no BYPASSRLS). Each request runs `SET LOCAL app.hotel_id = …`. Background jobs set it too. (research D, I; RESEARCH_SUMMARY §1 item 7)
 
-Another hotel's record → **404** (or 403). Never its data. (OWASP API1 BOLA = seeing another record by changing its ID; research I)
+Another hotel's record → **404** (same as PERMISSIONS.md §5; **Proposal — to decide (API-P2)**). Never its data. (OWASP API1 BOLA = seeing another record by changing its ID; research I)
 
 ---
 
@@ -101,7 +101,7 @@ All paths start with `/api/v1`. ✓ = allowed. "Own" = own records only. Blank =
 | POST | /auth/pin-login | Name + PIN → cookie; lock after 5 tries | | | | ✓ | ✓ | | plan §3, research I |
 | POST | /auth/logout | End the session | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | research I |
 | GET | /auth/me | Who am I, my hotel, my role, my language | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | MASTER_PROMPT §10 P1 ("sees only its own screens") |
-| POST | /auth/pin-reset | Reset a staff PIN | | ✓ | | | | ✓ | research I |
+| POST | /auth/pin-reset | Reset a staff PIN (**Proposal — to decide**: the plan does not name a PIN reset) | ✓ | ✓ | | | | ✓ | research I, PERMISSIONS.md row 24 |
 
 ### 3.2 Rooms and board
 
@@ -149,21 +149,22 @@ Every phone write here carries `client_action_id`, `action_time` (phone clock) a
 | POST | /inspections/{id}/approve | Approve | ✓ | ✓ | | | | | plan §7.2 |
 | POST | /inspections/{id}/send-back | Send back → rework task | ✓ | ✓ | | | | | plan §7.2 |
 | POST | /inspections/{id}/override | Override, **reason required**. Takes effect now; manager reviews later (PI-07 — Proposal — to decide). | ✓ | ✓ | | | | | plan §7.2, PI-07 |
+| POST | /inspections/{id}/photos | Supervisor adds an inspection photo (**Proposal — to decide (API-P9)**) | ✓ | ✓ | | | | | PERMISSIONS.md row 8 |
 
 - "Needs review" = AI score below the threshold **or** a fixed code rule fires (X6 — accepted).
-- If the AI fails, the room stays "needs inspection" (fail closed). (research E, A10)
+- If the AI fails, the room stays in the **Inspecting** step and is never passed (fail closed). (research E, A10; plan §4)
 
 ### 3.5 Repairs (maintenance)
 
 | Method | Path | What it does | M | S | FD | St | Mt | A | Source |
 |---|---|---|---|---|---|---|---|---|---|
-| POST | /damage-reports | Damage report: item, photo, note or voice → #5 | | ✓ | | ✓ | | | plan §7.4, §5 #5 |
+| POST | /damage-reports | Damage report: item, photo, note or voice → #5 | ✓ | ✓ | | ✓ | ✓ | | plan §7.4, §5 #5, PERMISSIONS.md row 9 |
 | GET | /repairs/mine | My repair requests | | | | | Own | | plan §7.5 |
 | GET | /repairs | All repairs, open and late | ✓ | ✓ | | | | | plan §7.1 |
-| PATCH | /repairs/{id}/status | Accepted → In progress → Waiting for parts → Done | | | | | Own | | plan §7.5 |
+| PATCH | /repairs/{id}/status | Accepted → In progress → Waiting for parts → Done | ✓ | | | | Own | | plan §7.5, PERMISSIONS.md row 20 |
 | POST | /repairs/{id}/photos | Before / after photo | | | | | Own | | plan §7.5 |
 | POST | /repairs/{id}/close-without-proof | Asks a person to approve (goes to approvals) | | | | | Own | | plan §1 rule 2, PI-08 |
-| POST | /rooms/{id}/block-request | Ask to block a room → `room_blocked` | | ✓ | | | Own | | plan §7.5, §5 #6 |
+| POST | /rooms/{id}/block-request | Ask to block a room, **with a reason** → `room_blocked`. Out of order or Out of service by reason (PI-22, open). | ✓ | | | | Own | | plan §7.5, §5 #6, PERMISSIONS.md row 20, PI-22 |
 
 - "Done" is refused without an after-photo **when the hotel setting asks for it** (plan §7.5).
 - Maintenance can **never** change cleaning status (plan §3).
@@ -182,7 +183,7 @@ Only #7 changes linen stock (MASTER_PROMPT §10 P5: "#9 batches, #7 stock").
 
 | Method | Path | What it does | M | S | FD | St | Mt | A | Source |
 |---|---|---|---|---|---|---|---|---|---|
-| POST | /supply-requests | Ask for an item + quantity | | ✓ | | ✓ | | | plan §7.4 |
+| POST | /supply-requests | Ask for an item + quantity | ✓ | ✓ | | ✓ | | | plan §7.4, PERMISSIONS.md row 9 |
 | GET | /supply-requests | List and route requests | ✓ | ✓ | | Own | | | MASTER_PROMPT §10 P5 |
 | GET | /supplies/stock | Stock and par alerts | ✓ | ✓ | | | | | plan §7.1 |
 | GET | /purchase-drafts | Purchase drafts (sent to approvals) | ✓ | | | | | | plan §7.1 |
@@ -204,10 +205,10 @@ Supervisor cannot buy anything (plan §3).
 | Method | Path | What it does | M | S | FD | St | Mt | A | Source |
 |---|---|---|---|---|---|---|---|---|---|
 | POST | /lost-items | Log a found item (photo, room, note) | ✓ | ✓ | | ✓ | | | plan §5 #11 |
-| GET | /lost-items | List, with holding-period reminders | ✓ | ✓ | ✓ | | | | plan §5 #11, MASTER_PROMPT §10 P6 |
-| POST | /loss-reports | Guest says they lost something | ✓ | | ✓ | | | | plan §5 #11 |
-| GET | /loss-reports/{id}/matches | Possible matches (pgvector, then code score) | ✓ | | ✓ | | | | PI-13 — Proposal — to decide |
-| POST | /lost-items/{id}/return-request | Ask to return → approvals. ID check is **logged, the ID image is never stored.** | ✓ | | ✓ | | | | plan §8, MASTER_PROMPT §14 |
+| GET | /lost-items | List, with holding-period reminders | ✓ | ✓ | ✓ | | | | plan §5 #11, MASTER_PROMPT §10 P6; FD: PI-19 (open) |
+| POST | /loss-reports | Guest says they lost something | ✓ | | ✓ | | | | plan §5 #11, PERMISSIONS.md row 10; FD: PI-19 (open) |
+| GET | /loss-reports/{id}/matches | Possible matches (pgvector, then code score) | ✓ | | ✓ | | | | PI-13 — Proposal — to decide; FD: PI-19 (open) |
+| POST | /lost-items/{id}/return-request | Ask to return → approvals. ID check is **logged, the ID image is never stored.** | ✓ | | ✓ | | | | plan §8, MASTER_PROMPT §14; FD: PI-19 (open) |
 
 ### 3.10 Approvals
 
@@ -218,8 +219,9 @@ Supervisor cannot buy anything (plan §3).
 | POST | /approvals/{id}/reject | Reject, with a reason | ✓ | | | | | | plan §1 rule 2 |
 
 - **Two-person rule:** the approver is not the requester. Same person → 403. (research C, NIST)
+- **Only one manager (PI-20, open):** the Owner/Admin is the second person; if there is none, the action waits.
 - Nothing is ever approved by itself (MASTER_PROMPT §14).
-- Guest charges are only **recorded** in the POC, not posted to the PMS (plan §9 "not in the POC"; plan §10 decision 8 open).
+- Guest charges are only **recorded** in the POC, not posted to the PMS (plan §9 "not in the POC"; plan §10 decision 8 open). #5 never creates or posts a charge (plan §5 #5).
 - Inspection overrides are **reviewed after**, not approved first (PI-07 — Proposal — to decide).
 
 ### 3.11 Analytics
@@ -241,7 +243,7 @@ Supervisor cannot buy anything (plan §3).
 | CRUD | /admin/hotels | Hotels, time zone | | | | | | ✓ | plan §3, §6 |
 | CRUD | /admin/users | Users, roles, PINs | | | | | | ✓ | plan §3 |
 | CRUD | /admin/rooms | Rooms, floors, room types | | | | | | ✓ | plan §3, PI-15 |
-| CRUD | /admin/readiness-rules | R1–R6 settings per hotel | ✓ | | | | | ✓ | plan §4, §10 decision 7 |
+| CRUD | /admin/readiness-rules | R1–R6 settings per hotel. Who creates vs who changes values: PM-P5 (Proposal — to decide). | ✓ | | | | | ✓ | plan §4, §10 decision 7, PERMISSIONS.md rows 22–23 |
 | CRUD | /admin/checklists | Checklists per cleaning type | ✓ | | | | | ✓ | MASTER_PROMPT §10 P3 |
 | PATCH | /admin/settings | Hotel settings (after-photo needed, inspection skip, credit limit) | ✓ | | | | | ✓ | plan §3, §7.5 |
 
@@ -290,13 +292,15 @@ Supervisor screen for failed writes: `GET /api/v1/pms/writeback-failures` (M, S)
 
 ## 6. Live updates (SSE)
 
+**SSE is a Proposal — to decide (API-P10).** Plan §6 says "WebSocket or SSE".
+
 `GET /api/v1/events/stream` — SSE (server-sent events: one-way live messages from the server to the browser).
 
 | Rule | Source |
 |---|---|
 | Login by cookie (EventSource cannot send headers). | research F, MDN |
 | Each message has an `id`. On reconnect the browser sends `Last-Event-ID` to resume. | research F (FastAPI SSE) |
-| The server uses Postgres NOTIFY only as a **"wake up" signal**. NOTIFY is sent only after commit, must be under 8,000 bytes, and is lost if nobody listens. So the message says *what changed* (for example `room 304`), and the screen **re-reads** the data. | research F |
+| **Proposal — to decide (depends on X1, open):** the server uses Postgres NOTIFY only as a **"wake up" signal**. NOTIFY is sent only after commit, must be under 8,000 bytes, and is lost if nobody listens. So the message says *what changed* (for example `room 304`), and the screen **re-reads** the data. | research F |
 | Only the user's own hotel. Staff get only their own tasks. | §2.3, plan §3 |
 | HTTP/1.1 allows 6 connections per site. Use HTTP/2, or one stream per tab. | research F |
 | Cloudflare Quick Tunnels do not support SSE; a named tunnel is needed for the demo. | research F; hosting is plan §10 decision 9 (open) |
@@ -310,6 +314,10 @@ Message types (**Proposal — to decide (API-P6)**): `room.changed`, `task.chang
 
 - **Rate limits** on login, PIN, uploads and AI calls (plan §8; per-hotel AI limits, MASTER_PROMPT §10 P4). Numbers: **Proposal — to decide (API-P7)**.
 - **AI routes** (photo check, voice note, staff intake) go through the AI gateway only. No AI route can set Ready (OWASP LLM06; MASTER_PROMPT §14). Staff intake makes a typed request that the cleaner **confirms** (plan §5).
+- AI route paths (**Proposal — to decide (API-P11)**):
+  - `POST /intake` (St) — free text or voice → typed request shown back. `POST /intake/{id}/confirm` (St) — the cleaner confirms; then the Orchestrator routes it (plan §5 "Staff intake").
+  - Voice note: sent with `POST /damage-reports` (plan §7.4 "short note or voice note").
+  - Photo check: no route of its own. It runs inside the server through the AI gateway after `POST /tasks/{id}/photos` (plan §5 #3).
 - **Audit:** every change writes `audit_log` (who, when, why). Every agent run → `agent_runs`; every AI call → `ai_calls` (X7 — accepted).
 
 ---
@@ -326,6 +334,10 @@ Message types (**Proposal — to decide (API-P6)**): `room.changed`, `task.chang
 | API-P6 | SSE message type names |
 | API-P7 | Rate limit numbers |
 | API-P8 | Keep the app-level hotel check next to RLS (research I) |
-| PI-03, PI-04, PI-06, PI-07, PI-08, PI-09, PI-13 | See PLAN_ISSUES.md |
+| API-P9 | Supervisor inspection photo upload route |
+| API-P10 | SSE vs WebSocket (plan §6 says "WebSocket or SSE") |
+| API-P11 | AI route paths (staff intake, voice note) |
+| PM-P5 | Manager vs Admin over the Ready rules (PERMISSIONS.md) |
+| PI-03, PI-04, PI-06, PI-07, PI-08, PI-09, PI-13, PI-19, PI-20, PI-22 | See PLAN_ISSUES.md |
 | B-Q11 | Apaleo webhook signing |
 | X1 | Redis or Postgres queue (affects the worker, not the paths) |

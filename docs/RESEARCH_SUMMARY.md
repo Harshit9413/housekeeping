@@ -70,8 +70,8 @@ Research files:
 
 | # | What is missing | Where found |
 |---|---|---|
-| M1 | The 12 project skills (.claude/skills) do not exist yet. Every agent file names skills that are not there. They fall back to MASTER_PROMPT until then. | Agent files; PROGRESS P0-T04 |
-| M2 | Planning docs and CLAUDE.md are not written (on hold — owner said do not change the plan yet). | PROGRESS P0-T06 |
+| M1 | **Done 2026-12-08** (P0-T04): the 12 project skills now exist in .claude/skills. Was: the 12 project skills (.claude/skills) do not exist yet. Every agent file names skills that are not there. They fall back to MASTER_PROMPT until then. | Agent files; PROGRESS P0-T04 |
+| M2 | **Done 2026-12-08** (P0-T06): planning docs and CLAUDE.md are written. Was: planning docs and CLAUDE.md are not written (on hold — owner said do not change the plan yet). | PROGRESS P0-T06 |
 | M3 | **Hosting** (how the demo is reached from outside) has no research file of its own. It is only in the big report (P6). | Report P6 |
 | M4 | **Cost and limits** (₹0 budget per AI call, per hotel) — no table or limit in the data model. | E Q7 |
 | M5 | **Breach plan, data agreement with hotels, data-keeping table.** | I Q10 |
@@ -98,7 +98,7 @@ Research files:
 | # | Conflict | Side A | Side B | Proposal — to decide |
 |---|---|---|---|---|
 | X1 | Redis | Plan §6 and devops-engineer file | D, P3: drop it, use Postgres | Owner decides. |
-| X2 | AI provider | Plan §10: Anthropic (paid) | E, P5: local model (free) | Owner decides. Note: P5 needs a local model tool, which is on hold by D-005. |
+| X2 | AI provider | MASTER_PROMPT §9: Anthropic adapter first (paid). Plan §10 decision 4 is open and names no provider. | E, P5: local model (free) | Owner decides. Note: P5 needs a local model tool, which is on hold by D-005. |
 | X3 | Seed data | database-engineer: 1 hotel | G: 2 hotels (to test that hotels can't see each other) | 2 hotels. |
 | X4 | Test folder | Playwright default `tests/` | Master prompt `tests/e2e/` | Keep `tests/e2e/`, set it in the Playwright config. |
 | X5 | Write-back to PMS | Plan §4: all 6 conditions | Plan §6: only 4 | B-Q1: send all 6 where the PMS supports it. |
@@ -114,11 +114,11 @@ Versions checked on 2026-12-07 (details in D):
 
 | Choice | Version / status | Source |
 |---|---|---|
-| FastAPI | 0.165.2 | PyPI |
+| FastAPI | 0.165.2 | [PyPI](https://pypi.org/project/fastapi/) |
 | SQLAlchemy | 2.1.10 | [PyPI](https://pypi.org/project/SQLAlchemy/) |
-| Alembic / Pydantic | 1.20.1 / 2.14.4 | PyPI |
-| PostgreSQL | 18.x recommended (19.0 is new) | postgresql.org |
-| pgvector | 0.8.7 | GitHub |
+| Alembic / Pydantic | 1.20.1 / 2.14.4 | [PyPI alembic](https://pypi.org/project/alembic/), [PyPI pydantic](https://pypi.org/project/pydantic/) |
+| PostgreSQL | 18.x recommended (19.0 is new) | [postgresql.org versions](https://www.postgresql.org/versions.rss) |
+| pgvector | 0.8.7 | [GitHub releases](https://github.com/pgvector/pgvector/releases.atom) |
 | Postgres job queue (if P3) | Procrastinate 3.12.0 (MIT) or PgQueuer 2.3.1 (MIT) | [Procrastinate](https://pypi.org/project/procrastinate/), [PgQueuer](https://pypi.org/project/pgqueuer/) |
 | Phone speech-to-text (if P14) | whisper.cpp; Vosk for Hindi | [whisper.cpp](https://github.com/ggml-org/whisper.cpp), [Vosk](https://alphacephei.com/vosk/models) |
 | People-in-photo check (if P13) | MediaPipe or RF-DETR (not YOLO) | [MediaPipe](https://developers.google.com/edge/mediapipe/solutions/vision/object_detector) |

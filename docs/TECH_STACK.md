@@ -15,9 +15,9 @@ The plan's stack (plan §6, MASTER_PROMPT §9) is itself a **proposal**. Items s
 | Data checks | Pydantic | 2.14.4 | |
 | Database | PostgreSQL | 18.x | 19.0 is new; pgvector support on 19 is unknown |
 | Search by meaning | pgvector | 0.8.7 | For #11 Lost and Found |
-| Password/PIN storage | Argon2id | — | Plus a lock after too many wrong PINs |
+| Password/PIN storage | Argon2id — **Proposal — to decide** | — | Plan §8 only says "hashed passwords". Argon2id is research I's advice (OWASP). Plus a lock after too many wrong PINs |
 | Photo clean-up | Pillow ImageOps (re-save the image) | — | Removes location data (EXIF) |
-| Live updates | SSE (one-way live messages) with cookie login | — | The browser's SSE tool cannot send a login header |
+| Live updates | SSE (one-way live messages) with cookie login — **Proposal — to decide** | — | Plan §6 says "WebSocket or SSE"; no decision yet. SSE is research F/I's advice. The browser's SSE tool cannot send a login header |
 
 ## 2. Frontend (screens)
 
@@ -33,7 +33,7 @@ The plan's stack (plan §6, MASTER_PROMPT §9) is itself a **proposal**. Items s
 | Part | Choice | Note |
 |---|---|---|
 | AI gateway | Our own module | Model choice, per-hotel limits, cost log, fake mode |
-| Provider | **Open — X2** | Plan §10: Anthropic adapter first. Research E / P5: local model. A local model is blocked by D-005. Owner decides. |
+| Provider | **Open — X2** | Plan §10 decision 4 is open and names no provider. MASTER_PROMPT §9 (TECH_STACK default proposal): "AI gateway with an Anthropic adapter first". Research E / P5: local model. A local model is blocked by D-005. Owner decides. |
 | Speech-to-text (if P14) | whisper.cpp; Vosk for Hindi | Proposal — to decide |
 | People-in-photo check (if P13) | MediaPipe or RF-DETR (not YOLO) | Proposal — to decide (PI-11) |
 

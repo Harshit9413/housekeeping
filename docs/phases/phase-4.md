@@ -13,7 +13,7 @@ Each sub-phase is a small step inside the phase. The grouping is **Proposal — 
 | Sub-phase | Name | Tasks | Exit check |
 |---|---|---|---|
 | 4.1 | AI gateway | P4-T01, P4-T11 | Gateway logs model, tokens and cost in ai_calls; CI runs in fake AI mode only. |
-| 4.2 | Room Inspection | P4-T02, P4-T07, P4-T09, P4-T10 | #3 gives Pass / Fail / Needs review (X6); review screen works; 50-photo result reported. |
+| 4.2 | Room Inspection | P4-T02, P4-T07, P4-T09, P4-T10 | #3 gives Pass / Fail / Needs review (X6); review screen works; 50-photo result reported (the check runs only after the owner's explicit approval — PI-23). |
 | 4.3 | Damage and approvals | P4-T03, P4-T04 | #5 turns photo/voice into a report; guest-charge drafts wait in the approvals inbox. |
 | 4.4 | Maintenance | P4-T05, P4-T06 | #6 makes repair jobs and room blocks; test_repair_close_approver_not_requester passes. |
 | 4.5 | Staff intake | P4-T08 | Optional intake works and only routes; it never sets a status. |
@@ -56,7 +56,7 @@ Definition of Done (MASTER_PROMPT §11) and these checks:
 - [ ] Simple Report sent.
 - [ ] AI never sets a room status, number, stock level or decision (tests).
 - [ ] A guest charge cannot be sent without a person's approval (test).
-- [ ] 50-photo agreement result is written down.
+- [ ] 50-photo agreement result is written down (only after the owner's explicit approval — PI-23).
 - [ ] CI runs with fake AI only; no live AI call without the owner's OK.
 
 ## Log
