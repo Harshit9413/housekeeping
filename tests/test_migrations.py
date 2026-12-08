@@ -5,7 +5,7 @@ from alembic import command
 from sqlalchemy import inspect, text
 from sqlalchemy.exc import IntegrityError
 
-from db import engine
+from tests.conftest import owner
 
 TABLES = {"hotels", "roles", "users", "staff", "shifts", "audit_log"}
 
@@ -21,20 +21,20 @@ def hotel(c, name="Test Hotel"):
 
 
 def test_tables_exist_and_downgrade_then_upgrade_works(alembic_cfg):
-    assert TABLES <= set(inspect(engine()).get_table_names())
+    assert TABLES <= set(inspect(owner()).get_table_names())
     command.downgrade(alembic_cfg, "base")
-    assert set(inspect(engine()).get_table_names()) == {"alembic_version"}
+    assert set(inspect(owner()).get_table_names()) == {"alembic_version"}
     command.upgrade(alembic_cfg, "head")
-    assert TABLES <= set(inspect(engine()).get_table_names())
+    assert TABLES <= set(inspect(owner()).get_table_names())
 
 
 def test_bad_writeback_value_is_rejected():
-    with engine().connect() as c, pytest.raises(IntegrityError, match="ck_hotels_pms_writeback_as"):
+    with owner().connect() as c, pytest.raises(IntegrityError, match="ck_hotels_pms_writeback_as"):
         add(c, "hotels", name="H", time_zone="Asia/Kolkata", pms_writeback_as="sparkly")
 
 
 def test_same_role_twice_in_one_hotel_is_rejected():
-    with engine().connect() as c:
+    with owner().connect() as c:
         h = hotel(c)
         add(c, "roles", hotel_id=h, name="manager")
         with pytest.raises(IntegrityError, match="uq_roles_hotel_id_name"):
@@ -42,7 +42,7 @@ def test_same_role_twice_in_one_hotel_is_rejected():
 
 
 def test_user_cannot_have_a_role_of_another_hotel():
-    with engine().connect() as c:
+    with owner().connect() as c:
         a, b = hotel(c, "A"), hotel(c, "B")
         role_a = add(c, "roles", hotel_id=a, name="staff")
         with pytest.raises(IntegrityError, match="fk_users_hotel_id_role_id"):
@@ -50,7 +50,7 @@ def test_user_cannot_have_a_role_of_another_hotel():
 
 
 def test_shift_must_end_after_it_starts():
-    with engine().connect() as c:
+    with owner().connect() as c:
         h = hotel(c)
         s = add(c, "staff", hotel_id=h, display_name="Test Cleaner", staff_kind="cleaner")
         with pytest.raises(IntegrityError, match="ck_shifts_ends_after_starts"):
@@ -59,7 +59,7 @@ def test_shift_must_end_after_it_starts():
 
 
 def test_same_email_twice_is_rejected_ignoring_case():
-    with engine().connect() as c:
+    with owner().connect() as c:
         a, b = hotel(c, "A"), hotel(c, "B")
         ra, rb = add(c, "roles", hotel_id=a, name="manager"), add(c, "roles", hotel_id=b, name="manager")
         add(c, "users", hotel_id=a, role_id=ra, display_name="One", email="Boss@example.test")

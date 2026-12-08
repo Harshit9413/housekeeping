@@ -107,7 +107,7 @@ With the 2 seeded hotels (DATA_MODEL.md, PERMISSIONS.md):
 - `test_cross_hotel_id_returns_404` — logged in to hotel A, ask for a room, task, photo or approval of hotel B → **404** (same answer as PERMISSIONS.md §5; **API-P2 — Proposal — to decide**, research I). (OWASP API1 BOLA = reaching someone else's record by changing its ID.)
 - `test_rls_raw_sql_hides_other_hotel` — raw SQL as `hk_app` with `app.hotel_id` = A returns 0 rows of B.
 - `test_rls_no_hotel_set_returns_nothing` — no `app.hotel_id` set → 0 rows.
-- `test_background_job_sets_hotel` — jobs set `app.hotel_id` too.
+- `test_background_job_sets_hotel` — jobs set `app.hotel_id` too. (Not written yet: the worker has no jobs until a queue is chosen, D-008.)
 - `test_sse_only_own_hotel` — the live stream never sends hotel B messages to hotel A.
 - `test_vector_search_only_own_hotel` — lost-and-found search never matches hotel B items (LLM08).
 - Playwright: `cross-hotel.spec.ts` — a hotel A manager typing a hotel B room URL sees "Not found".

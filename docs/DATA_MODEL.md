@@ -205,6 +205,13 @@ Source: research D, research I; summary §1 item 7 (accepted direction, D-006); 
 5. The app also checks the hotel in code (second wall). Both stay.
 6. Test: with the seed's 2 hotels, asking for a row of hotel B while logged in to hotel A gives **404/403**, and a raw SQL query as `hk_app` returns 0 rows of hotel B.
 
+As built in P1-T06 (migration 0002, choices in D-011):
+- `hk_owner` is, for now, the database admin login from .env (`POSTGRES_USER`). `hk_app` is made by migration 0002; its password comes from `HK_APP_PASSWORD`.
+- The policy is named `hotel_wall` and uses `nullif(current_setting('app.hotel_id', true), '')::uuid`, so "no hotel set" gives 0 rows and no error.
+- The app sets the hotel with `set_config('app.hotel_id', …, true)` (the same as `SET LOCAL`, but it takes a parameter): `db.hotel_tx()` / `db.set_hotel()`.
+- Login runs before the hotel is known. Two small owner-run functions, `hotel_of_user(id)` and `hotel_of_email(email)`, give back only the hotel id of an active user.
+- `hk_app` rights: `audit_log` read + add only (rule 3 in §2); `hotels` read + change only; other tables read, add, change, delete.
+
 Open: how Admin works across hotels (one admin per hotel, or a cross-hotel admin) — **Proposal — to decide DM-P9**. For the POC, one admin user per hotel.
 
 ---

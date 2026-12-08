@@ -19,7 +19,7 @@ from fastapi import APIRouter, Cookie, Depends, HTTPException, Query, Response
 from pydantic import BaseModel, Field
 from sqlalchemy import text
 
-from db import engine
+from db import engine, hotel_tx, set_hotel
 
 log = structlog.get_logger()
 router = APIRouter(prefix="/api/v1/auth")
@@ -114,7 +114,8 @@ def require(*roles):
         user_id = session_user(hk_session)
         row = None
         if user_id:
-            with engine().connect() as c:
+            with engine().begin() as c:
+                set_hotel(c, hotel_of(c, "user", user_id))
                 row = c.execute(text(ME_SQL), {"i": user_id}).mappings().first()
         if not row:
             raise fail(401, "NOT_LOGGED_IN", "Please log in.")
@@ -124,6 +125,11 @@ def require(*roles):
 
     check.roles = roles
     return check
+
+
+def hotel_of(c, kind: str, value):
+    """The hotel of an active user, found before the hotel wall is set (owner-run DB function, P1-T06)."""
+    return c.execute(text(f"SELECT hotel_of_{kind}(:v)"), {"v": value}).scalar()
 
 
 def verify(hash_: str, secret: str) -> bool:
@@ -146,6 +152,7 @@ def audit(c, hotel_id, action, user_id, after, actor_type="system", actor_id="au
 @router.post("/login")
 def login(body: LoginIn, response: Response) -> Me:
     with engine().begin() as c:
+        set_hotel(c, hotel_of(c, "email", body.email))
         row = c.execute(
             text("""SELECT u.id, u.password_hash FROM users u JOIN roles r ON r.id = u.role_id
                     WHERE lower(u.email) = lower(:e) AND u.is_active AND r.name = ANY(:roles)"""),
@@ -163,7 +170,7 @@ def login(body: LoginIn, response: Response) -> Me:
 @router.get("/pin-users")
 def pin_users(hotel: uuid.UUID, device: str = Query(min_length=1, max_length=64)) -> list[PinUser]:
     """First names for the phone's login list (D-010: phone tied to a hotel by id; no PINs here)."""
-    with engine().connect() as c:
+    with hotel_tx(hotel) as c:
         rows = c.execute(
             text("""SELECT u.id AS user_id, u.display_name FROM users u JOIN roles r ON r.id = u.role_id
                     WHERE u.hotel_id = :h AND u.is_active AND u.pin_hash IS NOT NULL AND r.name = ANY(:roles)
@@ -177,6 +184,7 @@ def pin_users(hotel: uuid.UUID, device: str = Query(min_length=1, max_length=64)
 def pin_login(body: PinLoginIn, response: Response) -> Me:
     locked = fail(423, "PIN_LOCKED", "Locked for 5 minutes. Ask your supervisor.")
     with engine().begin() as c:
+        set_hotel(c, hotel_of(c, "user", body.user_id))
         # FOR UPDATE: two tries at once cannot both read the same wrong count.
         user = c.execute(
             text("""SELECT u.id, u.hotel_id, u.pin_hash, u.locked_until > now() AS locked
@@ -236,7 +244,7 @@ def me(me: Me = Depends(require(*ALL_ROLES))) -> Me:
 @router.post("/pin-reset", status_code=204)
 def pin_reset(body: PinResetIn, me: Me = Depends(require("manager", "supervisor", "admin"))) -> None:
     """PI-25 (D-007). Only a phone user of the same hotel; anything else is 404 (API_SPEC: other hotel = 404)."""
-    with engine().begin() as c:
+    with hotel_tx(me.hotel_id) as c:
         done = c.execute(
             text("""UPDATE users u SET pin_hash = :p, failed_pin_count = 0, locked_until = NULL,
                         updated_at = now(), updated_by = :by

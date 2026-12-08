@@ -8,7 +8,7 @@ from fastapi.testclient import TestClient
 from sqlalchemy import text
 
 from api import auth, main
-from db import engine
+from tests.conftest import owner
 
 PASSWORD = "fake-pass-123"
 PIN = "4821"
@@ -24,7 +24,7 @@ def add(c, table, **cols):
 @pytest.fixture
 def hotel():
     """A fresh fake hotel with one user per role. Returns {"id", role: user_id}."""
-    with engine().begin() as c:
+    with owner().begin() as c:
         h = add(c, "hotels", name="Fake Hotel", time_zone="Asia/Kolkata")
         out = {"id": h}
         for role in ("manager", "supervisor", "front_desk", "staff", "maintenance", "admin"):
@@ -45,7 +45,7 @@ def client():
 
 
 def email(user_id):
-    with engine().connect() as c:
+    with owner().connect() as c:
         return c.execute(text("SELECT email FROM users WHERE id = :i"), {"i": user_id}).scalar_one()
 
 
@@ -60,7 +60,7 @@ def pin_login(cl, user_id, pin=PIN, device="phone-1"):
 
 
 def audit(user_id):
-    with engine().connect() as c:
+    with owner().connect() as c:
         sql = "SELECT action, actor_id, after::text FROM audit_log WHERE row_id = :i ORDER BY at, id"
         rows = c.execute(text(sql), {"i": user_id})
         return [tuple(r) for r in rows]
@@ -90,7 +90,7 @@ def test_wrong_password_and_unknown_email_get_the_same_401(hotel):
 
 
 def test_phone_roles_cannot_use_password_login(hotel):
-    with engine().begin() as c:
+    with owner().begin() as c:
         c.execute(
             text("UPDATE users SET email = :e, password_hash = :p WHERE id = :i"),
             {"e": f"st-{uuid.uuid4().hex[:8]}@example.test", "p": auth.ph.hash(PASSWORD), "i": hotel["staff"]},
@@ -122,7 +122,7 @@ def test_bad_input_is_400_and_never_echoes_the_pin(hotel):
 
 
 def test_pin_users_lists_only_phone_users_of_that_hotel(hotel):
-    with engine().begin() as c:
+    with owner().begin() as c:
         other = add(c, "hotels", name="Other Fake Hotel", time_zone="Asia/Kolkata")
         r = add(c, "roles", hotel_id=other, name="staff")
         add(c, "users", hotel_id=other, role_id=r, display_name="Other cleaner", pin_hash=auth.ph.hash(PIN))
@@ -140,7 +140,7 @@ def test_pin_login_works_for_staff(hotel):
 
 
 def test_pin_login_refuses_web_roles(hotel):
-    with engine().begin() as c:
+    with owner().begin() as c:
         c.execute(text("UPDATE users SET pin_hash = :p WHERE id = :i"), {"p": auth.ph.hash(PIN), "i": hotel["manager"]})
     assert pin_login(client(), hotel["manager"]).status_code == 401
 
@@ -203,7 +203,7 @@ def test_pin_reset_refused_for_front_desk_and_staff(hotel):
 
 
 def test_pin_reset_for_another_hotels_user_is_404(hotel):
-    with engine().begin() as c:
+    with owner().begin() as c:
         other = add(c, "hotels", name="Other Fake Hotel", time_zone="Asia/Kolkata")
         r = add(c, "roles", hotel_id=other, name="staff")
         target = add(c, "users", hotel_id=other, role_id=r, display_name="Other cleaner", pin_hash=auth.ph.hash(PIN))
@@ -219,7 +219,7 @@ def test_logout_ends_the_session(hotel):
 
 def test_inactive_user_session_stops_working(hotel):
     cl = login(hotel["manager"])
-    with engine().begin() as c:
+    with owner().begin() as c:
         c.execute(text("UPDATE users SET is_active = false WHERE id = :i"), {"i": hotel["manager"]})
     assert cl.get("/api/v1/auth/me").status_code == 401
 

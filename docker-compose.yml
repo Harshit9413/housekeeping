@@ -12,23 +12,37 @@ services:
       retries: 20
     # No host port: only other containers can reach the database.
 
-  api:
+  # Runs the database migrations once as the owner (admin) login, then stops.
+  # It also sets the app login's password from HK_APP_PASSWORD.
+  migrate:
     build: .
-    # Run the database migrations first, then start the API.
-    # Our own JSON request log replaces uvicorn's access log (P1-T08).
-    # Until P1-T06 adds the app role, the API uses the admin login from .env.
-    command: sh -c "alembic upgrade head && uvicorn api.main:app --host 0.0.0.0 --port 8000 --no-access-log"
+    command: alembic upgrade head
     environment:
       PGHOST: db
       PGUSER: ${POSTGRES_USER}
       PGPASSWORD: ${POSTGRES_PASSWORD}
       PGDATABASE: ${POSTGRES_DB}
+      HK_APP_PASSWORD: ${HK_APP_PASSWORD:?add HK_APP_PASSWORD to .env}
+    depends_on:
+      db:
+        condition: service_healthy
+
+  api:
+    build: .
+    # Our own JSON request log replaces uvicorn's access log (P1-T08).
+    # The API uses hk_app: not the table owner, so the hotel walls (row-level security) apply (P1-T06).
+    command: uvicorn api.main:app --host 0.0.0.0 --port 8000 --no-access-log
+    environment:
+      PGHOST: db
+      PGUSER: hk_app
+      PGPASSWORD: ${HK_APP_PASSWORD:?add HK_APP_PASSWORD to .env}
+      PGDATABASE: ${POSTGRES_DB}
       SESSION_SECRET: ${SESSION_SECRET:-}
     ports:
       - "127.0.0.1:8000:8000"
     depends_on:
-      db:
-        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
 
   worker:
     build: .

@@ -100,3 +100,15 @@ Small decisions made by the team. Big ones go to the owner first.
 - **Why:** Smallest build that meets the written rules. Each choice can be changed without a data migration.
 - **Note for P1-T06:** with row-level security, the login lookup runs before the hotel is known, so it will need a safe way around RLS (for example a small database function).
 - **Date:** 2026-12-08
+
+## D-011 — How the hotel walls are built (P1-T06)
+- **Context:** P1-T06 adds row-level security (RLS, the database hides other hotels' rows). DATA_MODEL §6 fixes the big rules: two logins `hk_owner` / `hk_app`, ENABLE + FORCE on every hotel table, one policy on `hotel_id`, `SET LOCAL app.hotel_id` in every transaction. It leaves the small parts open, and the D-010 note asks for a safe way to log in before the hotel is known.
+- **Options and choices (each one a Proposal — to decide, easy to change later):**
+  - **Owner login:** `hk_owner` is the admin login from .env (`POSTGRES_USER`), not a new role. Known limit: that login is a superuser (it skips RLS). A separate non-superuser owner can be added later; then the login functions and the seed need their own small policy.
+  - **Migrations:** a one-time `migrate` service in docker-compose runs `alembic upgrade head` as the owner and stops. The api then starts as `hk_app`.
+  - **App password:** `HK_APP_PASSWORD` in .env. Each migrate run sets the `hk_app` password from it, so they always match. Compose stops with a clear message if it is missing.
+  - **No hotel set:** the policy uses `nullif(current_setting('app.hotel_id', true), '')::uuid`, so a missing or ended setting gives 0 rows and no error.
+  - **Login before the hotel is known:** two database functions, `hotel_of_user` and `hotel_of_email`, run as the owner and give back only the hotel id of an active user. Only `hk_app` may call them.
+  - **Rights:** `audit_log` read + add only (append-only, DATA_MODEL §2 rule 3). `hotels` read + change only (the seed makes hotels). No automatic rights for future tables: each new hotel table must grant rights and add its wall in its migration; a test fails if one is missing.
+- **Why:** Smallest build that meets DATA_MODEL §6 and lets the tests really run as `hk_app`. Each choice can be changed with one migration.
+- **Date:** 2026-12-08

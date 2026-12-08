@@ -27,7 +27,7 @@ Each sub-phase is a small step inside the phase. The grouping is **Proposal — 
 | P1-T03 | FastAPI skeleton with a health check | backend-engineer | done | 2026-12-08 |
 | P1-T04 | First database migrations (Alembic, plain SQLAlchemy 2 — X8) | database-engineer | done | 2026-12-08 |
 | P1-T05 | Login for all 6 roles; PIN login on phones; lock after too many wrong PINs | backend-engineer | done | 2026-12-08 |
-| P1-T06 | Hotel separation in the database (row-level security; app is not the table owner) | database-engineer | todo | — |
+| P1-T06 | Hotel separation in the database (row-level security; app is not the table owner) | database-engineer | done | 2026-12-08 |
 | P1-T07 | Seed script with 2 hotels (X3). Hotel 1: 50 rooms on 3 floors, 8 cleaners, 2 maintenance, 1 supervisor, 1 front desk, 1 manager. Size of hotel 2: Proposal — to decide | database-engineer | todo | — |
 | P1-T08 | Structured logging (no secrets, no guest IDs) | backend-engineer | done | 2026-12-08 |
 | P1-T09 | Web app skeleton (React + TS + Vite + Tailwind + i18next + PWA) with login and empty screens per role | frontend-engineer | todo | — |
@@ -50,6 +50,7 @@ Each sub-phase is a small step inside the phase. The grouping is **Proposal — 
 - P1-T08: api and worker write JSON log lines (structlog 26.1.0). Passwords, PINs, tokens, emails, phones and guest fields are masked before a line is written. Every call gets one ID, sent back in the `X-Request-ID` header and written in its log line (proof: `make test` → 10 passed, incl. tests/test_logs.py with a fake guest name; on the running stack `curl -i /api/v1/health` header ID = the `request_id` in `docker compose logs api`; worker logs `{"event": "worker_idle", ...}`).
 - Sub-phase 1.2 done: health check answers, first migration runs, logs have no secrets or guest IDs.
 - P1-T05: login. Web roles log in with email + password; staff and maintenance log in on the phone with a PIN. 5 wrong PINs lock the person for 5 minutes, and 5 wrong PINs on one phone lock that phone. Manager, supervisor and admin can reset a PIN (it is audited, the PIN is never stored in the audit). Every route uses one shared role check (a test fails if a route has none). Errors have one shape (proof: `sg docker -c "uv run pytest -q"` → 30 passed, incl. tests/test_auth.py). Small choices in D-010.
+- P1-T06: hotel walls. Every hotel table hides other hotels' rows inside the database (row-level security, forced). The API now logs in as `hk_app` (not owner, not superuser, no BYPASSRLS); a one-time `migrate` service runs migrations as the owner. Raw SQL as `hk_app` set to hotel A sees 0 rows of hotel B; no hotel set sees nothing; writing into hotel B fails; the app cannot change or delete audit rows (proof: `sg docker -c "uv run pytest -q"` → 37 passed, incl. tests/test_rls.py; live: health 200, `pg_stat_activity` shows the api as `hk_app`, 6 tables forced). Choices in D-011. `test_background_job_sets_hotel` waits for the first job (D-008).
 
 ## Checks before the phase is done
 
@@ -76,3 +77,4 @@ Session logs: [logs/phase-1/](../../logs/phase-1/) (one file per session: `YYYY-
 - 2026-12-08 — P1-T04 done: first tables + migrations; D-009 (one login email across hotels).
 - 2026-12-08 — P1-T08 done: JSON logs with request ID and masking. Sub-phase 1.2 finished; 1.3 starts.
 - 2026-12-08 — P1-T05 done: password and PIN login, PIN lock, PIN reset, shared role check; D-010.
+- 2026-12-08 — P1-T06 done: hotel walls (RLS), api runs as hk_app, migrate service; D-011.
