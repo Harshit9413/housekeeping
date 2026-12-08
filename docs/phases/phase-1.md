@@ -22,7 +22,7 @@ Each sub-phase is a small step inside the phase. The grouping is **Proposal — 
 
 | Task ID | Title | Owner | Status | Done on |
 |---|---|---|---|---|
-| P1-T01 | Repo folders (api, worker, web, tests) | devops-engineer | todo | — |
+| P1-T01 | Repo folders (api, worker, web, tests) | devops-engineer | done | 2026-12-08 |
 | P1-T02 | Docker Compose: api, worker, db (PostgreSQL 18 + pgvector), queue store (Redis or Postgres — X1 open), web | devops-engineer | todo | — |
 | P1-T03 | FastAPI skeleton with a health check | backend-engineer | todo | — |
 | P1-T04 | First database migrations (Alembic, plain SQLAlchemy 2 — X8) | database-engineer | todo | — |
@@ -42,7 +42,7 @@ Each sub-phase is a small step inside the phase. The grouping is **Proposal — 
 
 ## What is finished
 
-Nothing yet.
+- P1-T01: folders api/, worker/, web/, tests/, tests/e2e/ exist (proof: `ls`); list in docs/ARCHITECTURE.md §8; TR-P1 marked built in TRACEABILITY.
 
 ## Checks before the phase is done
 
@@ -62,4 +62,4 @@ Definition of Done (MASTER_PROMPT §11) and these checks:
 
 Session logs: [logs/phase-1/](../../logs/phase-1/) (one file per session: `YYYY-MM-DD-session.md`).
 
-- No entries yet.
+- 2026-12-08 — [session log](../../logs/phase-1/2026-12-08-session.md): owner said "approved" → Phase 1 started; P1-T01 done.

@@ -9,7 +9,7 @@ This file ties each line of [docs/PROJECT_PLAN.md](PROJECT_PLAN.md) to the place
 - **Flow** = a story in [FLOWS.md](FLOWS.md) (F1–F13).
 - **Screens** = screen IDs from UI_SPEC (M = Manager, S = Supervisor, F = Front Desk, E = Employee, T = Maintenance, A = Admin, X = other web screens in UI §8). A and X screens are all **Proposal — to decide (UI-P5)**.
 - **Tasks** = task IDs from [PHASES.md](PHASES.md); the sub-phase is in brackets.
-- **Planned code** = where the code will live. **Planned — not written.** The folder layout is **Proposal — to decide (TR-P1)**. When code exists, replace the planned path with the real file.
+- **Planned code** = where the code will live. **Planned — not written.** The top folders exist since P1-T01 (TR-P1, see ARCH §8); sub-folders are still planned. When code exists, replace the planned path with the real file.
 - **Test** = the test that proves the line (names from TEST_PLAN). A `.spec.ts` file is a Playwright browser test in tests/e2e/.
 - A plan line with no test is a gap. Write it in docs/ISSUES.md.
 
@@ -187,6 +187,6 @@ Plan line 265 labels the success measures (lines 266–271) **Proposal**.
 
 ## Open points (all "Proposal — to decide")
 
-- **TR-P1:** the planned code folders above. They are a proposal until Phase 1 builds the repo (P1-T01).
+- **TR-P1:** built in P1-T01 (2026-12-08): `api/`, `worker/`, `web/`, `tests/`, `tests/e2e/` exist; `db/` comes in P1-T04. Folder list: ARCH §8. Sub-folders are made when the first file needs them.
 - **TR-P2:** per-agent test names now exist (the "Tests:" line under each agent in AGENT_CONTRACTS; TP §4.1). The "ownership rule test (P5-T04)" still has no name, and no test checks that #9 never changes stock. Name it when Phase 5 starts.
 - **TR-P3:** the §10 rows point to where each decision is tracked. All 9 are still open (DECISIONS.md, D-006 "Still open" list). Most have no PLAN_ISSUES item. Check the exact status in DECISIONS.md and PLAN_ISSUES.md before relying on it.

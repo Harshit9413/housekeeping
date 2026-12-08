@@ -131,4 +131,19 @@ For the POC we trace in our own tables, not OpenTelemetry:
 
 ## 7. Open points
 
-X1 (queue), X2 (AI provider), plan §10 decisions 1–9 (incl. photo storage and hosting), PI-13 (Lost and Found matching), Argon2id (research I), P1 (merge agents into modules — not decided; the plan's 12 agents stand). TR-P1 (planned code folders, see [TRACEABILITY.md](TRACEABILITY.md)).
+X1 (queue), X2 (AI provider), plan §10 decisions 1–9 (incl. photo storage and hosting), PI-13 (Lost and Found matching), Argon2id (research I), P1 (merge agents into modules — not decided; the plan's 12 agents stand).
+
+## 8. Code folders (TR-P1, built in P1-T01)
+
+| Folder or file | What lives there | Added in |
+|---|---|---|
+| `api/` | FastAPI app (the web API). | P1-T01 (empty), P1-T03 |
+| `worker/` | Background worker: Orchestrator, agents, PMS adapter, AI gateway (later phases). | P1-T01 (empty) |
+| `db/` | Database models and Alembic migrations (`db/migrations/`). | P1-T04 |
+| `web/` | React app (own `package.json` and `Dockerfile`). | P1-T01 (empty), P1-T09 |
+| `tests/` | pytest tests (backend). | P1-T01 |
+| `tests/e2e/` | Playwright tests (X4). | P1-T01 (empty), P1-T12 |
+| `pyproject.toml`, `uv.lock` | One Python project for api, worker and db (uv). | P1-T02 |
+| `Dockerfile` | One Python image; api and worker run it with different commands. | P1-T02 |
+
+The folders inside `api/` and `worker/` (for example `api/routers/`, `worker/agents/`) are made when the first file needs them. Their planned names are in [TRACEABILITY.md](TRACEABILITY.md).
