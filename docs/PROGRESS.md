@@ -19,7 +19,7 @@
 | P1-T07 | 1 | Seed script with 2 hotels (X3). Hotel 1: 50 rooms on 3 floors, 8 cleaners, 2 maintenance, 1 supervisor, 1 front desk, 1 manager. Size of hotel 2: Proposal — to decide | database-engineer | todo | — | — | 2026-12-08 | |
 | P1-T08 | 1 | Structured logging (no secrets, no guest IDs) | backend-engineer | todo | — | — | 2026-12-08 | |
 | P1-T09 | 1 | Web app skeleton (React + TS + Vite + Tailwind + i18next + PWA) with login and empty screens per role | frontend-engineer | todo | — | — | 2026-12-08 | |
-| P1-T10 | 1 | Makefile: `make up`, `make test` | devops-engineer | todo | — | — | 2026-12-08 | |
+| P1-T10 | 1 | Makefile: `make up`, `make test` | devops-engineer | done | Makefile | Clean clone: `make up` made .env from .env.example and started db (healthy), api, worker, web; api /docs 200; web 200. `make test` fails on purpose (no tests yet) | 2026-12-08 | Also `make down`, `make seed` (seed fails on purpose until P1-T07). `make test` gets real tests in sub-phase 1.2 |
 | P1-T11 | 1 | CI (runs the tests on every push) | devops-engineer | todo | — | — | 2026-12-08 | |
 | P1-T12 | 1 | Playwright project in tests/e2e (X4), desktop + phone, seed test that logs in as each role | qa-engineer | todo | — | — | 2026-12-08 | |
 | P1-T13 | 1 | Run init-agents (Playwright test agents) | qa-engineer | todo | — | — | 2026-12-08 | |

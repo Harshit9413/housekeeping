@@ -31,7 +31,7 @@ Each sub-phase is a small step inside the phase. The grouping is **Proposal — 
 | P1-T07 | Seed script with 2 hotels (X3). Hotel 1: 50 rooms on 3 floors, 8 cleaners, 2 maintenance, 1 supervisor, 1 front desk, 1 manager. Size of hotel 2: Proposal — to decide | database-engineer | todo | — |
 | P1-T08 | Structured logging (no secrets, no guest IDs) | backend-engineer | todo | — |
 | P1-T09 | Web app skeleton (React + TS + Vite + Tailwind + i18next + PWA) with login and empty screens per role | frontend-engineer | todo | — |
-| P1-T10 | Makefile: `make up`, `make test` | devops-engineer | todo | — |
+| P1-T10 | Makefile: `make up`, `make test` | devops-engineer | done | 2026-12-08 |
 | P1-T11 | CI (runs the tests on every push) | devops-engineer | todo | — |
 | P1-T12 | Playwright project in tests/e2e (X4), desktop + phone, seed test that logs in as each role | qa-engineer | todo | — |
 | P1-T13 | Run init-agents (Playwright test agents) | qa-engineer | todo | — |
@@ -44,6 +44,7 @@ Each sub-phase is a small step inside the phase. The grouping is **Proposal — 
 
 - P1-T01: folders api/, worker/, web/, tests/, tests/e2e/ exist (proof: `ls`); list in docs/ARCHITECTURE.md §8; TR-P1 marked built in TRACEABILITY.
 - P1-T02: docker-compose.yml runs db, api, worker, web (proof: `docker compose ps` — db healthy, others running; http://127.0.0.1:8000/docs answers 200; http://127.0.0.1:5173 shows the page). No queue container (D-008).
+- P1-T10: Makefile with up, down, test, seed (proof: `make up` in a clean clone started all 4 services; api and web answered 200). `make test` and `make seed` stop with a clear message until their tasks are built.
 
 ## Checks before the phase is done
 
@@ -65,3 +66,4 @@ Session logs: [logs/phase-1/](../../logs/phase-1/) (one file per session: `YYYY-
 
 - 2026-12-08 — [session log](../../logs/phase-1/2026-12-08-session.md): owner said "approved" → Phase 1 started; P1-T01 done.
 - 2026-12-08 — P1-T02 done: Docker Compose with 4 services; D-008 (no queue container in Phase 1, X1 open).
+- 2026-12-08 — P1-T10 done. Sub-phase 1.1 finished: `make up` starts every service from a clean clone.
