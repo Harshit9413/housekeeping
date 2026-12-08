@@ -16,7 +16,7 @@ The plan's stack (plan §6, MASTER_PROMPT §9) is itself a **proposal**. Items s
 | App logs | structlog (JSON lines on stdout) | 26.1.0 | Licence MIT OR Apache-2.0. Checked on PyPI 2026-12-08 (P1-T08) |
 | Database | PostgreSQL | 18.x | 19.0 is new; pgvector support on 19 is unknown |
 | Search by meaning | pgvector | 0.8.7 | For #11 Lost and Found |
-| Password/PIN storage | Argon2id — **Proposal — to decide** | — | Plan §8 only says "hashed passwords". Argon2id is research I's advice (OWASP). Plus a lock after too many wrong PINs |
+| Password/PIN storage | Argon2id via argon2-cffi — **accepted in P1-T05** | 25.1.0 | Settings t=2, m=19456 KiB (19 MiB), p=1 (OWASP, research I). Licences: argon2-cffi MIT, argon2-cffi-bindings 26.2.0 MIT, cffi 2.1.1 MIT-0, pycparser 3.12 BSD-3. Checked on PyPI 2026-12-08. Plus a lock after 5 wrong PINs (PERMISSIONS §4.4) |
 | Photo clean-up | Pillow ImageOps (re-save the image) | — | Removes location data (EXIF) |
 | Live updates | SSE (one-way live messages) with cookie login — **accepted (PI-24, D-007)** | — | Plan §6 says "WebSocket or SSE"; owner chose SSE (D-007). SSE is research F/I's advice. The browser's SSE tool cannot send a login header |
 

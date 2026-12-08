@@ -85,3 +85,18 @@ Small decisions made by the team. Big ones go to the owner first.
 - **Choice:** (b). A unique index on `lower(email)` across the whole users table (`uq_users_email_lower`). Empty emails (phone-only users) are allowed many times.
 - **Why:** With (a), one email could match two users, and the login would not know which hotel to open. Ignoring case stops "Ann@x" and "ann@x" being two people. Easy to undo: one migration drops the index.
 - **Date:** 2026-12-08
+
+## D-010 — How login works in Phase 1 (P1-T05)
+- **Context:** P1-T05 builds login. The docs fix the big rules: cookie that is HttpOnly + Secure + SameSite (PERMISSIONS §4.1), Argon2id with 19 MiB / 2 / 1 (§4.3), 5 wrong PINs → 5-minute lock (§4.4, PM-P4), PIN reset by Manager / Supervisor / Admin (PI-25, D-007). They leave the small parts open.
+- **Options and choices (each one a Proposal — to decide, easy to change later):**
+  - **Session:** a signed cookie `hk_session` (user id + end time + HMAC signature, a check value made with a secret key). No session table. Lasts **12 hours**. Known limit: logout deletes the cookie in that browser only; a stolen cookie works until it ends. A session table can be added later.
+  - **Cross-site attack guard (CSRF):** `SameSite=Strict`, so other sites cannot send our cookie. No extra token for now.
+  - **Secret key:** `SESSION_SECRET` from the environment (.env.example has a fake one). If it is missing, the API makes a random one at start and logs a warning; then everyone is logged out on restart.
+  - **Phone tied to a hotel (PM-P3):** the phone sends `hotel=<id>` and `device=<id>` to `GET /auth/pin-users`. The device id is a random id the phone keeps. Known limit: anyone who knows a hotel id can see that hotel's first names (no PINs). A proper device sign-up comes later.
+  - **PIN lock per device (PM-P4):** a device is locked when it had 5 wrong PINs in the last 5 minutes (counted from `audit_log` rows `pin_failed`). Per person: `failed_pin_count` and `locked_until` on users.
+  - **PIN size:** 4 to 6 digits (research I).
+  - **Language in `/auth/me`:** from the hotel's settings (`language`), default `en`. The users table has no language column.
+  - **Web login:** wrong password → 401, same answer for an unknown email. No lock or rate limit on web login yet (later hardening phase).
+- **Why:** Smallest build that meets the written rules. Each choice can be changed without a data migration.
+- **Note for P1-T06:** with row-level security, the login lookup runs before the hotel is known, so it will need a safe way around RLS (for example a small database function).
+- **Date:** 2026-12-08

@@ -104,6 +104,8 @@ All paths start with `/api/v1`. ✓ = allowed. "Own" = own records only. Blank =
 | GET | /auth/me | Who am I, my hotel, my role, my language | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | MASTER_PROMPT §10 P1 ("sees only its own screens") |
 | POST | /auth/pin-reset | Reset a staff PIN (the plan does not name a PIN reset; in the POC for Manager, Supervisor, Admin — **PI-25, D-007**) | ✓ | ✓ | | | | ✓ | research I, PERMISSIONS.md row 24 |
 
+- `GET /auth/pin-users` also takes `hotel=<id>`, so the phone shows only its own hotel's names (PM-P3; **Proposal — to decide**, D-010). A PIN is 4–6 digits (research I). Session cookie `hk_session`, 12 hours (D-010).
+
 ### 3.2 Rooms and board
 
 | Method | Path | What it does | M | S | FD | St | Mt | A | Source |
