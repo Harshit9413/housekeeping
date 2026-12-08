@@ -9,7 +9,7 @@ down:
 	docker compose down
 
 test:
-	@echo "No tests yet (added in sub-phase 1.2)."; exit 1
+	uv run pytest -q
 
 seed:
 	@echo "No seed yet (added in P1-T07)."; exit 1

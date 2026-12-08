@@ -61,7 +61,7 @@ The plan's stack (plan §6, MASTER_PROMPT §9) is itself a **proposal**. Items s
 
 | Part | Choice |
 |---|---|
-| Backend tests | pytest + testcontainers (real Postgres) |
+| Backend tests | pytest 9.2.0 + testcontainers (real Postgres). Test client: httpx2 2.18.1 (BSD-3, from the Pydantic team; Starlette 1.10 asks for it instead of httpx). Checked on PyPI 2026-12-08. |
 | Browser tests | Playwright, in `tests/e2e/` (X4 accepted), offline tests with `setOffline` |
 | Security scanners | Bandit, pip-audit, npm audit, gitleaks, Trivy, ZAP |
 

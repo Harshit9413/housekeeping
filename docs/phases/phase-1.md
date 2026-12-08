@@ -24,7 +24,7 @@ Each sub-phase is a small step inside the phase. The grouping is **Proposal — 
 |---|---|---|---|---|
 | P1-T01 | Repo folders (api, worker, web, tests) | devops-engineer | done | 2026-12-08 |
 | P1-T02 | Docker Compose: api, worker, db (PostgreSQL 18 + pgvector), queue store (Redis or Postgres — X1 open), web | devops-engineer | done | 2026-12-08 |
-| P1-T03 | FastAPI skeleton with a health check | backend-engineer | todo | — |
+| P1-T03 | FastAPI skeleton with a health check | backend-engineer | done | 2026-12-08 |
 | P1-T04 | First database migrations (Alembic, plain SQLAlchemy 2 — X8) | database-engineer | todo | — |
 | P1-T05 | Login for all 6 roles; PIN login on phones; lock after too many wrong PINs | backend-engineer | todo | — |
 | P1-T06 | Hotel separation in the database (row-level security; app is not the table owner) | database-engineer | todo | — |
@@ -45,6 +45,7 @@ Each sub-phase is a small step inside the phase. The grouping is **Proposal — 
 - P1-T01: folders api/, worker/, web/, tests/, tests/e2e/ exist (proof: `ls`); list in docs/ARCHITECTURE.md §8; TR-P1 marked built in TRACEABILITY.
 - P1-T02: docker-compose.yml runs db, api, worker, web (proof: `docker compose ps` — db healthy, others running; http://127.0.0.1:8000/docs answers 200; http://127.0.0.1:5173 shows the page). No queue container (D-008).
 - P1-T10: Makefile with up, down, test, seed (proof: `make up` in a clean clone started all 4 services; api and web answered 200). `make test` and `make seed` stop with a clear message until their tasks are built.
+- P1-T03: GET /api/v1/health answers `{"status": "ok"}` (proof: `make test` → 1 passed; `curl http://127.0.0.1:8000/api/v1/health` on the running stack → 200). Route added to API_SPEC §3.13. `make test` now runs pytest.
 
 ## Checks before the phase is done
 
@@ -67,3 +68,4 @@ Session logs: [logs/phase-1/](../../logs/phase-1/) (one file per session: `YYYY-
 - 2026-12-08 — [session log](../../logs/phase-1/2026-12-08-session.md): owner said "approved" → Phase 1 started; P1-T01 done.
 - 2026-12-08 — P1-T02 done: Docker Compose with 4 services; D-008 (no queue container in Phase 1, X1 open).
 - 2026-12-08 — P1-T10 done. Sub-phase 1.1 finished: `make up` starts every service from a clean clone.
+- 2026-12-08 — P1-T03 done: health check at /api/v1/health with a test; sub-phase 1.2 started.

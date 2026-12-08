@@ -250,6 +250,12 @@ Supervisor cannot buy anything (plan §3).
 CRUD = create, read, update, delete.
 Manager has "settings" (plan §3). Admin is "setup only" (plan §3). Who owns which setting: **Proposal — to decide (API-P3)**; PERMISSIONS.md is the final word.
 
+### 3.13 System
+
+| Method | Path | What it does | M | S | FD | St | Mt | A | Source |
+|---|---|---|---|---|---|---|---|---|---|
+| GET | /health | Says the server is up: `{"status": "ok"}`. No login, no hotel data. Database check added in P1-T04. | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | MASTER_PROMPT §10 P1 ("health check"), P1-T03. Path is part of API-P1. Open to anyone, also without login (load balancer use) — **Proposal — to decide** |
+
 ---
 
 ## 4. PMS webhooks (messages the PMS sends us)
