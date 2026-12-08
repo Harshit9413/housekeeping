@@ -70,3 +70,11 @@ Small decisions made by the team. Big ones go to the owner first.
 - **Still open:** PI-01 … PI-17 and the items in D-006 "Still open".
 - **Note:** docs/PROJECT_PLAN.md is not edited. Where it differs from this decision, this decision wins.
 - **Date:** 2026-12-08
+
+## D-008 — No queue container in Phase 1 (X1 stays open)
+- **Context:** P1-T02 says "queue store (Redis or Postgres — X1 open)". X1 is not decided. Phase 1 has no background jobs, so nothing needs a queue yet. Research D (P3) suggests Postgres as the queue (Procrastinate or PgQueuer, both MIT); Valkey (BSD-3) only if a cache is ever needed.
+- **Options:** (a) add a Valkey container now; (b) add no queue container and keep the worker as an idle stub until X1 is decided.
+- **Choice:** (b). Docker Compose has db, api, worker and web. The worker only logs "idle". Never Redis 8, never arq (TECH_STACK §7).
+- **Why:** Nothing in Phase 1 uses a queue. Adding a container we may drop later is wasted work. This is easy to undo: one more service in docker-compose.yml.
+- **Owner:** asked in the Phase 1 Simple Report to decide X1 before Phase 2 needs a queue.
+- **Date:** 2026-12-08

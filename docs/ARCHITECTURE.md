@@ -145,5 +145,8 @@ X1 (queue), X2 (AI provider), plan §10 decisions 1–9 (incl. photo storage and
 | `tests/e2e/` | Playwright tests (X4). | P1-T01 (empty), P1-T12 |
 | `pyproject.toml`, `uv.lock` | One Python project for api, worker and db (uv). | P1-T02 |
 | `Dockerfile` | One Python image; api and worker run it with different commands. | P1-T02 |
+| `docker-compose.yml` | Services db (PostgreSQL 18 + pgvector, no host port), api (127.0.0.1:8000), worker (idle until X1, D-008), web (127.0.0.1:5173). No queue container (D-008). | P1-T02 |
+| `.env.example` | Fake example settings with a comment per line. `make up` copies it to `.env` if `.env` is missing. | P1-T02 |
+| `Makefile` | Thin targets: `up`, `down`, `test`, `seed`. | P1-T10 |
 
 The folders inside `api/` and `worker/` (for example `api/routers/`, `worker/agents/`) are made when the first file needs them. Their planned names are in [TRACEABILITY.md](TRACEABILITY.md).

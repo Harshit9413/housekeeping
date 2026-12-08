@@ -23,7 +23,7 @@ Each sub-phase is a small step inside the phase. The grouping is **Proposal — 
 | Task ID | Title | Owner | Status | Done on |
 |---|---|---|---|---|
 | P1-T01 | Repo folders (api, worker, web, tests) | devops-engineer | done | 2026-12-08 |
-| P1-T02 | Docker Compose: api, worker, db (PostgreSQL 18 + pgvector), queue store (Redis or Postgres — X1 open), web | devops-engineer | todo | — |
+| P1-T02 | Docker Compose: api, worker, db (PostgreSQL 18 + pgvector), queue store (Redis or Postgres — X1 open), web | devops-engineer | done | 2026-12-08 |
 | P1-T03 | FastAPI skeleton with a health check | backend-engineer | todo | — |
 | P1-T04 | First database migrations (Alembic, plain SQLAlchemy 2 — X8) | database-engineer | todo | — |
 | P1-T05 | Login for all 6 roles; PIN login on phones; lock after too many wrong PINs | backend-engineer | todo | — |
@@ -43,6 +43,7 @@ Each sub-phase is a small step inside the phase. The grouping is **Proposal — 
 ## What is finished
 
 - P1-T01: folders api/, worker/, web/, tests/, tests/e2e/ exist (proof: `ls`); list in docs/ARCHITECTURE.md §8; TR-P1 marked built in TRACEABILITY.
+- P1-T02: docker-compose.yml runs db, api, worker, web (proof: `docker compose ps` — db healthy, others running; http://127.0.0.1:8000/docs answers 200; http://127.0.0.1:5173 shows the page). No queue container (D-008).
 
 ## Checks before the phase is done
 
@@ -63,3 +64,4 @@ Definition of Done (MASTER_PROMPT §11) and these checks:
 Session logs: [logs/phase-1/](../../logs/phase-1/) (one file per session: `YYYY-MM-DD-session.md`).
 
 - 2026-12-08 — [session log](../../logs/phase-1/2026-12-08-session.md): owner said "approved" → Phase 1 started; P1-T01 done.
+- 2026-12-08 — P1-T02 done: Docker Compose with 4 services; D-008 (no queue container in Phase 1, X1 open).

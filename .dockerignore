@@ -1,0 +1,10 @@
+.git
+.env
+.env.*
+.venv
+node_modules
+docs
+logs
+web
+tests
+.claude

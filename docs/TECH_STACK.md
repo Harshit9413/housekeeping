@@ -41,7 +41,7 @@ The plan's stack (plan §6, MASTER_PROMPT §9) is itself a **proposal**. Items s
 
 | Part | Choice | Note |
 |---|---|---|
-| Queue / cache / live updates | **Open — X1** | Plan §6: Redis. Research D / P3: drop Redis, use Postgres. Owner decides. |
+| Queue / cache / live updates | **Open — X1** | Plan §6: Redis. Research D / P3: drop Redis, use Postgres. Owner decides. Phase 1 has no queue container; the worker is an idle stub (D-008). |
 | Postgres queue (if P3) | Procrastinate 3.12.0 (MIT) or PgQueuer 2.3.1 (MIT) | Proposal — to decide |
 | Cache (if ever needed) | Valkey (BSD-3) | Not Redis 8 (see avoid list) |
 
