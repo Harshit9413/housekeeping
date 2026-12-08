@@ -78,3 +78,10 @@ Small decisions made by the team. Big ones go to the owner first.
 - **Why:** Nothing in Phase 1 uses a queue. Adding a container we may drop later is wasted work. This is easy to undo: one more service in docker-compose.yml.
 - **Owner:** asked in the Phase 1 Simple Report to decide X1 before Phase 2 needs a queue.
 - **Date:** 2026-12-08
+
+## D-009 — One login email across all hotels
+- **Context:** P1-T04 makes the users table. DATA_MODEL §3.1 lists `email (web only)` but does not say if the same email can log in at two hotels. The login screen asks only for email and password, not for a hotel.
+- **Options:** (a) email unique inside one hotel; (b) email unique across all hotels, letter case ignored.
+- **Choice:** (b). A unique index on `lower(email)` across the whole users table (`uq_users_email_lower`). Empty emails (phone-only users) are allowed many times.
+- **Why:** With (a), one email could match two users, and the login would not know which hotel to open. Ignoring case stops "Ann@x" and "ann@x" being two people. Easy to undo: one migration drops the index.
+- **Date:** 2026-12-08

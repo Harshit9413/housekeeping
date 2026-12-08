@@ -6,6 +6,7 @@ COPY pyproject.toml uv.lock ./
 RUN uv sync --frozen --no-dev
 COPY api api
 COPY worker worker
+COPY db db
 ENV PATH=/app/.venv/bin:$PATH
 RUN useradd --create-home --uid 10001 app
 USER app

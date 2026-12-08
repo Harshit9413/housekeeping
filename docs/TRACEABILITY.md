@@ -187,6 +187,6 @@ Plan line 265 labels the success measures (lines 266–271) **Proposal**.
 
 ## Open points (all "Proposal — to decide")
 
-- **TR-P1:** built in P1-T01 (2026-12-08): `api/`, `worker/`, `web/`, `tests/`, `tests/e2e/` exist; `db/` comes in P1-T04. Folder list: ARCH §8. Sub-folders are made when the first file needs them.
+- **TR-P1:** built in P1-T01 (2026-12-08): `api/`, `worker/`, `web/`, `tests/`, `tests/e2e/` exist; `db/` (tables + Alembic migrations) added in P1-T04. Folder list: ARCH §8. Sub-folders are made when the first file needs them.
 - **TR-P2:** per-agent test names now exist (the "Tests:" line under each agent in AGENT_CONTRACTS; TP §4.1). The "ownership rule test (P5-T04)" still has no name, and no test checks that #9 never changes stock. Name it when Phase 5 starts.
 - **TR-P3:** the §10 rows point to where each decision is tracked. All 9 are still open (DECISIONS.md, D-006 "Still open" list). Most have no PLAN_ISSUES item. Check the exact status in DECISIONS.md and PLAN_ISSUES.md before relying on it.

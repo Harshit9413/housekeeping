@@ -14,7 +14,14 @@ services:
 
   api:
     build: .
-    command: uvicorn api.main:app --host 0.0.0.0 --port 8000
+    # Run the database migrations first, then start the API.
+    # Until P1-T06 adds the app role, the API uses the admin login from .env.
+    command: sh -c "alembic upgrade head && uvicorn api.main:app --host 0.0.0.0 --port 8000"
+    environment:
+      PGHOST: db
+      PGUSER: ${POSTGRES_USER}
+      PGPASSWORD: ${POSTGRES_PASSWORD}
+      PGDATABASE: ${POSTGRES_DB}
     ports:
       - "127.0.0.1:8000:8000"
     depends_on:

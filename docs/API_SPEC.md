@@ -254,7 +254,7 @@ Manager has "settings" (plan §3). Admin is "setup only" (plan §3). Who owns wh
 
 | Method | Path | What it does | M | S | FD | St | Mt | A | Source |
 |---|---|---|---|---|---|---|---|---|---|
-| GET | /health | Says the server is up: `{"status": "ok"}`. No login, no hotel data. Database check added in P1-T04. | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | MASTER_PROMPT §10 P1 ("health check"), P1-T03. Path is part of API-P1. Open to anyone, also without login (load balancer use) — **Proposal — to decide** |
+| GET | /health | Says the server is up: `{"status": "ok"}`. No login, no hotel data. Also asks the database `SELECT 1`; if the database does not answer it returns 503 `{"status": "db_down"}` (P1-T04). | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | MASTER_PROMPT §10 P1 ("health check"), P1-T03. Path is part of API-P1. Open to anyone, also without login (load balancer use) — **Proposal — to decide** |
 
 ---
 

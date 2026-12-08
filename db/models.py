@@ -1,0 +1,171 @@
+"""Database tables (docs/DATA_MODEL.md §1, §3.1, §3.7). Plain SQLAlchemy 2 (X8).
+
+Hotel separation with row-level security comes in P1-T06.
+"""
+
+import uuid
+from datetime import date, datetime
+
+from sqlalchemy import (
+    CheckConstraint,
+    Date,
+    DateTime,
+    ForeignKey,
+    ForeignKeyConstraint,
+    Index,
+    MetaData,
+    UniqueConstraint,
+    func,
+    text,
+)
+from sqlalchemy.dialects.postgresql import JSONB
+from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
+
+# Fixed names for constraints, so migrations name them the same way every time.
+NAMING = {
+    "ix": "ix_%(column_0_label)s",
+    "uq": "uq_%(table_name)s_%(column_0_N_name)s",
+    "ck": "ck_%(table_name)s_%(constraint_name)s",
+    "fk": "fk_%(table_name)s_%(column_0_N_name)s",
+    "pk": "pk_%(table_name)s",
+}
+
+UTC_NOW = func.now()  # timestamptz columns store UTC (docs/ARCHITECTURE.md §6)
+
+
+def one_of(column: str, values: tuple[str, ...]) -> str:
+    return f"{column} IN ({', '.join(repr(v) for v in values)})"
+
+
+class Base(DeclarativeBase):
+    metadata = MetaData(naming_convention=NAMING)
+
+
+class Audited:
+    """DATA_MODEL §1 rules 2 and 4: UUID id + who/when columns on every table.
+
+    created_by / updated_by: a user id, an agent name like 'agent:#4', or 'system'.
+    No default, so every write must say who did it.
+    """
+
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, server_default=text("uuidv7()"))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=UTC_NOW)
+    created_by: Mapped[str]
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=UTC_NOW)
+    updated_by: Mapped[str]
+
+
+class Hotel(Audited, Base):
+    __tablename__ = "hotels"
+
+    name: Mapped[str]
+    time_zone: Mapped[str]
+    pms_kind: Mapped[str | None]
+    pms_writeback_as: Mapped[str] = mapped_column(server_default="clean")
+    inspection_mode: Mapped[str | None]
+    photo_keep_days: Mapped[int] = mapped_column(server_default="90")
+    lost_item_hold_days: Mapped[int | None]
+    settings: Mapped[dict] = mapped_column(JSONB, server_default=text("'{}'::jsonb"))
+
+    __table_args__ = (
+        CheckConstraint(one_of("pms_writeback_as", ("clean", "inspected")), name="pms_writeback_as"),
+    )
+
+
+class HotelOwned(Audited):
+    """DATA_MODEL §1 rule 1: hotel_id on every table except hotels."""
+
+    hotel_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("hotels.id"), index=True)
+
+
+ROLES = ("manager", "supervisor", "front_desk", "staff", "maintenance", "admin")
+STAFF_KINDS = ("cleaner", "maintenance", "supervisor", "front_desk", "manager")
+
+
+class Role(HotelOwned, Base):
+    __tablename__ = "roles"
+
+    name: Mapped[str]
+    description: Mapped[str | None]
+
+    __table_args__ = (
+        CheckConstraint(one_of("name", ROLES), name="name"),
+        UniqueConstraint("hotel_id", "name"),
+        UniqueConstraint("hotel_id", "id"),  # target for same-hotel foreign keys
+    )
+
+
+class User(HotelOwned, Base):
+    __tablename__ = "users"
+
+    role_id: Mapped[uuid.UUID]
+    display_name: Mapped[str]
+    email: Mapped[str | None]  # web login only
+    password_hash: Mapped[str | None]  # web login only
+    pin_hash: Mapped[str | None]  # phone login only
+    failed_pin_count: Mapped[int] = mapped_column(server_default="0")
+    locked_until: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    last_login_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    is_active: Mapped[bool] = mapped_column(server_default="true")
+
+    __table_args__ = (
+        # Same-hotel rule: a user can only have a role of its own hotel.
+        ForeignKeyConstraint(["hotel_id", "role_id"], ["roles.hotel_id", "roles.id"]),
+        UniqueConstraint("hotel_id", "id"),
+        CheckConstraint("failed_pin_count >= 0", name="failed_pin_count"),
+    )
+
+
+# One login email across all hotels, case ignored (D-009).
+Index("uq_users_email_lower", func.lower(User.email), unique=True)
+
+
+class Staff(HotelOwned, Base):
+    __tablename__ = "staff"
+
+    user_id: Mapped[uuid.UUID | None]
+    display_name: Mapped[str]
+    staff_kind: Mapped[str]
+    max_credits_per_shift: Mapped[int | None]
+    home_floor: Mapped[int | None]
+    is_active: Mapped[bool] = mapped_column(server_default="true")
+
+    __table_args__ = (
+        ForeignKeyConstraint(["hotel_id", "user_id"], ["users.hotel_id", "users.id"]),
+        UniqueConstraint("hotel_id", "id"),
+        CheckConstraint(one_of("staff_kind", STAFF_KINDS), name="staff_kind"),
+    )
+
+
+class Shift(HotelOwned, Base):
+    __tablename__ = "shifts"
+
+    staff_id: Mapped[uuid.UUID]
+    shift_date: Mapped[date] = mapped_column(Date)
+    starts_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    ends_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    status: Mapped[str] = mapped_column(server_default="planned")
+
+    __table_args__ = (
+        ForeignKeyConstraint(["hotel_id", "staff_id"], ["staff.hotel_id", "staff.id"]),
+        CheckConstraint(one_of("status", ("planned", "present", "absent")), name="status"),
+        CheckConstraint("ends_at > starts_at", name="ends_after_starts"),
+    )
+
+
+class AuditLog(HotelOwned, Base):
+    """Append-only (DATA_MODEL §1 rule 3). The app role gets INSERT/SELECT only in P1-T06."""
+
+    __tablename__ = "audit_log"
+
+    actor_type: Mapped[str]
+    actor_id: Mapped[str]
+    action: Mapped[str]
+    table_name: Mapped[str | None]
+    row_id: Mapped[uuid.UUID | None]
+    before: Mapped[dict | None] = mapped_column(JSONB)  # masked
+    after: Mapped[dict | None] = mapped_column(JSONB)  # masked
+    reason: Mapped[str | None]
+    at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=UTC_NOW)
+
+    __table_args__ = (CheckConstraint(one_of("actor_type", ("user", "agent", "system")), name="actor_type"),)
