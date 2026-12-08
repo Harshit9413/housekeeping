@@ -29,7 +29,7 @@ Each sub-phase is a small step inside the phase. The grouping is **Proposal — 
 | P1-T05 | Login for all 6 roles; PIN login on phones; lock after too many wrong PINs | backend-engineer | todo | — |
 | P1-T06 | Hotel separation in the database (row-level security; app is not the table owner) | database-engineer | todo | — |
 | P1-T07 | Seed script with 2 hotels (X3). Hotel 1: 50 rooms on 3 floors, 8 cleaners, 2 maintenance, 1 supervisor, 1 front desk, 1 manager. Size of hotel 2: Proposal — to decide | database-engineer | todo | — |
-| P1-T08 | Structured logging (no secrets, no guest IDs) | backend-engineer | todo | — |
+| P1-T08 | Structured logging (no secrets, no guest IDs) | backend-engineer | done | 2026-12-08 |
 | P1-T09 | Web app skeleton (React + TS + Vite + Tailwind + i18next + PWA) with login and empty screens per role | frontend-engineer | todo | — |
 | P1-T10 | Makefile: `make up`, `make test` | devops-engineer | done | 2026-12-08 |
 | P1-T11 | CI (runs the tests on every push) | devops-engineer | todo | — |
@@ -47,6 +47,8 @@ Each sub-phase is a small step inside the phase. The grouping is **Proposal — 
 - P1-T10: Makefile with up, down, test, seed (proof: `make up` in a clean clone started all 4 services; api and web answered 200). `make test` and `make seed` stop with a clear message until their tasks are built.
 - P1-T03: GET /api/v1/health answers `{"status": "ok"}` (proof: `make test` → 1 passed; `curl http://127.0.0.1:8000/api/v1/health` on the running stack → 200). Route added to API_SPEC §3.13. `make test` now runs pytest.
 - P1-T04: first tables (hotels, roles, users, staff, shifts, audit_log) through Alembic migration 0001 (proof: `make test` → 8 passed on real PostgreSQL 18; `\dt` in the db container lists them). Rules held by the database are tested: same-hotel role, unique role per hotel, shift end after start, one email across hotels (D-009). Health check now answers 503 when the database is down (proof: curl 200, stop db → 503, start db → 200). Rooms come in P1-T07; the admin login is used until P1-T06.
+- P1-T08: api and worker write JSON log lines (structlog 26.1.0). Passwords, PINs, tokens, emails, phones and guest fields are masked before a line is written. Every call gets one ID, sent back in the `X-Request-ID` header and written in its log line (proof: `make test` → 10 passed, incl. tests/test_logs.py with a fake guest name; on the running stack `curl -i /api/v1/health` header ID = the `request_id` in `docker compose logs api`; worker logs `{"event": "worker_idle", ...}`).
+- Sub-phase 1.2 done: health check answers, first migration runs, logs have no secrets or guest IDs.
 
 ## Checks before the phase is done
 
@@ -71,3 +73,4 @@ Session logs: [logs/phase-1/](../../logs/phase-1/) (one file per session: `YYYY-
 - 2026-12-08 — P1-T10 done. Sub-phase 1.1 finished: `make up` starts every service from a clean clone.
 - 2026-12-08 — P1-T03 done: health check at /api/v1/health with a test; sub-phase 1.2 started.
 - 2026-12-08 — P1-T04 done: first tables + migrations; D-009 (one login email across hotels).
+- 2026-12-08 — P1-T08 done: JSON logs with request ID and masking. Sub-phase 1.2 finished; 1.3 starts.

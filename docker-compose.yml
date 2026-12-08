@@ -15,8 +15,9 @@ services:
   api:
     build: .
     # Run the database migrations first, then start the API.
+    # Our own JSON request log replaces uvicorn's access log (P1-T08).
     # Until P1-T06 adds the app role, the API uses the admin login from .env.
-    command: sh -c "alembic upgrade head && uvicorn api.main:app --host 0.0.0.0 --port 8000"
+    command: sh -c "alembic upgrade head && uvicorn api.main:app --host 0.0.0.0 --port 8000 --no-access-log"
     environment:
       PGHOST: db
       PGUSER: ${POSTGRES_USER}

@@ -127,7 +127,7 @@ Planned code folders (TR-P1): `api/routers/<group>.py`, `worker/orchestrator/`, 
 | 192 | AI gateway: model, limits, cost, fake mode | ARCH §1, TS | F2, F3 | M-11 | P4-T01, P4-T11 (4.1) | worker/ai_gateway/ | test_agent_run_logged_with_cost |
 | 193 | Redis: queue, cache, live updates (queue store is X1 — open) | TS, API §6 | — | S-02 | P1-T02 (1.1); P2-T05 (2.2) | docker-compose, worker/ | live-board.spec.ts |
 | 194 | Notifications: live updates; optional web push | API §6, UI §1.3 | — | S-02, F-01 | P3-T09 (3.4) | api/ (SSE) | live-board.spec.ts; live-reconnect.spec.ts |
-| 195 | Monitoring: logs, errors, timings, AI cost per hotel | ARCH §5 | — | M-11 | P1-T08 (1.2); P4-T01 (4.1) | api/, worker/ (logging) | test_logs_have_no_guest_names |
+| 195 | Monitoring: logs, errors, timings, AI cost per hotel | ARCH §5 | — | M-11 | P1-T08 (1.2); P4-T01 (4.1) | api/logs.py, api/main.py, worker/__main__.py (P1-T08 built) | tests/test_logs.py: test_logs_have_no_guest_names, test_each_request_has_one_id_in_header_and_logs |
 | 196 | Times in UTC, shown in hotel time zone; text in translation files | UI §1.4, DM §3.1 | — | A-01 | P7-T01, P7-T02 (7.1) | web/src/i18n/ | i18n.spec.ts |
 
 ## §7 Dashboards and applications
@@ -147,7 +147,7 @@ Plan line 199: the items come from the brief; what each screen shows is a **Prop
 
 | Plan line | What | Design | Flow | Screens | Tasks | Planned code | Test |
 |---|---|---|---|---|---|---|---|
-| 244 | Guest data: minimum, masked in logs, fake in tests | DM §7, ARCH §6 | — | — | P1-T08, P1-T07 (1.2, 1.3) | api/, worker/ (logging); seed script | test_logs_have_no_guest_names |
+| 244 | Guest data: minimum, masked in logs, fake in tests | DM §7, ARCH §6 | — | — | P1-T08, P1-T07 (1.2, 1.3) | api/logs.py (masking, P1-T08 built); seed script | test_logs_have_no_guest_names |
 | 245 | Photos: rooms only, never people; occupied-room photos only for damage or service issues; kept 90 days | UI §1.5, DM §1; how to enforce "never people": PI-11 (open). "Occupied-room photos only for damage or service": no design yet (gap) | F2, F3 | E-03, A-06 (Proposal, UI-P5) | P3-T04 (3.2); P7-T03 (7.2) | api/ (file storage); retention job | test_stored_photo_has_no_gps_exif; test_inspection_person_in_photo_needs_review; occupied-room rule: no test yet (gap) |
 | 246 | Lost & Found: ID check logged, never stored; holding period | AC #11, PERM §3; Front Desk scope: PI-19 (D-007) | F6 | X-01 (ID checked tick, holding reminder); E-07 (found item) | P6-T03 (6.2) | worker/agents/a11_lost_found/ | test_no_id_image_column_or_upload; test_return_needs_id_check_and_approval; holding-period reminder: no test name yet (gap; TP §10 phase 6 lists it) |
 | 247 | Staff data: fairness not discipline; formula shown | AC #10 | F12 | S-04, M-07 | P6-T01 (6.1) | worker/agents/a10_performance/ | supervisor-workload.spec.ts |

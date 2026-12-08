@@ -41,6 +41,7 @@ Every error has the same shape:
 - `message` — easy words for a person.
 - `details` — extra facts (can be empty).
 - `request_id` — a unique ID for this call. The same ID is in our logs, so a problem can be traced (plan §1 rule 4).
+  Every response also carries it in the `X-Request-ID` header, and every JSON log line for that call has the same `request_id` (P1-T08). The header name is **Proposal — to decide**.
 
 Status codes used (**Proposal — to decide (API-P2)**):
 

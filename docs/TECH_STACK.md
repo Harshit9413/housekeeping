@@ -13,6 +13,7 @@ The plan's stack (plan §6, MASTER_PROMPT §9) is itself a **proposal**. Items s
 | Database layer | SQLAlchemy (plain, not SQLModel) | 2.1.10 | X8 accepted (D-006) |
 | Database changes | Alembic | 1.20.1 | |
 | Data checks | Pydantic | 2.14.4 | |
+| App logs | structlog (JSON lines on stdout) | 26.1.0 | Licence MIT OR Apache-2.0. Checked on PyPI 2026-12-08 (P1-T08) |
 | Database | PostgreSQL | 18.x | 19.0 is new; pgvector support on 19 is unknown |
 | Search by meaning | pgvector | 0.8.7 | For #11 Lost and Found |
 | Password/PIN storage | Argon2id — **Proposal — to decide** | — | Plan §8 only says "hashed passwords". Argon2id is research I's advice (OWASP). Plus a lock after too many wrong PINs |
