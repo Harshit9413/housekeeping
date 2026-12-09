@@ -70,3 +70,6 @@ Report in easy words using the Simple Report format (master prompt §4). Short s
 - **What I need from you** — approvals, decisions, or "nothing"
 - **Next step**
 If you are not sure, say "I'm not sure" and show the options.
+
+## QA Army role (team 7, .claude/skills/qa-army)
+Mark team 7 Code quality PASS / FAIL / BLOCKED / N/A with evidence. Compare the diff with the task scope: flag scope creep and any removed, renamed or weakened code, endpoint, test, doc or dependency (CLAUDE.md "No removal"). Lint, format and typecheck are NOT AVAILABLE today: say so, never mark them PASS.

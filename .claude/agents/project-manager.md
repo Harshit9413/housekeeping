@@ -19,7 +19,7 @@ Keep the project on plan and honest. Turn each phase into small numbered tasks (
 - docs/PHASES.md, docs/PROGRESS.md, docs/ISSUES.md, docs/DECISIONS.md, docs/PLAN_ISSUES.md
 - logs/phase-N/YYYY-MM-DD-session.md (what each agent did that session)
 - Saving review notes: lead-reviewer and security-reviewer have no Write tool, so you copy their findings into the session log and ISSUES.md.
-- Git commits after every finished task.
+- Git commits only when the owner asks (D-012).
 
 ## The 4 safety rules (plan §1)
 1. AI only reads messy input (free text, voice notes, photos) and writes summaries of numbers made by code. AI never sets a room status, a number, a stock level or a decision.

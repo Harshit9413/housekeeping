@@ -32,7 +32,8 @@ Application folders (backend, web, mock PMS) are set in Phase 1 and written into
 
 ## Git
 
-- Commit after every finished task. One task per commit when possible. The message says what changed and the task ID: `P2-T05: add readiness rule engine`.
+- One branch per phase (`phase-N`), made from main. It joins main only after the owner approves the phase gate (D-013).
+- Commit only when the owner asks (D-012). One task per commit when possible. The message says what changed and the task ID: `P2-T05: add readiness rule engine`.
 - End every commit message with `Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>`.
 - Push to GitHub only when the owner asks.
 - Never commit secrets. Run gitleaks before a push once it is set up.

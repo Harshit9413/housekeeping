@@ -20,7 +20,7 @@ Source: MASTER_PROMPT §13, CLAUDE.md, D-006 X7. Formats here are exact. Do not 
    python3 scripts/check_phases.py
    ```
    Fix anything it reports before going on. Why: it checks the three places agree.
-5. Commit (see `project-conventions`), then send the Simple Report (see `simple-explain`).
+5. Commit only when the owner asks (D-012; see `project-conventions`), then send the Simple Report (see `simple-explain`).
 
 Never mark a task `done` without proof (test output, screenshot, command). Use superpowers `verification-before-completion`.
 

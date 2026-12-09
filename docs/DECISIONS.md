@@ -112,3 +112,27 @@ Small decisions made by the team. Big ones go to the owner first.
   - **Rights:** `audit_log` read + add only (append-only, DATA_MODEL §2 rule 3). `hotels` read + change only (the seed makes hotels). No automatic rights for future tables: each new hotel table must grant rights and add its wall in its migration; a test fails if one is missing.
 - **Why:** Smallest build that meets DATA_MODEL §6 and lets the tests really run as `hk_app`. Each choice can be changed with one migration.
 - **Date:** 2026-12-08
+
+## D-012 — Commit only when the owner asks
+- **Context:** docs/MASTER_PROMPT.md and CLAUDE.md said "commit after every finished task". The QA Army safety rules (CLAUDE.md) say "commit only when the owner asks". They clashed.
+- **Choice:** the owner chose "commit only when the owner asks". This wins over MASTER_PROMPT "Commit after every finished task". Never commit secrets still stands.
+- **Why:** Nothing is saved to git without the owner's OK.
+- **Date:** 2026-12-08
+
+## D-013 — One git branch per phase
+- **Context:** Phase 1 work up to P1-T06 was done on main. The QA Army safety rules (CLAUDE.md) say new work goes on its own branch.
+- **Choice:** the owner chose one branch per phase, named `phase-N` (for example `phase-1`), made from main. It joins main only after the owner approves the phase gate. Work already on main stays there.
+- **Why:** main only holds approved work; one branch at a time is easy to follow.
+- **Date:** 2026-12-08
+
+## D-014 — Short report in the chat, full A–J report in a file
+- **Context:** CLAUDE.md asks for a Simple Report under 200 words. The QA Army rules ask for the full A–J report after every task. They clashed.
+- **Choice:** the owner chose: the chat gets the Simple Report plus a link; the full A–J report is saved in docs/evidence/phase-N/<task-id>-qa-report.md.
+- **Why:** the chat stays short and easy; the full proof is kept with the other evidence.
+- **Date:** 2026-12-08
+
+## D-015 — QA Army reuses the project's existing files
+- **Context:** The QA Army master prompt asks for security-privacy-reviewer, code-reviewer, progress/IMPLEMENTATION_LOG.md and an error-knowledge/ folder. This project already has the same things under other names.
+- **Choice:** the owner chose to keep the reuse: security-reviewer (team 3), lead-reviewer (team 7), docs/PROGRESS.md + logs/phase-N/ session logs, docs/ISSUES.md + docs/investigations/. No duplicate files.
+- **Why:** one place for each fact, so nothing goes out of step.
+- **Date:** 2026-12-08

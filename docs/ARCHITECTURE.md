@@ -148,5 +148,24 @@ X1 (queue), X2 (AI provider), plan §10 decisions 1–9 (incl. photo storage and
 | `docker-compose.yml` | Services db (PostgreSQL 18 + pgvector, no host port), api (127.0.0.1:8000), worker (idle until X1, D-008), web (127.0.0.1:5173). No queue container (D-008). | P1-T02 |
 | `.env.example` | Fake example settings with a comment per line. `make up` copies it to `.env` if `.env` is missing. | P1-T02 |
 | `Makefile` | Thin targets: `up`, `down`, `test`, `seed`. | P1-T10 |
+| `Makefile` `check`, `scripts/check.sh` | All real checks in one go (phase files + pytest; `--build` adds `docker compose build`, which needs HK_APP_PASSWORD in .env). Lint, format and typecheck show NOT AVAILABLE. | QA Army setup |
+| `.claude/agents/`, `.claude/skills/qa-army/` | Project agents and the QA Army skill (section 9). | QA Army setup |
 
 The folders inside `api/` and `worker/` (for example `api/routers/`, `worker/agents/`) are made when the first file needs them. Their planned names are in [TRACEABILITY.md](TRACEABILITY.md).
+
+## 9. Quality checks: the QA Army (CLAUDE.md, .claude/skills/qa-army)
+
+This is how changes are checked, not part of the running app. After every change, 8 check teams look at the work on their own and mark PASS / FAIL / BLOCKED / N/A with real command output.
+
+| # | Team | Agent | Main command or source |
+|---|---|---|---|
+| 1 | Functional | qa-verifier, senior-qa-tester | acceptance criteria in docs/phases/phase-N.md, docs/TEST_PLAN.md |
+| 2 | Regression | qa-verifier | `make check` before vs after |
+| 3 | Security | security-reviewer | hotel walls (section 4), docs/PERMISSIONS.md |
+| 4 | API | senior-qa-tester | docs/API_SPEC.md (§1.1 error shape) |
+| 5 | Database | database-reviewer | tests/test_migrations.py (up/down/up), tests/test_rls.py |
+| 6 | Performance | senior-qa-tester | real measurements only |
+| 7 | Code quality | lead-reviewer | lint, format, typecheck: NOT AVAILABLE today |
+| 8 | Integration | qa-verifier | `scripts/check.sh --build`, `make up` + `/api/v1/health` |
+
+Screens add ui-accessibility-reviewer (WCAG 2.2 AA). Failures go to error-investigator, who records them in docs/ISSUES.md and docs/investigations/.

@@ -71,3 +71,6 @@ Report in easy words using the Simple Report format (master prompt §4). Short s
 - **What I need from you** — approvals, decisions, or "nothing"
 - **Next step**
 If you are not sure, say "I'm not sure" and show the options.
+
+## QA Army role (team 3, .claude/skills/qa-army)
+Mark team 3 Security PASS / FAIL / BLOCKED / N/A with evidence. Also check: IDOR (opening another hotel's row by guessing its id), sessions, uploads, secrets in code or logs, risky or unpinned dependencies, and privacy law named in the project docs (India DPDP; GDPR for hotels in Europe, plan line 247). Personal data in findings → [REDACTED].
