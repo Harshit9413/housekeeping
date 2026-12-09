@@ -136,3 +136,44 @@ Small decisions made by the team. Big ones go to the owner first.
 - **Choice:** the owner chose to keep the reuse: security-reviewer (team 3), lead-reviewer (team 7), docs/PROGRESS.md + logs/phase-N/ session logs, docs/ISSUES.md + docs/investigations/. No duplicate files.
 - **Why:** one place for each fact, so nothing goes out of step.
 - **Date:** 2026-12-08
+
+## D-016 — Seed data choices (P1-T07)
+- **Context:** P1-T07 asks for 2 hotels. The size of hotel 2 and the floor split (PI-14) were open. Rooms had no table yet.
+- **Choice:** the owner chose:
+  - Hotel B is small: 5 rooms (101–105) on 1 floor and 1 person per role. Enough to prove the hotel walls.
+  - Hotel A floors are 17 + 17 + 16 (PI-14 accepted).
+  - Phase 1 work goes on a new `phase-1` branch, made from `qa-army-setup`.
+- **Also (small, made while building):**
+  - The `rooms` table starts small (migration 0003): number, floor, room type (text until PI-15), PMS room code, version. Occupancy, condition and flags come in P2-T08.
+  - The app (`hk_app`) can read, add and change rooms but **not delete** them. Why: rooms are kept for history.
+  - The seed runs once. A second run changes nothing and says so. To start over: `make down`, remove the db volume, `make up`, `make seed`.
+  - Passwords and PINs are made at random and printed once in the terminal. Only Argon2id hashes are stored.
+  - The seed makes its own password hasher with the same settings as `api/auth.py`, so it does not load the web login code. A test checks the settings stay the same.
+  - A room number cannot be blank or start or end with a space (database check).
+  - If only part of the demo data is there, the seed stops with a plain message and changes nothing.
+  - `make seed` rebuilds the image and runs the migrations first, so it works on an older database.
+- **Why:** smallest data that proves the walls; nothing secret is kept in files.
+- **Date:** 2026-12-09
+- **Owner OK:** the owner approved D-016, including every "Also" item (rooms are never deleted by the app), on 2026-12-09.
+
+## D-017 — How browser tests get logins (PI-27)
+- **Context:** Playwright (P1-T12) must log in as every role. `make seed` makes random passwords and PINs and shows them only once.
+- **Choice:** the owner chose option A:
+  - Each Playwright test run uses its own temporary database.
+  - It makes its own test users with random logins.
+  - The logins are kept in memory only. Passwords and PINs are never saved to a file.
+  - The real demo data (the `make up` database) is never touched.
+- **Not chosen:** B (one fixed demo password from .env) and C (a logins file that git ignores). Both leave a password somewhere it could leak.
+- **Why:** no password is kept anywhere, and the tests use the real seed.
+- **Date:** 2026-12-09
+
+## D-018 — Web app skeleton choices (P1-T09)
+- **Context:** research docs/research/P1-T09-web-skeleton.md, proposals P-T09-1 to 5.
+- **Choice:** the owner said "go" to all five:
+  - Pin the versions of the official create-vite `react-ts` template (vite 8.4.2, TypeScript ~7.0.2, @vitejs/plugin-react 6.3.1).
+  - In dev the Vite server passes `/api` on to the API, so the browser sees one address. Open the app at `http://localhost:5173`.
+  - No router in P1-T09: after login, each role gets one screen from `/auth/me`. Add React Router (declarative) when a role gets a second screen.
+  - PWA in the skeleton = manifest + service worker with the default "prompt" update bar. No offline queue yet.
+  - Node inside `node:22-alpine` checked: v22.23.5 (meets Vite, i18next and React Router).
+- **Known limits:** Safari, and phones on the hotel Wi-Fi (plain http), cannot keep the login cookie until we add HTTPS.
+- **Date:** 2026-12-09

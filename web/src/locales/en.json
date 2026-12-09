@@ -1,0 +1,48 @@
+{
+  "app": { "name": "Housekeeping", "loading": "Loading…" },
+  "login": {
+    "title": "Log in",
+    "email": "Email",
+    "password": "Password",
+    "submit": "Log in",
+    "phoneLink": "Cleaner or maintenance? Use the hotel phone link.",
+    "backToNames": "Back to the list of names"
+  },
+  "pin": {
+    "title": "Who are you?",
+    "pickName": "Tap your name",
+    "enterPin": "Type your PIN",
+    "pinLabel_one": "PIN, 1 digit typed",
+    "pinLabel_other": "PIN, {{count}} digits typed",
+    "back": "Back",
+    "retry": "Try again",
+    "delete": "Delete",
+    "submit": "Log in",
+    "noNames": "No names found for this hotel. Ask your supervisor.",
+    "emailLogin": "Manager, supervisor or front desk? Log in with email"
+  },
+  "home": {
+    "hello": "Hello, {{name}}",
+    "hotel": "Hotel: {{hotel}}",
+    "role": "Role: {{role}}",
+    "empty": "Your screens are coming in the next steps.",
+    "logout": "Log out"
+  },
+  "roles": {
+    "manager": "Manager",
+    "supervisor": "Supervisor",
+    "front_desk": "Front desk",
+    "admin": "Admin",
+    "staff": "Room attendant",
+    "maintenance": "Maintenance"
+  },
+  "update": { "text": "New version", "reload": "Reload", "later": "Later" },
+  "errors": {
+    "INVALID_LOGIN": "Wrong email or password. Check both and try again.",
+    "INVALID_PIN": "Wrong PIN. Try again.",
+    "PIN_LOCKED": "Locked for 5 minutes. Ask your supervisor.",
+    "BAD_INPUT": "Something you typed is not in the right form. Check it and try again.",
+    "NETWORK": "No connection. Try again.",
+    "UNKNOWN": "Something went wrong. Try again."
+  }
+}

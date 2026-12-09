@@ -29,6 +29,21 @@ The plan's stack (plan §6, MASTER_PROMPT §9) is itself a **proposal**. Items s
 | Phone app offline | vite-plugin-pwa (MIT) + Dexie (Apache-2.0) | PWA = a website that installs like an app |
 | Touch targets | At least 48 dp | Big buttons |
 
+Frontend versions, pinned exactly in web/package.json. Checked on npm on 2026-12-09 (P1-T09; sources in docs/research/P1-T09-web-skeleton.md):
+
+| Package | Version | Note |
+|---|---|---|
+| react, react-dom | 19.3.1 | |
+| typescript | 7.0.2 | The version the official Vite react-ts template pins (~7.0.2). The project build (`npm run build` = tsc + vite) passes with it |
+| vite | 8.4.2 | |
+| @vitejs/plugin-react | 6.3.1 | |
+| tailwindcss, @tailwindcss/vite | 4.3.5 | Needs Chrome 111 or newer |
+| i18next | 27.2.11 | |
+| react-i18next | 18.0.3 | |
+| vite-plugin-pwa | 2.0.0 | MIT. npm audit: 4 moderate findings in build-time packages (ISS-004) |
+| workbox-window | 7.4.1 | Update bar ("New version — Reload / Later") |
+| @types/react / @types/react-dom | 19.3.3 / 19.3.0 | |
+
 ## 3. AI
 
 | Part | Choice | Note |
@@ -86,4 +101,4 @@ The plan's stack (plan §6, MASTER_PROMPT §9) is itself a **proposal**. Items s
 
 ## 9. Still unknown (RESEARCH_SUMMARY §3)
 
-Local AI photo quality; Hindi support; A-Q1 (book author); Apaleo webhook signing; Cloudbeds "inspected" (B-Q12); pgvector on PostgreSQL 19; TypeScript 7; Indian law details; Kamra PMS maturity.
+Local AI photo quality; Hindi support; A-Q1 (book author); Apaleo webhook signing; Cloudbeds "inspected" (B-Q12); pgvector on PostgreSQL 19; TypeScript 7 (pinned 7.0.2 as the Vite template does, build passes — P1-T09; watch for tool problems); Indian law details; Kamra PMS maturity.

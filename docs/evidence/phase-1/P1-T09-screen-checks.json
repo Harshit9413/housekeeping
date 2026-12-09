@@ -1,0 +1,323 @@
+[
+ {
+  "name": "L01-login",
+  "size": "desktop",
+  "axeSeriousOrCritical": [],
+  "allAxe": [],
+  "sideScroll": false
+ },
+ {
+  "check": "desktop: wrong password shows message",
+  "pass": true
+ },
+ {
+  "name": "L01-wrong-password",
+  "size": "desktop",
+  "axeSeriousOrCritical": [],
+  "allAxe": [],
+  "sideScroll": false
+ },
+ {
+  "check": "desktop: Manager A sees hotel and role after reload",
+  "pass": true
+ },
+ {
+  "name": "home-manager",
+  "size": "desktop",
+  "axeSeriousOrCritical": [],
+  "allAxe": [],
+  "sideScroll": false
+ },
+ {
+  "check": "desktop: Manager A log out sticks after reload",
+  "pass": true
+ },
+ {
+  "check": "desktop: Supervisor A sees hotel and role after reload",
+  "pass": true
+ },
+ {
+  "name": "home-supervisor",
+  "size": "desktop",
+  "axeSeriousOrCritical": [],
+  "allAxe": [],
+  "sideScroll": false
+ },
+ {
+  "check": "desktop: Supervisor A log out sticks after reload",
+  "pass": true
+ },
+ {
+  "check": "desktop: Front Desk A sees hotel and role after reload",
+  "pass": true
+ },
+ {
+  "name": "home-front-desk",
+  "size": "desktop",
+  "axeSeriousOrCritical": [],
+  "allAxe": [],
+  "sideScroll": false
+ },
+ {
+  "check": "desktop: Front Desk A log out sticks after reload",
+  "pass": true
+ },
+ {
+  "check": "desktop: Admin A sees hotel and role after reload",
+  "pass": true
+ },
+ {
+  "name": "home-admin",
+  "size": "desktop",
+  "axeSeriousOrCritical": [],
+  "allAxe": [],
+  "sideScroll": false
+ },
+ {
+  "check": "desktop: Admin A log out sticks after reload",
+  "pass": true
+ },
+ {
+  "check": "desktop: setup link removed from address bar",
+  "pass": true
+ },
+ {
+  "check": "desktop: names list has 8 cleaners + 2 maintenance",
+  "pass": true
+ },
+ {
+  "name": "L02-names",
+  "size": "desktop",
+  "axeSeriousOrCritical": [],
+  "allAxe": [],
+  "sideScroll": false
+ },
+ {
+  "name": "L02-pin-pad",
+  "size": "desktop",
+  "axeSeriousOrCritical": [],
+  "allAxe": [],
+  "sideScroll": false
+ },
+ {
+  "check": "desktop: Log in key is not white-on-white (empty PIN)",
+  "pass": true
+ },
+ {
+  "check": "desktop: Log in key blue and enabled after PIN typed",
+  "pass": true
+ },
+ {
+  "name": "L02-pin-typed",
+  "size": "desktop",
+  "axeSeriousOrCritical": [],
+  "allAxe": [],
+  "sideScroll": false
+ },
+ {
+  "check": "desktop: Cleaner A1 PIN login works and survives reload",
+  "pass": true
+ },
+ {
+  "name": "home-room-attendant",
+  "size": "desktop",
+  "axeSeriousOrCritical": [],
+  "allAxe": [],
+  "sideScroll": false
+ },
+ {
+  "check": "desktop: setup link removed from address bar",
+  "pass": true
+ },
+ {
+  "check": "desktop: names list has 8 cleaners + 2 maintenance",
+  "pass": true
+ },
+ {
+  "check": "desktop: Log in key is not white-on-white (empty PIN)",
+  "pass": true
+ },
+ {
+  "check": "desktop: Log in key blue and enabled after PIN typed",
+  "pass": true
+ },
+ {
+  "check": "desktop: Maintenance A1 PIN login works and survives reload",
+  "pass": true
+ },
+ {
+  "name": "home-maintenance",
+  "size": "desktop",
+  "axeSeriousOrCritical": [],
+  "allAxe": [],
+  "sideScroll": false
+ },
+ {
+  "name": "L01-login",
+  "size": "phone",
+  "axeSeriousOrCritical": [],
+  "allAxe": [],
+  "sideScroll": false
+ },
+ {
+  "check": "phone: wrong password shows message",
+  "pass": true
+ },
+ {
+  "name": "L01-wrong-password",
+  "size": "phone",
+  "axeSeriousOrCritical": [],
+  "allAxe": [],
+  "sideScroll": false
+ },
+ {
+  "check": "phone: Manager A sees hotel and role after reload",
+  "pass": true
+ },
+ {
+  "name": "home-manager",
+  "size": "phone",
+  "axeSeriousOrCritical": [],
+  "allAxe": [],
+  "sideScroll": false
+ },
+ {
+  "check": "phone: Manager A log out sticks after reload",
+  "pass": true
+ },
+ {
+  "check": "phone: Supervisor A sees hotel and role after reload",
+  "pass": true
+ },
+ {
+  "name": "home-supervisor",
+  "size": "phone",
+  "axeSeriousOrCritical": [],
+  "allAxe": [],
+  "sideScroll": false
+ },
+ {
+  "check": "phone: Supervisor A log out sticks after reload",
+  "pass": true
+ },
+ {
+  "check": "phone: Front Desk A sees hotel and role after reload",
+  "pass": true
+ },
+ {
+  "name": "home-front-desk",
+  "size": "phone",
+  "axeSeriousOrCritical": [],
+  "allAxe": [],
+  "sideScroll": false
+ },
+ {
+  "check": "phone: Front Desk A log out sticks after reload",
+  "pass": true
+ },
+ {
+  "check": "phone: Admin A sees hotel and role after reload",
+  "pass": true
+ },
+ {
+  "name": "home-admin",
+  "size": "phone",
+  "axeSeriousOrCritical": [],
+  "allAxe": [],
+  "sideScroll": false
+ },
+ {
+  "check": "phone: Admin A log out sticks after reload",
+  "pass": true
+ },
+ {
+  "check": "phone: setup link removed from address bar",
+  "pass": true
+ },
+ {
+  "check": "phone: names list has 8 cleaners + 2 maintenance",
+  "pass": true
+ },
+ {
+  "name": "L02-names",
+  "size": "phone",
+  "axeSeriousOrCritical": [],
+  "allAxe": [],
+  "sideScroll": false
+ },
+ {
+  "name": "L02-pin-pad",
+  "size": "phone",
+  "axeSeriousOrCritical": [],
+  "allAxe": [],
+  "sideScroll": false
+ },
+ {
+  "check": "phone: Log in key is not white-on-white (empty PIN)",
+  "pass": true
+ },
+ {
+  "check": "phone: Log in key blue and enabled after PIN typed",
+  "pass": true
+ },
+ {
+  "name": "L02-pin-typed",
+  "size": "phone",
+  "axeSeriousOrCritical": [],
+  "allAxe": [],
+  "sideScroll": false
+ },
+ {
+  "check": "phone: Cleaner A1 PIN login works and survives reload",
+  "pass": true
+ },
+ {
+  "name": "home-room-attendant",
+  "size": "phone",
+  "axeSeriousOrCritical": [],
+  "allAxe": [],
+  "sideScroll": false
+ },
+ {
+  "check": "phone: setup link removed from address bar",
+  "pass": true
+ },
+ {
+  "check": "phone: names list has 8 cleaners + 2 maintenance",
+  "pass": true
+ },
+ {
+  "check": "phone: Log in key is not white-on-white (empty PIN)",
+  "pass": true
+ },
+ {
+  "check": "phone: Log in key blue and enabled after PIN typed",
+  "pass": true
+ },
+ {
+  "check": "phone: Maintenance A1 PIN login works and survives reload",
+  "pass": true
+ },
+ {
+  "name": "home-maintenance",
+  "size": "phone",
+  "axeSeriousOrCritical": [],
+  "allAxe": [],
+  "sideScroll": false
+ },
+ {
+  "check": "phone: 5 wrong PINs shows lock message",
+  "pass": true
+ },
+ {
+  "name": "L02-pin-locked",
+  "size": "phone",
+  "axeSeriousOrCritical": [],
+  "allAxe": [],
+  "sideScroll": false
+ },
+ {
+  "check": "phone: right PIN still refused while locked",
+  "pass": true
+ }
+]

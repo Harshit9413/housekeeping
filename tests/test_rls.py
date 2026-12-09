@@ -10,7 +10,7 @@ from sqlalchemy.exc import DBAPIError
 from db import engine, hotel_tx, set_hotel
 from tests.conftest import owner
 
-TABLES = ("hotels", "roles", "users", "staff", "shifts", "audit_log")
+TABLES = ("hotels", "roles", "users", "staff", "shifts", "audit_log", "rooms")
 
 
 def add(c, table, **cols):
@@ -32,6 +32,7 @@ def two_hotels():
             add(c, "shifts", hotel_id=h, staff_id=s, shift_date="2026-12-08",
                 starts_at="2026-12-08 08:00+05:30", ends_at="2026-12-08 16:00+05:30")  # fmt: skip
             add(c, "audit_log", hotel_id=h, actor_type="system", actor_id="test", action="test")
+            add(c, "rooms", hotel_id=h, number="101", floor=1)
             ids.append(h)
     return ids
 
@@ -92,6 +93,10 @@ def test_rls_cannot_write_into_or_change_other_hotel(two_hotels):
         add(c, "roles", hotel_id=b, name="manager")
     with pytest.raises(DBAPIError, match="row-level security"), hotel_tx(a) as c:
         c.execute(text("UPDATE staff SET hotel_id = :b"), {"b": b})
+    with pytest.raises(DBAPIError, match="row-level security"), hotel_tx(a) as c:
+        add(c, "rooms", hotel_id=b, number="999", floor=9)
+    with pytest.raises(DBAPIError, match="row-level security"), hotel_tx(a) as c:
+        c.execute(text("UPDATE rooms SET hotel_id = :b"), {"b": b})
 
 
 def test_audit_log_is_append_only_for_the_app(two_hotels):
@@ -101,6 +106,13 @@ def test_audit_log_is_append_only_for_the_app(two_hotels):
     for sql in ("UPDATE audit_log SET reason = 'x'", "DELETE FROM audit_log"):
         with pytest.raises(DBAPIError, match="permission denied"), hotel_tx(a) as c:
             c.execute(text(sql))
+
+
+def test_app_cannot_delete_a_room(two_hotels):
+    """Rooms are kept for history, never deleted (retire flag comes in P2-T08)."""
+    a, _ = two_hotels
+    with pytest.raises(DBAPIError, match="permission denied"), hotel_tx(a) as c:
+        c.execute(text("DELETE FROM rooms"))
 
 
 def test_app_cannot_make_a_hotel():

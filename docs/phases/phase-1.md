@@ -28,9 +28,9 @@ Each sub-phase is a small step inside the phase. The grouping is **Proposal — 
 | P1-T04 | First database migrations (Alembic, plain SQLAlchemy 2 — X8) | database-engineer | done | 2026-12-08 |
 | P1-T05 | Login for all 6 roles; PIN login on phones; lock after too many wrong PINs | backend-engineer | done | 2026-12-08 |
 | P1-T06 | Hotel separation in the database (row-level security; app is not the table owner) | database-engineer | done | 2026-12-08 |
-| P1-T07 | Seed script with 2 hotels (X3). Hotel 1: 50 rooms on 3 floors, 8 cleaners, 2 maintenance, 1 supervisor, 1 front desk, 1 manager. Size of hotel 2: Proposal — to decide | database-engineer | todo | — |
+| P1-T07 | Seed script with 2 hotels (X3). Hotel 1: 50 rooms on 3 floors, 8 cleaners, 2 maintenance, 1 supervisor, 1 front desk, 1 manager. Size of hotel 2: Proposal — to decide | database-engineer | done | 2026-12-09 |
 | P1-T08 | Structured logging (no secrets, no guest IDs) | backend-engineer | done | 2026-12-08 |
-| P1-T09 | Web app skeleton (React + TS + Vite + Tailwind + i18next + PWA) with login and empty screens per role | frontend-engineer | todo | — |
+| P1-T09 | Web app skeleton (React + TS + Vite + Tailwind + i18next + PWA) with login and empty screens per role | frontend-engineer | done | 2026-12-09 |
 | P1-T10 | Makefile: `make up`, `make test` | devops-engineer | done | 2026-12-08 |
 | P1-T11 | CI (runs the tests on every push) | devops-engineer | todo | — |
 | P1-T12 | Playwright project in tests/e2e (X4), desktop + phone, seed test that logs in as each role | qa-engineer | todo | — |
@@ -51,6 +51,8 @@ Each sub-phase is a small step inside the phase. The grouping is **Proposal — 
 - Sub-phase 1.2 done: health check answers, first migration runs, logs have no secrets or guest IDs.
 - P1-T05: login. Web roles log in with email + password; staff and maintenance log in on the phone with a PIN. 5 wrong PINs lock the person for 5 minutes, and 5 wrong PINs on one phone lock that phone. Manager, supervisor and admin can reset a PIN (it is audited, the PIN is never stored in the audit). Every route uses one shared role check (a test fails if a route has none). Errors have one shape (proof: `sg docker -c "uv run pytest -q"` → 30 passed, incl. tests/test_auth.py). Small choices in D-010.
 - P1-T06: hotel walls. Every hotel table hides other hotels' rows inside the database (row-level security, forced). The API now logs in as `hk_app` (not owner, not superuser, no BYPASSRLS); a one-time `migrate` service runs migrations as the owner. Raw SQL as `hk_app` set to hotel A sees 0 rows of hotel B; no hotel set sees nothing; writing into hotel B fails; the app cannot change or delete audit rows (proof: `sg docker -c "uv run pytest -q"` → 37 passed, incl. tests/test_rls.py; live: health 200, `pg_stat_activity` shows the api as `hk_app`, 6 tables forced). Choices in D-011. `test_background_job_sets_hotel` waits for the first job (D-008).
+- P1-T07: fake demo data. `make seed` adds Demo Hotel A (50 rooms, 17/17/16 on 3 floors, 13 people) and Demo Hotel B (5 rooms, 1 person per role), with a new `rooms` table (migration 0003, hotel walls on, no delete). Logins are random and printed once; only hashes are stored. A second run changes nothing (proof: 50 passed; a throwaway `make seed` run twice; every printed login works with the right role and hotel).
+- P1-T09: website skeleton. Email login (L-01), names list + PIN pad with lock message (L-02), a `/?hotel=` setup link saved on the phone, 6 empty role screens with Log out, all words in one language file, an update bar and app icons (it can be installed like an app). `make seed` prints the phone setup links; `make check` builds the website (proof: make check green, 50 passed + web build PASS; live run at desktop and phone size with axe 0 serious/critical; screenshots P1-T09-*.png). QA Army fixed 3 must-fix items (ISS-005 to ISS-007); open notes ISS-008 to ISS-014. Choices in D-018.
 
 ## Checks before the phase is done
 
@@ -78,3 +80,5 @@ Session logs: [logs/phase-1/](../../logs/phase-1/) (one file per session: `YYYY-
 - 2026-12-08 — P1-T08 done: JSON logs with request ID and masking. Sub-phase 1.2 finished; 1.3 starts.
 - 2026-12-08 — P1-T05 done: password and PIN login, PIN lock, PIN reset, shared role check; D-010.
 - 2026-12-08 — P1-T06 done: hotel walls (RLS), api runs as hk_app, migrate service; D-011.
+- 2026-12-09 — P1-T07 done: seed for 2 hotels and the rooms table; D-016, PI-27, PI-28. [session log](../../logs/phase-1/2026-12-09-session.md).
+- 2026-12-09 — P1-T09 done: website skeleton with login and empty role screens; D-018; ISS-001 to ISS-014. [session log](../../logs/phase-1/2026-12-09-session.md).

@@ -15,7 +15,7 @@ Working rules: docs/MASTER_PROMPT.md. The owner is not a developer: easy words, 
 | Design docs | docs/ARCHITECTURE.md, docs/TECH_STACK.md, docs/ROOM_STATES.md, docs/EVENTS.md, docs/DATA_MODEL.md, docs/AGENT_CONTRACTS.md, docs/PERMISSIONS.md, docs/API_SPEC.md, docs/UI_SPEC.md, docs/TEST_PLAN.md, docs/GLOSSARY.md |
 | Flows and traceability | docs/FLOWS.md (13 step-by-step stories), docs/TRACEABILITY.md (every plan line → design → flow → screen → task → code → test) |
 | Phases and tasks | docs/PHASES.md, one file per phase in docs/phases/phase-N.md, each split into sub-phases (N.1, N.2 …) |
-| Tracking | docs/PROGRESS.md, docs/ISSUES.md, logs/phase-N/YYYY-MM-DD-session.md |
+| Tracking | docs/PROGRESS.md, docs/ISSUES.md, logs/phase-N/YYYY-MM-DD-session.md, docs/WORK_DIARY.md (daily diary) |
 | Proof (screenshots, test reports) | docs/evidence/phase-N/ |
 | Project agents and skills | .claude/agents/, .claude/skills/ |
 
@@ -33,14 +33,14 @@ Also never: store photos or ID images in the database, photograph people, put se
 - Start the app: `make up` (needs `HK_APP_PASSWORD` in .env), then open http://127.0.0.1:8000/api/v1/health
 - Stop the app: `make down`
 - Run the tests: `make test` (starts a throwaway PostgreSQL in Docker)
-- Fake demo data: `make seed` (not built yet, P1-T07)
+- Fake demo data: `make seed` (after `make up`; runs once and prints the test logins once, so copy them)
 
 - Check the phase files: `python3 scripts/check_phases.py`
 - All checks in one go (phase files + tests; lint, format and typecheck show NOT AVAILABLE): `make check`
 
 ## After every task
 
-Update docs/PROGRESS.md, docs/phases/phase-N.md and logs/phase-N/YYYY-MM-DD-session.md, then run `python3 scripts/check_phases.py`. Commit only when the owner asks (D-012). Details: .claude/skills/logging-and-progress.
+Update docs/PROGRESS.md, docs/phases/phase-N.md, logs/phase-N/YYYY-MM-DD-session.md and docs/WORK_DIARY.md (today's entry: what was added, how it helps, proof, problems, next), then run `python3 scripts/check_phases.py`. Commit only when the owner asks (D-012). Details: .claude/skills/logging-and-progress.
 
 ## Simple Report (every task and phase, under 200 words)
 

@@ -51,11 +51,12 @@ Not used: **promptfoo** (bought by OpenAI; terms unclear — RESEARCH_SUMMARY §
 
 ### 3.2 Seed data (shared by pytest, Playwright and the demo)
 - **2 hotels** (X3 — accepted) to prove hotels cannot see each other.
-- 50 rooms per the plan; floor split 17/17/16 is **PI-14 — Proposal — to decide**.
+- Demo Hotel A: 50 rooms per the plan, floors 17/17/16 (PI-14 accepted, D-016). Demo Hotel B: small, 5 rooms and 1 person per role (D-016).
 - Phase 1 base: 8 cleaners, 2 maintenance, 1 supervisor, 1 front desk, 1 manager, plus 1 admin. The "cannot see other staff" tests use two of the 8 seeded cleaners (for example Cleaner A1 and A2), so no extra staff member is needed. (research G §6 — **Proposal — to decide**)
 - Fake names only: "Cleaner A1"…"A8", "Test Guest 01". Emails end in `@example.test`. (DATA_MODEL.md)
 - Test PINs and passwords are made by the seed script and printed once. Never committed. (DATA_MODEL.md)
 - Fixed random seed and fixed dates, so every run is the same. (research G — **Proposal — to decide**)
+- As built in P1-T07: `make seed` runs once (a second run changes nothing). Passwords and PINs are random and printed once, so they are not fixed. Playwright (P1-T12) will need a way to get its logins — decide then. Tests: tests/test_seed.py.
 
 ### 3.3 Test layers (research G — **Proposal — to decide, TP-P1**)
 

@@ -210,7 +210,7 @@ As built in P1-T06 (migration 0002, choices in D-011):
 - The policy is named `hotel_wall` and uses `nullif(current_setting('app.hotel_id', true), '')::uuid`, so "no hotel set" gives 0 rows and no error.
 - The app sets the hotel with `set_config('app.hotel_id', …, true)` (the same as `SET LOCAL`, but it takes a parameter): `db.hotel_tx()` / `db.set_hotel()`.
 - Login runs before the hotel is known. Two small owner-run functions, `hotel_of_user(id)` and `hotel_of_email(email)`, give back only the hotel id of an active user.
-- `hk_app` rights: `audit_log` read + add only (rule 3 in §2); `hotels` read + change only; other tables read, add, change, delete.
+- `hk_app` rights: `audit_log` read + add only (rule 3 in §2); `hotels` read + change only; `rooms` read + add + change only (no delete: rooms are kept for history, D-016); other tables read, add, change, delete.
 
 Open: how Admin works across hotels (one admin per hotel, or a cross-hotel admin) — **Proposal — to decide DM-P9**. For the POC, one admin user per hotel.
 
@@ -221,13 +221,16 @@ Open: how Admin works across hotels (one admin per hotel, or a cross-hotel admin
 All names, emails and PINs are made up. No real guest or staff data. (MASTER_PROMPT; database-engineer file.)
 
 - **2 hotels** (X3 accepted, D-006 — this wins over "1 hotel" in MASTER_PROMPT §10): "Demo Hotel A" and "Demo Hotel B".
-- **50 rooms per hotel on 3 floors: 17 + 17 + 16** (**Proposal — to decide PI-14**):
+- **Demo Hotel A: 50 rooms on 3 floors: 17 + 17 + 16** (PI-14 accepted, D-016):
   - Floor 1: 101–117
   - Floor 2: 201–217
   - Floor 3: 301–316
-- **Staff per hotel (13):** 8 cleaners, 2 maintenance, 1 supervisor, 1 front desk, 1 manager. Plus 1 admin user per hotel (DM-P9).
+- **Demo Hotel A staff (13):** 8 cleaners, 2 maintenance, 1 supervisor, 1 front desk, 1 manager. Plus 1 admin user (DM-P9).
+- **Demo Hotel B (small, D-016):** 5 rooms (101–105) on floor 1; 1 cleaner, 1 maintenance, 1 supervisor, 1 front desk, 1 manager, 1 admin.
 - Fake names like "Cleaner A1" … "Cleaner A8". Fake emails end in `@example.test` (a domain kept for tests).
-- Test PINs and passwords are made by the seed script and printed once in the terminal. They are never committed.
+- Test PINs and passwords are made by the seed script and printed once in the terminal. They are never committed. Only Argon2id hashes are stored.
+- The seed runs once: a second run changes nothing and says so (D-016).
+- As built in P1-T07: `db/seed.py` (`make seed`) adds hotels, rooms, roles, users, staff and one audit row per hotel. The `rooms` table is small for now (migration 0003: number, floor, room_type, pms_room_ref, version; `hk_app` cannot delete rooms). The next two lines wait for their tables (later phases).
 - 1 active `readiness_rule_sets` row per hotel with R1–R6 on.
 - A few linen and supply items with par levels, and one opening `count` row in `stock_movements` each (so stock starts from a movement too).
 - Room types for credits only if PI-15 is accepted.
@@ -238,7 +241,7 @@ All names, emails and PINs are made up. No real guest or staff data. (MASTER_PRO
 
 | ID | What | Status |
 |---|---|---|
-| PI-14 | 17/17/16 rooms per floor | Proposal — to decide |
+| PI-14 | 17/17/16 rooms per floor | accepted (D-016) |
 | PI-15 | room_types table | Proposal — to decide |
 | PI-16 | maintenance_teams + staff skills | Proposal — to decide |
 | PI-13 | vector size 512 or 768; embeddings first | Proposal — to decide |

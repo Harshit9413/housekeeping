@@ -15,4 +15,4 @@ check:
 	scripts/check.sh
 
 seed:
-	@echo "No seed yet (added in P1-T07)."; exit 1
+	docker compose run --rm --build migrate sh -c "alembic upgrade head && python -m db.seed"

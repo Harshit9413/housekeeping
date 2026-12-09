@@ -169,3 +169,22 @@ class AuditLog(HotelOwned, Base):
     at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=UTC_NOW)
 
     __table_args__ = (CheckConstraint(one_of("actor_type", ("user", "agent", "system")), name="actor_type"),)
+
+
+class Room(HotelOwned, Base):
+    """P1-T07: the room list only. Occupancy, condition and flags come in P2-T08 (ROOM_STATES.md)."""
+
+    __tablename__ = "rooms"
+
+    number: Mapped[str]
+    floor: Mapped[int]
+    room_type: Mapped[str] = mapped_column(server_default="standard")  # text until PI-15
+    pms_room_ref: Mapped[str | None]
+    version: Mapped[int] = mapped_column(server_default="1")  # goes up on every change (database skill rule 6)
+
+    __table_args__ = (
+        UniqueConstraint("hotel_id", "number"),
+        UniqueConstraint("hotel_id", "id"),  # target for same-hotel foreign keys
+        CheckConstraint("number <> '' AND number = btrim(number)", name="number"),  # no blank, no edge spaces
+        CheckConstraint("version >= 1", name="version"),
+    )

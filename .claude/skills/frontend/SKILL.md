@@ -10,7 +10,7 @@ Full detail: **docs/UI_SPEC.md** (screens per role), docs/PERMISSIONS.md, docs/T
 ## Versions (checked 2026-12-07)
 
 Tailwind 4.3.5 (needs Chrome 111 or newer) · i18next 27.2.11 · react-i18next 18.0.3 · dexie 4.4.7 · vite-plugin-pwa · @axe-core/playwright 4.14.1.
-**TypeScript:** pin to the version the Vite template ships with. Not 7.x until verified with our tools.
+**TypeScript:** 7.0.2, as the Vite 8 template ships it; verified with our build in P1-T09 (D-018). Exact versions of everything: docs/TECH_STACK.md.
 
 Check official docs and npm before adding a package; write version + date in docs/TECH_STACK.md (D-002).
 
@@ -25,6 +25,7 @@ Check official docs and npm before adding a package; write version + date in doc
 7. **No hidden scores, no GPS, no tracking.** Staff see only their own task list and times (PI-09 proposal). The performance formula is always shown.
 8. **Camera screen** shows "rooms only, never people". No ID photos anywhere.
 9. **No browser SpeechRecognition** (it sends audio to Google/Apple).
+10. **Never put translated text or server text into HTML.** No `dangerouslySetInnerHTML`, no `<Trans>` with HTML on. Why: a bad string would run as code in the page (security review, P1-T09).
 
 ## Offline (cleaner phones)
 

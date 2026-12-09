@@ -15,12 +15,13 @@ Source: MASTER_PROMPT §13, CLAUDE.md, D-006 X7. Formats here are exact. Do not 
    - **What is finished** (one plain line per finished thing, with proof: file, command or screenshot)
    - **Log** (date + one line of what happened)
 3. **logs/phase-N/YYYY-MM-DD-session.md** — add what each agent did this session.
-4. Run:
+4. **docs/WORK_DIARY.md** — add a row to today's entry (newest day on top; start a new day from the template). Plain words: what was added, how it helps the owner, proof. Update Problems / Waiting on the owner / Next. Never rewrite old days.
+5. Run:
    ```
    python3 scripts/check_phases.py
    ```
    Fix anything it reports before going on. Why: it checks the three places agree.
-5. Commit only when the owner asks (D-012; see `project-conventions`), then send the Simple Report (see `simple-explain`).
+6. Commit only when the owner asks (D-012; see `project-conventions`), then send the Simple Report (see `simple-explain`).
 
 Never mark a task `done` without proof (test output, screenshot, command). Use superpowers `verification-before-completion`.
 

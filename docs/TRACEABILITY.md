@@ -147,7 +147,7 @@ Plan line 199: the items come from the brief; what each screen shows is a **Prop
 
 | Plan line | What | Design | Flow | Screens | Tasks | Planned code | Test |
 |---|---|---|---|---|---|---|---|
-| 244 | Guest data: minimum, masked in logs, fake in tests | DM §7, ARCH §6 | — | — | P1-T08, P1-T07 (1.2, 1.3) | api/logs.py (masking, P1-T08 built); seed script | test_logs_have_no_guest_names |
+| 244 | Guest data: minimum, masked in logs, fake in tests | DM §7, ARCH §6 | — | — | P1-T08, P1-T07 (1.2, 1.3) | api/logs.py (masking, P1-T08 built); db/seed.py (fake names, @example.test, P1-T07 built) | test_logs_have_no_guest_names; test_no_secret_is_stored_in_plain_text |
 | 245 | Photos: rooms only, never people; occupied-room photos only for damage or service issues; kept 90 days | UI §1.5, DM §1; how to enforce "never people": PI-11 (open). "Occupied-room photos only for damage or service": no design yet (gap) | F2, F3 | E-03, A-06 (Proposal, UI-P5) | P3-T04 (3.2); P7-T03 (7.2) | api/ (file storage); retention job | test_stored_photo_has_no_gps_exif; test_inspection_person_in_photo_needs_review; occupied-room rule: no test yet (gap) |
 | 246 | Lost & Found: ID check logged, never stored; holding period | AC #11, PERM §3; Front Desk scope: PI-19 (D-007) | F6 | X-01 (ID checked tick, holding reminder); E-07 (found item) | P6-T03 (6.2) | worker/agents/a11_lost_found/ | test_no_id_image_column_or_upload; test_return_needs_id_check_and_approval; holding-period reminder: no test name yet (gap; TP §10 phase 6 lists it) |
 | 247 | Staff data: fairness not discipline; formula shown | AC #10 | F12 | S-04, M-07 | P6-T01 (6.1) | worker/agents/a10_performance/ | supervisor-workload.spec.ts |
@@ -160,7 +160,7 @@ Plan line 265 labels the success measures (lines 266–271) **Proposal**.
 
 | Plan line | What | Design | Flow | Screens | Tasks | Planned code | Test |
 |---|---|---|---|---|---|---|---|
-| 252 | POC scope: 1 hotel, 50 rooms, mock PMS, 12 agents, 5 apps, 2 languages | DM §7, AC §5.6 | all | all | P1-T07 (1.3); all phases | seed script, worker/pms/mock/ | seed.spec.ts |
+| 252 | POC scope: 1 hotel, 50 rooms, mock PMS, 12 agents, 5 apps, 2 languages | DM §7, AC §5.6 | all | all | P1-T07 (1.3); all phases | db/seed.py (P1-T07 built), db/migrations/versions/0003_rooms.py, worker/pms/mock/ | test_hotel_a_has_50_rooms_on_3_floors_and_its_people; test_hotel_b_is_small; seed.spec.ts |
 | 253 | Not in the POC (real PMS, posting charges, native apps …) | — (only plan line 253; no design doc covers it yet) | — | — | — | — | P7-T10 lists POC-only items |
 | 256–263 | Phases 0–7 | [PHASES.md](PHASES.md), docs/phases/phase-N.md | — | — | all | — | `python3 scripts/check_phases.py` |
 | 266 | Measure 1: fake checkout → Ready in mock PMS, every step logged | ARCH §3, TP §12 | F1 | — | P2-T14 (2.5) | worker/orchestrator/ | checkout-to-ready.spec.ts |
