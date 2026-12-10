@@ -33,7 +33,7 @@ Sub-phase 2.1 (mock PMS and adapter: P2-T01, P2-T02, P2-T03) was removed by the 
 | P2-T11 | Agent #2 Cleaning Priority | backend-engineer | done | 2026-12-10 |
 | P2-T12 | Agent #1 Room Assignment (with a reason for each choice) | backend-engineer | done | 2026-12-10 |
 | P2-T13 | Agent #4 Room Readiness (the only one that sets Ready) + its "must never" test | backend-engineer | done | 2026-12-10 |
-| P2-T14 | Proof test: checkout → prioritised → assigned with reason → clean + inspection pass → Ready | qa-engineer | todo | — |
+| P2-T14 | Proof test: checkout → prioritised → assigned with reason → clean + inspection pass → Ready | qa-engineer | done | 2026-12-10 |
 | P2-T15 | Test report in docs/evidence/phase-2/TEST_REPORT.md | qa-engineer | todo | — |
 | P2-T16 | One combined review: code + security (D-025) | lead-reviewer | todo | — |
 | P2-T17 | Security review | security-reviewer | skipped | — |

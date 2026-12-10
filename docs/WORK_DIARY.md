@@ -49,6 +49,8 @@ Template for a new day:
 | P2-T12 QA fix: tasks left from yesterday did not count, so one cleaner could get too many rooms | No cleaner gets more rooms than their limit | 1 red test → green; ISSUES.md ISS-034 |
 | P2-T13 built (tests first): agent #4 Room Readiness. After a cleaning or an inspection it checks the hotel's fixed rules; only then is the room Ready, and the front desk gets one "room ready" message. If not, it lists which rules failed | A room is never called Ready by guesswork; everyone sees exactly what is missing | 194 passed; `make check` passed; docs/evidence/phase-2/P2-T13-qa-report.md; not committed |
 | P2-T13 QA fixes: a Pass after a Fail no longer counts without a new cleaning; a room id written in capitals is no longer missed | A rejected room cannot slip through as Ready | 2 red tests → green; ISSUES.md ISS-035 |
+| P2-T14 proof test: one test runs the whole demo story: checkout → order → cleaner with a reason → Finish → Fail → back to the same cleaner → Finish → Pass → Ready | Shows the full POC flow works end to end on a real database | 195 passed; `make check` passed; docs/evidence/phase-2/P2-T14-qa-report.md; not committed |
+| P2-T14 QA fixes: a second cleaner and exact reasons, so the test really fails if rework goes to the wrong cleaner | The proof cannot pass by luck | mutation check: broken rule → test fails |
 
 **Problems:** without the PMS link, plan lines 6, 35, 62 and 188 are not met (PI-29). Commit 26bdda0 had 1 failing test; fixed in commit 076e7b6. If migration 0006 already ran on the local database, downgrade to 0005 and upgrade again (ISS-026). Notes for P2-T10 in ISS-027.
 **Waiting on the owner:** P2-T05 approved (2026-12-10); P2-T06 and P2-T07 approved and committed (not pushed); OK to restart the app (`make up`) to see the new worker start; push approval; when to add the PMS link back (PI-29).
@@ -57,6 +59,7 @@ Template for a new day:
 **Next (P2-T10):** owner reviews P2-T10 and says if it may be committed. Then P2-T11 (agent #2, cleaning order) on the owner's go.
 **Next (0010 fixes):** done. Owner: "commit it, per room is fine"; fix round committed. Then P2-T11 on the owner's go.
 **Next (P2-T13):** owner reviews P2-T12 and P2-T13, answers the open questions (ISS-035) and says if they may be committed. Then P2-T14 on the owner's go.
+**Next (P2-T14):** P2-T12 + P2-T13 committed (9b07e41, not pushed). Owner reviews P2-T14 and says if it may be committed. Then P2-T15 (short test report) on the owner's go.
 
 ---
 
