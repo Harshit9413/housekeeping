@@ -24,6 +24,7 @@ ROUTES = {
     "cleaning_done": ({"condition": "clean"}, (("agent:#4", a04_readiness.run),)),
     "inspection_passed": ({"condition": "inspected"}, (("agent:#4", a04_readiness.run),)),
     "inspection_failed": ({"condition": "dirty"}, (("agent:#1", a01_assignment.run),)),
+    "repair_requested": ({}, (("agent:#4", a04_readiness.run),)),  # F-2: a repair takes Ready away (owner, 2026-12-10)
 }
 
 

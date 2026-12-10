@@ -6,7 +6,7 @@ Plan: [docs/PHASES.md](../PHASES.md). Status values: todo / doing / review / don
 
 Events flow in, the Orchestrator routes them, rooms get an order (#2) and a cleaner (#1), and only #4 marks a room Ready. The PMS link (mock PMS, sub-phase 2.1) was removed by the owner (D-020), so events come from our own code and tests for now, and nothing is sent back to a PMS. Keep every task simple.
 
-**POC scope (D-025, 2026-12-10).** Only the one demo flow. P2-T10 adds the `inspection_failed` route (room back to dirty, task back to the same cleaner). P2-T10 also adds migration 0009: `tasks` table, room guard (closes ISS-028) and Ready guard; 0001–0008 are not changed. P2-T12 adds the rework choice (same cleaner if still on shift). P2-T13: #4 reads R4 from `repair_requested` / `repair_done` events and R5 from `rooms.condition` (real data, nothing faked); it counts only the newest cleaning and inspection of the task; the seed adds rule-set version 2 with R2 off for both demo hotels (version 1 unchanged). P2-T14 proves the full flow, Fail → rework → Pass included. P2-T17 is merged into P2-T16 (one combined review). Fix round after P2-T10 (owner: "fix 2 and 3"): migration 0010 tightens the room guard (each change must add 1 to `version`) and allows one open task per room.
+**POC scope (D-025, 2026-12-10).** Only the one demo flow. P2-T10 adds the `inspection_failed` route (room back to dirty, task back to the same cleaner). P2-T10 also adds migration 0009: `tasks` table, room guard (closes ISS-028) and Ready guard; 0001–0008 are not changed. P2-T12 adds the rework choice (same cleaner if still on shift). P2-T13: #4 reads R4 from `repair_requested` / `repair_done` events and R5 from `rooms.condition` (real data, nothing faked); it counts only the newest cleaning and inspection of the task; the seed adds rule-set version 2 with R2 off for both demo hotels (version 1 unchanged). P2-T14 proves the full flow, Fail → rework → Pass included. P2-T17 is merged into P2-T16 (one combined review). Fix round after P2-T10 (owner: "fix 2 and 3"): migration 0010 tightens the room guard (each change must add 1 to `version`) and allows one open task per room. Owner fixes after P2-T14 (D-026): #1 gives no cleaner in an out_of_order / out_of_service room; a Fail or a blocking `repair_requested` after Ready takes Ready away; no migration changed.
 
 ## Sub-phases
 
@@ -34,7 +34,7 @@ Sub-phase 2.1 (mock PMS and adapter: P2-T01, P2-T02, P2-T03) was removed by the 
 | P2-T12 | Agent #1 Room Assignment (with a reason for each choice) | backend-engineer | done | 2026-12-10 |
 | P2-T13 | Agent #4 Room Readiness (the only one that sets Ready) + its "must never" test | backend-engineer | done | 2026-12-10 |
 | P2-T14 | Proof test: checkout → prioritised → assigned with reason → clean + inspection pass → Ready | qa-engineer | done | 2026-12-10 |
-| P2-T15 | Test report in docs/evidence/phase-2/TEST_REPORT.md | qa-engineer | todo | — |
+| P2-T15 | Test report in docs/evidence/phase-2/TEST_REPORT.md | qa-engineer | done | 2026-12-10 |
 | P2-T16 | One combined review: code + security (D-025) | lead-reviewer | todo | — |
 | P2-T17 | Security review | security-reviewer | skipped | — |
 | P2-T18 | Update PROGRESS, ISSUES, DECISIONS, session log; Simple Report; STOP for owner's "go" | project-manager | todo | — |

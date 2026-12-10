@@ -316,8 +316,8 @@ From docs/EVENTS.md ("What the Orchestrator does next"). Shown here so each agen
 | `inspection_passed` | room → Inspected (PI-18); #4 |
 | `inspection_needs_review` | no agent — ask the supervisor |
 | `damage_reported` | #5 |
-| `repair_requested` | #6 |
-| `repair_done` | room → Dirty (PI-02), new task, #2 then #1 |
+| `repair_requested` | #6. **POC (D-026):** #4 only, so R4 takes Ready away |
+| `repair_done` | room → Dirty (PI-02), new task, #2 then #1. **POC (D-026):** not routed yet; Ready comes back only at the next Finish or Pass |
 | `linen_delivered` | #7 |
 | `supply_requested` | #8 |
 | `item_found`, `loss_reported` | #11 |

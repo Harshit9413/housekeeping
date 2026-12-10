@@ -271,3 +271,14 @@ Small decisions made by the team. Big ones go to the owner first.
 - **Phase gate unchanged:** Phase 3 starts only after Phase 2 is done and the owner says "go".
 - **Plan success measures this POC will not meet:** PI-30.
 - **Date:** 2026-12-10
+
+## D-026 — Owner answers: blocked rooms, Ready taken back, Pass after a Fail, clean commit
+- **Choice:** the owner answered four open questions (2026-12-10). Verbatim:
+  - (a) "Out of Order and Out of Service rooms must not receive normal cleaning assignments. They should be handled through the appropriate maintenance or supervisor process." → Agent #1 gives no cleaner to a task in such a room (first assignment, waiting list and rework). The task waits as `pending` with a clear reason. Answers ISS-034 (1).
+  - (b) "Do not commit the 19 unrelated blank-line changes. Keep the commit clean and limited to P2-T14." → Done in commit 16635d6.
+  - F-2: "If a room is Ready and a later inspection fails or a blocking repair is reported, remove its Ready status. It must pass the readiness checks again before becoming Ready." → A Fail after Ready sends the task back as rework (#1). A new `repair_requested` route sends the room to #4, which sets `not_ready` (R4). Ready comes back only when #4 passes every rule again, at the next Finish or Pass. Answers ISS-034 (3) and ISS-035 F-2.
+  - F-3: "A new Pass after correcting a failure can be accepted normally, provided the result is recorded. A person must approve any direct override that skips the normal correction and reinspection process." → No code needed now: after a Fail, #4 already needs a new Finish and a new Pass, and every step is logged. There is no override button in the POC. If one is built later, it needs a person's approval (safety rule 2, PI-07). Answers ISS-035 F-3.
+- **QA fixes that come with F-2:** a repair counts for R4 only if it blocks the room (`blocks_room` not false; a missing value counts as blocking), so a small repair does not take Ready away. Agent #1's run log now says which task status it came from (`from_status`), so taking Ready away is traceable (safety rule 4).
+- **Small change that comes with F-2:** the `room_ready` event key is now `room_ready:{task}:{event id}`, so a second Ready after rework is told to the screens again.
+- **Not built (LATER):** an event to unblock a room (a waiting task in a blocked room stays `pending` until then); a "no longer ready" message to the PMS.
+- **Date:** 2026-12-10

@@ -11,7 +11,7 @@ from db import hotel_tx
 from db.events import add_event
 from db.jobs import run_one
 from tests.conftest import owner
-from tests.test_assignment import cleaner, task
+from tests.test_assignment import cleaner, runs_of_1, task
 from tests.test_orchestrator import empty_queue, new_room  # noqa: F401 (fixture)
 from tests.test_readiness_rules import add_rules
 from worker.orchestrator import route
@@ -208,3 +208,57 @@ def test_other_hotel_event_naming_my_room_does_not_count():
     ev(b, ra, "inspection_passed", "p1")
     assert task_status(a, ra) == "pending"
     assert room_ready(a) == [] and room_ready(b) == []
+
+
+def test_fail_after_ready_takes_ready_away():
+    """F-2 (owner, 2026-12-10): a Fail after Ready sends the room back to rework; Ready again only after a new Finish and Pass."""
+    h, r = hotel()
+    s = cleaner(h, "Fake A")
+    ev(h, r, "pms.checkout", "c1")
+    ev(h, r, "cleaning_done", "d1", **OK)
+    ev(h, r, "inspection_passed", "p1")
+    assert task_status(h, r) == "ready"
+    ev(h, r, "inspection_failed", "f1")
+    assert tuple(task(h, r)) == ("assigned", s, "rework after failed inspection")
+    assert runs_of_1(h)[-1].output["from_status"] == "ready"  # rule 4: the log says Ready was taken away
+    ev(h, r, "inspection_passed", "p2")
+    assert task_status(h, r) == "not_ready"  # no new Finish yet
+    ev(h, r, "cleaning_done", "d2", **OK)
+    ev(h, r, "inspection_passed", "p3")
+    assert task_status(h, r) == "ready"
+    assert len(room_ready(h)) == 2  # the front desk is told again
+
+
+def test_repair_after_ready_takes_ready_away():
+    """F-2: a repair on a Ready room takes Ready away; after the repair is done, Ready again only at the next check."""
+    h, r = hotel(R3=False)
+    ev(h, r, "pms.checkout", "c1")
+    ev(h, r, "cleaning_done", "d1", **OK)
+    assert task_status(h, r) == "ready"
+    ev(h, r, "repair_requested", "x1")
+    assert (task_status(h, r), last_4(h).output["failed"]) == ("not_ready", ["R4"])
+    ev(h, r, "repair_done", "x2")
+    assert task_status(h, r) == "not_ready"  # no automatic Ready: a person checks first
+    ev(h, r, "inspection_passed", "p1")
+    assert task_status(h, r) == "ready"
+    assert len(room_ready(h)) == 2
+
+
+def test_repair_that_does_not_block_keeps_ready():
+    """F-2 says "a blocking repair": blocks_room=false leaves Ready alone; one with blocks_room missing counts as blocking."""
+    h, r = hotel(R3=False)
+    ev(h, r, "pms.checkout", "c1")
+    ev(h, r, "cleaning_done", "d1", **OK)
+    ev(h, r, "repair_requested", "x1", blocks_room=False)
+    assert (task_status(h, r), len(room_ready(h))) == ("ready", 1)  # still Ready, not told twice
+    ev(h, r, "repair_requested", "x2", blocks_room=True)
+    ev(h, r, "repair_requested", "x3", blocks_room=False)  # a small repair does not hide the big one
+    assert task_status(h, r) == "not_ready"
+
+
+def test_repair_before_ready_leaves_the_task_alone():
+    h, r = hotel()
+    s = cleaner(h, "Fake A")
+    ev(h, r, "pms.checkout", "c1")
+    ev(h, r, "repair_requested", "x1")
+    assert task(h, r)[:2] == ("assigned", s)  # the cleaner keeps it; R4 is checked at Finish

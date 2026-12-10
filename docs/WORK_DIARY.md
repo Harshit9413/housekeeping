@@ -51,12 +51,15 @@ Template for a new day:
 | P2-T13 QA fixes: a Pass after a Fail no longer counts without a new cleaning; a room id written in capitals is no longer missed | A rejected room cannot slip through as Ready | 2 red tests → green; ISSUES.md ISS-035 |
 | P2-T14 proof test: one test runs the whole demo story: checkout → order → cleaner with a reason → Finish → Fail → back to the same cleaner → Finish → Pass → Ready | Shows the full POC flow works end to end on a real database | 195 passed; `make check` passed; docs/evidence/phase-2/P2-T14-qa-report.md; not committed |
 | P2-T14 QA fixes: a second cleaner and exact reasons, so the test really fails if rework goes to the wrong cleaner | The proof cannot pass by luck | mutation check: broken rule → test fails |
+| Owner decisions D-026 built (tests first): an Out of order / Out of service room gets no cleaner; a failed inspection or a blocking repair after Ready takes Ready away until every rule passes again | Cleaners are not sent to broken rooms; a room is never shown Ready after a problem is found | 202 passed; `make check` passed; docs/evidence/phase-2/P2-owner-fixes-qa-report.md; not committed |
+| P2-T15: short Phase 2 test report (P2-T04 … P2-T14 + D-026): commands, counts per file, exit tests, safety rules, honest gaps | One page shows what the tests prove and what they do not | docs/evidence/phase-2/TEST_REPORT.md; 202 passed; P2-T15-qa-report.md; not committed |
 
 **Problems:** without the PMS link, plan lines 6, 35, 62 and 188 are not met (PI-29). Commit 26bdda0 had 1 failing test; fixed in commit 076e7b6. If migration 0006 already ran on the local database, downgrade to 0005 and upgrade again (ISS-026). Notes for P2-T10 in ISS-027.
 **Waiting on the owner:** P2-T05 approved (2026-12-10); P2-T06 and P2-T07 approved and committed (not pushed); OK to restart the app (`make up`) to see the new worker start; push approval; when to add the PMS link back (PI-29).
 **Next:** P2-T09 approved and committed (not pushed). Local demo DB reset (ISS-030); owner runs `make seed`. Then P2-T10 (Orchestrator) on the approved simple plan. P2-T08 approved and committed (a824ad8, not pushed).
 **Next (D-025):** owner reviews the D-025 doc changes. After approval: P2-T10 to P2-T13 built to D-025. No code before that.
 **Next (P2-T10):** owner reviews P2-T10 and says if it may be committed. Then P2-T11 (agent #2, cleaning order) on the owner's go.
+**Next:** owner answers Q1–Q3 (ISS-036) and says if the D-026 fixes and P2-T15 may be committed. Then P2-T16 (one combined review) on the owner's go.
 **Next (0010 fixes):** done. Owner: "commit it, per room is fine"; fix round committed. Then P2-T11 on the owner's go.
 **Next (P2-T13):** owner reviews P2-T12 and P2-T13, answers the open questions (ISS-035) and says if they may be committed. Then P2-T14 on the owner's go.
 **Next (P2-T14):** P2-T12 + P2-T13 committed (9b07e41, not pushed). Owner reviews P2-T14 and says if it may be committed. Then P2-T15 (short test report) on the owner's go.

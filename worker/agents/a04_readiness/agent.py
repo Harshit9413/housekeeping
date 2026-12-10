@@ -17,10 +17,15 @@ NAMES = ("pms.checkout", "cleaning_done", "inspection_passed", "inspection_faile
 
 def run(c, hotel_id, ev):
     h = {"h": hotel_id, "r": ev.payload["room_id"]}
-    task = c.execute(text("SELECT id FROM tasks WHERE hotel_id = :h AND room_id = :r AND status <> 'ready' FOR UPDATE"),
-                     h).scalar_one_or_none()  # fmt: skip
-    if task is None:
+    # The open task if there is one, else the newest Ready one. #2 makes a new task only when the old one is Ready.
+    t = c.execute(text("SELECT id, status FROM tasks WHERE hotel_id = :h AND room_id = :r "
+                       "ORDER BY status = 'ready', id DESC LIMIT 1 FOR UPDATE"), h).one_or_none()  # fmt: skip
+    repair = ev.event_name == "repair_requested"
+    if t is None or (t.status == "ready" and not repair):
         return "needs_review", {"reason": "no open task"}
+    if repair and t.status != "ready":
+        return "ok", {"task_id": str(t.id), "skipped": "not Ready yet: R4 is checked at the next Finish or Pass"}
+    task = t.id  # a repair on a Ready room: checked again below, so R4 takes Ready away (owner decision F-2, 2026-12-10)
     try:
         rule_set = active_rules(c, hotel_id)
     except NoResultFound:
@@ -35,8 +40,10 @@ def run(c, hotel_id, ev):
             done, inspection = e.payload, None  # an older inspection does not count
         elif e.event_name.startswith("inspection_"):
             inspection = e.event_name
-        else:
-            repair_open = e.event_name == "repair_requested"
+        elif e.event_name == "repair_done":
+            repair_open = False
+        elif e.payload.get("blocks_room") is not False:  # R4 = a repair that blocks the room (F-2); missing counts as blocking
+            repair_open = True
     cond = c.execute(text("SELECT condition FROM rooms WHERE hotel_id = :h AND id = :r"), h).scalar_one()
     facts = {
         "R1": (done or {}).get("checklist_ok"),
@@ -46,11 +53,13 @@ def run(c, hotel_id, ev):
         "R6": (done or {}).get("restock_ok"),
     }
     result = check_ready(rule_set, facts)
+    if result["ready"] and t.status == "ready":
+        return "ok", {"task_id": str(task)} | result  # still Ready (R4 off in this hotel): no change, no second message
     if result["ready"]:
         c.execute(text("SELECT set_config('app.agent', 'agent:#4', true)"))  # the Ready guard (migration 0009) checks this
     c.execute(text("UPDATE tasks SET status = :s, updated_at = now(), updated_by = 'agent:#4' WHERE hotel_id = :h AND id = :t"),
               {"s": "ready" if result["ready"] else "not_ready", "h": hotel_id, "t": task})  # fmt: skip
     if result["ready"]:
-        add_event(c, hotel_id, "room_ready", f"room_ready:{task}:{result['version']}",
+        add_event(c, hotel_id, "room_ready", f"room_ready:{task}:{ev.id}",
                   {"room_id": h["r"], "task_id": str(task), "rule_set_version": result["version"]}, by="agent:#4")  # fmt: skip
     return "ok", {"task_id": str(task)} | result

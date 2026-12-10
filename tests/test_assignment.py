@@ -4,9 +4,11 @@ Free = a cleaner with a shift today that is not absent and under their limit (1 
 Fake data only. owner() adds staff, shifts and extra rooms; the agents run as hk_app inside hotel_tx().
 """
 
+import pytest
 from sqlalchemy import text
 
 from db import hotel_tx
+from db.rooms import change_room
 from tests.conftest import owner
 from tests.test_orchestrator import empty_queue, new_room, send  # noqa: F401 (fixture)
 
@@ -180,3 +182,22 @@ def test_rework_of_unassigned_task_says_rework_only():
     cleaner(h, "Fake A")
     send(h, r, "inspection_failed", key="f1")
     assert task(h, r).assign_reason == "rework; fewest tasks today: 0 of 8"
+
+
+@pytest.mark.parametrize("block", ["out_of_order", "out_of_service"])
+def test_blocked_room_gets_no_cleaner(block):
+    """Owner decision (a), 2026-12-10: no normal cleaning for Out of order / Out of service; maintenance or a supervisor handles them."""
+    h, r = new_room(condition=block)
+    cleaner(h, "Fake A")
+    send(h, r, "pms.checkout")
+    assert task(h, r)[:2] == ("pending", None)
+
+
+def test_rework_in_blocked_room_gets_no_cleaner():
+    h, r = new_room()
+    cleaner(h, "Fake A")
+    send(h, r, "pms.checkout")
+    with owner().begin() as c:
+        change_room(c, h, r, "user", "test", "fake: room out of order", condition="out_of_order")
+    send(h, r, "inspection_failed", key="f1")
+    assert tuple(task(h, r)) == ("pending", None, "room out of order or out of service: no cleaning")
