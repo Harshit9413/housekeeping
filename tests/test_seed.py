@@ -133,3 +133,19 @@ def test_app_in_hotel_a_sees_none_of_hotel_b(logins):
     with hotel_tx(a) as c:
         assert c.execute(text("SELECT count(*) FROM rooms WHERE hotel_id = :b"), {"b": b}).scalar_one() == 0
         assert c.execute(text("SELECT count(*) FROM rooms")).scalar_one() == 50
+
+
+def test_demo_is_ready_for_the_cleaning_loop(logins):
+    """P3: rooms start occupied and clean (so "Guest checked out" works), flags show, every cleaner can get work today."""
+    with owner().connect() as c:
+        a = hotel_id("Demo Hotel A")
+        rooms = c.execute(text("SELECT occupancy, condition, count(*) FROM rooms WHERE hotel_id = :h GROUP BY 1, 2"), {"h": a}).all()
+        assert [tuple(r) for r in rooms] == [("occupied", "clean", 50)]
+        flags = c.execute(text("SELECT vip, early_arrival, late_checkout FROM rooms WHERE hotel_id = :h AND number IN ('101', '102', '103') "
+                               "ORDER BY number"), {"h": a}).all()  # fmt: skip
+        assert [tuple(f) for f in flags] == [(True, False, False), (False, True, False), (False, False, True)]
+        ready = c.execute(text("SELECT count(*) FROM staff s JOIN shifts sh ON sh.staff_id = s.id JOIN hotels h ON h.id = s.hotel_id "
+                               "WHERE s.hotel_id = :h AND s.staff_kind = 'cleaner' AND s.max_credits_per_shift = 8 "
+                               "AND sh.shift_date = (now() AT TIME ZONE h.time_zone)::date AND now() BETWEEN sh.starts_at AND sh.ends_at"),
+                          {"h": a}).scalar_one()  # fmt: skip
+        assert ready == 8

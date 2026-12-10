@@ -42,26 +42,26 @@
 | P2-T16 | 2 | One combined review: code + security (D-025) | lead-reviewer | done | docs/evidence/phase-2/P2-T16-qa-report.md | docs/evidence/phase-2/P2-T16-qa-report.md | 2026-12-10 | D-025: P2-T17 merged in. Both GO, 0 blockers; MAJOR-1 + M-1 (ISS-037) fixed on owner's "go head": migration 0011 + orchestrator.py, 203 passed, docs/evidence/phase-2/P2-ISS-037-fix-qa-report.md; not committed (D-012) |
 | P2-T17 | 2 | Security review | security-reviewer | skipped | — | — | 2026-12-10 | Merged into P2-T16 (D-025) |
 | P2-T18 | 2 | Update PROGRESS, ISSUES, DECISIONS, session log; Simple Report; STOP for owner's "go" | project-manager | done | docs/DECISIONS.md D-027, docs/evidence/phase-2/P2-T18-qa-report.md | `make check` + `check_phases.py` OK | 2026-12-10 | Owner: "Phase 2 approval." Phase 2 closed; main moved to phase-2 locally, not pushed |
-| P3-T01 | 3 | Staff "My rooms" screen | frontend-engineer | todo | — | — | 2026-12-08 | |
-| P3-T02 | 3 | One fixed checklist in code: must-do items + restocked tick (D-025) | backend-engineer | todo | — | — | 2026-12-08 | |
-| P3-T03 | 3 | Start / Finish buttons (Pause LATER, D-025) | frontend-engineer | todo | — | — | 2026-12-08 | |
+| P3-T01 | 3 | Staff "My rooms" screen | frontend-engineer | review | web/src/Cleaner.tsx, web/src/ui.tsx, web/src/RoleHome.tsx | tests/test_tasks_api.py; `make check` passed; tests/e2e/cleaning.spec.ts | 2026-12-10 | |
+| P3-T02 | 3 | One fixed checklist in code: must-do items + restocked tick (D-025) | backend-engineer | review | api/tasks.py (CHECKLIST), web/src/Cleaner.tsx | tests/test_tasks_api.py; `make check` passed | 2026-12-10 | |
+| P3-T03 | 3 | Start / Finish buttons (Pause LATER, D-025) | frontend-engineer | review | web/src/Cleaner.tsx, api/tasks.py | tests/test_tasks_api.py; `make check` passed; tests/e2e/cleaning.spec.ts | 2026-12-10 | |
 | P3-T04 | 3 | Photos linked to checklist items (location data removed; files not in the database) | backend-engineer | skipped | — | — | 2026-12-10 | LATER (D-025): skipped when Phase 2 closed (D-027) |
 | P3-T05 | 3 | Damage report | frontend-engineer | skipped | — | — | 2026-12-10 | LATER (D-025): skipped when Phase 2 closed (D-027) |
 | P3-T06 | 3 | DND and refused-service buttons | frontend-engineer | skipped | — | — | 2026-12-10 | LATER (D-025): skipped when Phase 2 closed (D-027) |
 | P3-T07 | 3 | Supply requests | frontend-engineer | skipped | — | — | 2026-12-10 | LATER (D-025): skipped when Phase 2 closed (D-027) |
-| P3-T08 | 3 | Offline queue (vite-plugin-pwa + Dexie) + one offline clash rule (O5) | frontend-engineer | skipped | — | — | 2026-12-10 | LATER (D-025): skipped when Phase 2 closed (D-027) |
-| P3-T09 | 3 | Supervisor board: plain list, refreshes every 10 seconds (D-025) | frontend-engineer | todo | — | — | 2026-12-08 | |
+| P3-T08 | 3 | Offline queue (service worker + Dexie) + one offline clash rule (O5) | frontend-engineer | skipped | — | — | 2026-12-10 | LATER (D-025): skipped when Phase 2 closed (D-027) |
+| P3-T09 | 3 | Supervisor board: plain list, refreshes every 10 seconds (D-025) | frontend-engineer | review | web/src/Supervisor.tsx, web/src/ui.tsx | tests/test_tasks_api.py; `make check` passed; tests/e2e/cleaning.spec.ts | 2026-12-10 | |
 | P3-T10 | 3 | Drag to reassign, with an over-limit warning | frontend-engineer | skipped | — | — | 2026-12-10 | LATER (D-025): skipped when Phase 2 closed (D-027) |
 | P3-T11 | 3 | Show delayed tasks by arrival time | backend-engineer | skipped | — | — | 2026-12-10 | LATER (D-025): skipped when Phase 2 closed (D-027) |
 | P3-T12 | 3 | Front Desk board + "rush this room" | frontend-engineer | skipped | — | — | 2026-12-10 | LATER (D-025): skipped when Phase 2 closed (D-027) |
-| P3-T13 | 3 | One end-to-end Playwright test at phone and desktop size (D-025) | qa-engineer | todo | — | — | 2026-12-08 | |
-| P3-T14 | 3 | Test report in docs/evidence/phase-3/TEST_REPORT.md | qa-engineer | todo | — | — | 2026-12-08 | |
-| P3-T15 | 3 | One combined review: code + security (D-025) | lead-reviewer | todo | — | — | 2026-12-10 | D-025: P3-T16 merged into this one review |
+| P3-T13 | 3 | One end-to-end Playwright test at phone and desktop size (D-025) | qa-engineer | review | tests/e2e/cleaning.spec.ts, tests/e2e/helpers.ts, docs/evidence/phase-3/P3-T13-*.png (26) | `HK_E2E_EVIDENCE=1 make e2e`: 20 passed (desktop + phone) | 2026-12-10 | |
+| P3-T14 | 3 | Test report in docs/evidence/phase-3/TEST_REPORT.md | qa-engineer | review | docs/evidence/phase-3/TEST_REPORT.md | make test 211, make e2e 20 | 2026-12-08 | |
+| P3-T15 | 3 | One combined review: code + security (D-025) | lead-reviewer | review | docs/evidence/phase-3/P3-T15-qa-report.md | ISS-044, ISS-045 fixed; make test 211, make e2e 20 | 2026-12-10 | D-025: P3-T16 merged into this one review |
 | P3-T16 | 3 | Security review | security-reviewer | skipped | — | — | 2026-12-10 | LATER (D-025): skipped when Phase 2 closed (D-027) |
-| P3-T17 | 3 | Update PROGRESS, ISSUES, DECISIONS, session log; Simple Report; STOP for owner's "go" | project-manager | todo | — | — | 2026-12-08 | |
-| P3-T18 | 3 | Supervisor inspection screen: Pass / Fail (no AI) | frontend-engineer | todo | — | — | 2026-12-10 | D-025: replaces P4-T07 for the POC; no AI |
-| P3-T19 | 3 | Manager room screen: all rooms, counts by state, "Guest checked out" demo button | frontend-engineer | todo | — | — | 2026-12-10 | D-025: the button stands in for the PMS (PI-29) |
-| P3-T20 | 3 | Small API for the POC screens; agent #3 as code only; task statuses cleaning and inspecting (new migration) | backend-engineer | todo | — | — | 2026-12-10 | D-025: new task; any new migration adds only, 0001–0009 unchanged |
+| P3-T17 | 3 | Update PROGRESS, ISSUES, DECISIONS, session log; Simple Report; STOP for owner's "go" | project-manager | review | logs/phase-3/2026-12-10-session.md | waiting for owner | 2026-12-08 | |
+| P3-T18 | 3 | Supervisor inspection screen: Pass / Fail (no AI) | frontend-engineer | review | web/src/Supervisor.tsx, api/tasks.py | tests/test_tasks_api.py; `make check` passed; tests/e2e/cleaning.spec.ts | 2026-12-10 | D-025: replaces P4-T07 for the POC; no AI |
+| P3-T19 | 3 | Manager room screen: all rooms, counts by state, "Guest checked out" demo button | frontend-engineer | review | web/src/Manager.tsx, api/tasks.py | tests/test_tasks_api.py; `make check` passed; tests/e2e/cleaning.spec.ts | 2026-12-10 | D-025: the button stands in for the PMS (PI-29); card shows the newest task, so Ready (set by #4) shows (D-028) |
+| P3-T20 | 3 | Small API for the POC screens; agent #3 as code only; task statuses cleaning and inspecting (new migration) | backend-engineer | review | api/tasks.py, api/main.py, db/migrations/versions/0012_task_steps.py, db/models.py, db/seed.py | tests/test_tasks_api.py; `make check` passed | 2026-12-10 | D-025: new task; any new migration adds only, 0001–0009 unchanged; server sets checklist ticks itself (ISS-035 M1) |
 | P4-T01 | 4 | AI gateway: vision, text, speech-to-text, embeddings scaffold, cost log (ai_calls), per-hotel limits, fake mode (provider: X2 open) | ai-engineer | todo | — | — | 2026-12-10 | LATER (D-025): whole phase postponed; becomes skipped when Phase 3 closes |
 | P4-T02 | 4 | Agent #3 Room Inspection; "needs review" = score below threshold OR a code rule fires (X6) | ai-engineer | todo | — | — | 2026-12-10 | LATER (D-025): whole phase postponed; becomes skipped when Phase 3 closes |
 | P4-T03 | 4 | Agent #5 Damage Reporting with voice notes and guest-charge drafts | ai-engineer | todo | — | — | 2026-12-10 | LATER (D-025): whole phase postponed; becomes skipped when Phase 3 closes |

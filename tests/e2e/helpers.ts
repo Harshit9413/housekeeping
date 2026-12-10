@@ -1,0 +1,41 @@
+import { expect, type Page } from '@playwright/test'
+import AxeBuilder from '@axe-core/playwright'
+import type { Login } from './stack'
+
+// Shared by every browser test (moved here from seed.spec.ts for P3-T13: a spec file may not import another spec file).
+export const logins: Login[] = JSON.parse(process.env.HK_E2E_LOGINS ?? '[]')
+export const hotels: Record<string, string> = JSON.parse(process.env.HK_E2E_HOTELS ?? '{}')
+export const find = (person: string) => logins.find((l) => l.person === person)!
+// No logins means every test below would test nothing: fail loudly instead (run through `make e2e`, not by hand).
+if (logins.length !== 20 || Object.keys(hotels).length !== 2) throw new Error('no seed logins: run `make e2e` (tests/e2e/stack.ts)')
+export const userId = (person: string) => find(person).login.replace('PIN, user id ', '')
+
+// axe on every screen: serious or critical fails the test (TEST_PLAN, testing-playwright rule 5).
+// The tags switch on the WCAG 2.2 AA rule (target-size), which axe leaves off by default.
+const AXE_TAGS = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa', 'best-practice']
+export async function noSeriousAxe(page: Page) {
+  const { violations } = await new AxeBuilder({ page }).withTags(AXE_TAGS).analyze()
+  expect(violations.filter((v) => v.impact === 'serious' || v.impact === 'critical').map((v) => v.id)).toEqual([])
+}
+
+export async function logIn(page: Page, person: string) {
+  const { login, secret } = find(person)
+  if (login.startsWith('PIN')) {
+    await page.goto(`/?hotel=${hotels['Demo Hotel A']}`) // the shared-phone setup link
+    await expect(page.getByRole('heading', { name: 'Who are you?' })).toBeFocused() // ISS-015: focus lands on the new title
+    await noSeriousAxe(page)
+    await page.getByRole('button', { name: person, exact: true }).click()
+    await expect(page.getByRole('heading', { name: person })).toBeFocused()
+    await noSeriousAxe(page) // the PIN pad, before any digit (a full PIN turns the keys off and axe skips them)
+    for (const digit of secret) await page.getByRole('button', { name: digit, exact: true }).click()
+    expect((await page.getByLabel('Type your PIN').inputValue()).length).toBe(6) // only the length: a value check would print the PIN on failure
+  } else {
+    await page.goto('/')
+    await expect(page.getByRole('heading', { name: 'Log in' })).toBeFocused()
+    await noSeriousAxe(page)
+    await page.getByLabel('Email').fill(login)
+    await page.getByLabel('Password').fill(secret)
+  }
+  await page.getByRole('button', { name: 'Log in', exact: true }).click()
+}
+

@@ -14,9 +14,15 @@ export default function App() {
   const [hotel] = useState(phoneHotel) // read the setup link once, not on every render
 
   useEffect(() => {
+    // Tidy the saved setup link out of the address bar. Not during render: Next.js turns replaceState into a router update.
+    const url = new URL(location.href)
+    if (hotel && url.searchParams.get('hotel') === hotel) {
+      url.searchParams.delete('hotel')
+      history.replaceState(null, '', url)
+    }
     // The login cookie is httponly, so only the server can say who we are (a refresh keeps the login).
     api<Me>('/auth/me').then(setMe, () => setMe(null))
-  }, [])
+  }, [hotel])
 
   let screen
   if (me === undefined) screen = <p className="p-6" role="status">{t('app.loading')}</p>
@@ -27,7 +33,7 @@ export default function App() {
   return (
     <>
       <UpdateBar />
-      <main className="mx-auto max-w-md p-4">{screen}</main>
+      <main className={`mx-auto p-4 ${me && ['manager', 'supervisor'].includes(me.role) ? 'max-w-5xl' : 'max-w-md'}`}>{screen}</main>
     </>
   )
 }

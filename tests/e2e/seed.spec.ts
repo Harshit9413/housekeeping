@@ -1,16 +1,8 @@
 import { randomUUID } from 'node:crypto'
-import { expect, test, type Page } from '@playwright/test'
-import AxeBuilder from '@axe-core/playwright'
-import type { Login } from './stack'
+import { expect, test } from '@playwright/test'
+import { find, hotels, logIn, logins, noSeriousAxe, userId } from './helpers'
 
 // P1-T12: log in as each of the 6 roles on the real app with the real seed (D-017), at desktop and phone size.
-const logins: Login[] = JSON.parse(process.env.HK_E2E_LOGINS ?? '[]')
-const hotels: Record<string, string> = JSON.parse(process.env.HK_E2E_HOTELS ?? '{}')
-const find = (person: string) => logins.find((l) => l.person === person)!
-// No logins means every test below would test nothing: fail loudly instead (run through `make e2e`, not by hand).
-if (logins.length !== 20 || Object.keys(hotels).length !== 2) throw new Error('no seed logins: run `make e2e` (tests/e2e/stack.ts)')
-const userId = (person: string) => find(person).login.replace('PIN, user id ', '')
-
 const ROLES = [
   // role, seeded person, words on screen, may reset a PIN (PERMISSIONS: manager, supervisor, admin)
   { role: 'manager', person: 'Manager A', label: 'Manager', reset: true },
@@ -20,35 +12,6 @@ const ROLES = [
   { role: 'staff', person: 'Cleaner A1', label: 'Room attendant', reset: false },
   { role: 'maintenance', person: 'Maintenance A1', label: 'Maintenance', reset: false },
 ]
-
-// axe on every screen: serious or critical fails the test (TEST_PLAN, testing-playwright rule 5).
-// The tags switch on the WCAG 2.2 AA rule (target-size), which axe leaves off by default.
-const AXE_TAGS = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa', 'best-practice']
-async function noSeriousAxe(page: Page) {
-  const { violations } = await new AxeBuilder({ page }).withTags(AXE_TAGS).analyze()
-  expect(violations.filter((v) => v.impact === 'serious' || v.impact === 'critical').map((v) => v.id)).toEqual([])
-}
-
-async function logIn(page: Page, person: string) {
-  const { login, secret } = find(person)
-  if (login.startsWith('PIN')) {
-    await page.goto(`/?hotel=${hotels['Demo Hotel A']}`) // the shared-phone setup link
-    await expect(page.getByRole('heading', { name: 'Who are you?' })).toBeFocused() // ISS-015: focus lands on the new title
-    await noSeriousAxe(page)
-    await page.getByRole('button', { name: person, exact: true }).click()
-    await expect(page.getByRole('heading', { name: person })).toBeFocused()
-    await noSeriousAxe(page) // the PIN pad, before any digit (a full PIN turns the keys off and axe skips them)
-    for (const digit of secret) await page.getByRole('button', { name: digit, exact: true }).click()
-    expect((await page.getByLabel('Type your PIN').inputValue()).length).toBe(6) // only the length: a value check would print the PIN on failure
-  } else {
-    await page.goto('/')
-    await expect(page.getByRole('heading', { name: 'Log in' })).toBeFocused()
-    await noSeriousAxe(page)
-    await page.getByLabel('Email').fill(login)
-    await page.getByLabel('Password').fill(secret)
-  }
-  await page.getByRole('button', { name: 'Log in', exact: true }).click()
-}
 
 for (const r of ROLES) {
   test(`${r.role} logs in, sees only their own screen, and logs out`, async ({ page }, info) => {
@@ -96,6 +59,7 @@ test('a hotel B manager cannot reset a hotel A PIN', async ({ page }) => {
   expect(res.status()).toBe(404) // API_SPEC: another hotel's record is "not found", never "forbidden"
   expect(await res.json()).toMatchObject({ code: 'NOT_FOUND', message: 'User not found.' })
   await page.getByRole('button', { name: 'Log out' }).click()
+  await expect(page.getByRole('heading', { name: /Who are you\?|Log in/ })).toBeFocused() // ISS-038: wait for log-out first
 
   // Nothing changed: Cleaner A1 still logs in with the old PIN.
   await logIn(page, 'Cleaner A1')

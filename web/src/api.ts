@@ -33,7 +33,7 @@ export async function api<T>(path: string, body?: unknown): Promise<T> {
   return data as T
 }
 
-const KNOWN = ['INVALID_LOGIN', 'INVALID_PIN', 'PIN_LOCKED', 'BAD_INPUT', 'NETWORK']
+const KNOWN = ['INVALID_LOGIN', 'INVALID_PIN', 'PIN_LOCKED', 'BAD_INPUT', 'NETWORK', 'NOT_FOUND', 'WRONG_STEP', 'CHECKLIST_OPEN', 'ALREADY_INSPECTED', 'ALREADY_VACANT', 'RESTOCK_OPEN']
 
 /** i18n key for an error; anything unexpected shows the plain "something went wrong". */
 export const errorKey = (e: unknown) =>

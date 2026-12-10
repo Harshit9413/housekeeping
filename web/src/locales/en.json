@@ -1,5 +1,8 @@
 {
-  "app": { "name": "Housekeeping", "loading": "Loading…" },
+  "app": {
+    "name": "Housekeeping",
+    "loading": "Loading…"
+  },
   "login": {
     "title": "Log in",
     "email": "Email",
@@ -36,13 +39,99 @@
     "staff": "Room attendant",
     "maintenance": "Maintenance"
   },
-  "update": { "text": "New version", "reload": "Reload", "later": "Later" },
+  "update": {
+    "text": "New version",
+    "reload": "Reload",
+    "later": "Later"
+  },
   "errors": {
     "INVALID_LOGIN": "Wrong email or password. Check both and try again.",
     "INVALID_PIN": "Wrong PIN. Try again.",
     "PIN_LOCKED": "Locked for 5 minutes. Ask your supervisor.",
     "BAD_INPUT": "Something you typed is not in the right form. Check it and try again.",
     "NETWORK": "No connection. Try again.",
+    "NOT_FOUND": "Not found. It may have just changed. The list will update.",
+    "WRONG_STEP": "Not possible at this step. Press Start first.",
+    "CHECKLIST_OPEN": "Tick every Must do item before you press Finish.",
+    "ALREADY_INSPECTED": "Someone already inspected this room.",
+    "ALREADY_VACANT": "This room is already empty.",
+    "RESTOCK_OPEN": "Restocking is not done. Press Fail so the cleaner can restock.",
     "UNKNOWN": "Something went wrong. Try again."
+  },
+  "room": "Room {{number}}",
+  "flags": {
+    "vip": "VIP",
+    "early_arrival": "Early arrival",
+    "late_checkout": "Late checkout",
+    "dnd": "Do not disturb",
+    "refused_service": "Refused service",
+    "make_up_room": "Make up room"
+  },
+  "types": {
+    "departure": "Departure clean (guest left)"
+  },
+  "condition": {
+    "dirty": "Dirty",
+    "pickup": "Pickup",
+    "clean": "Clean",
+    "inspected": "Inspected",
+    "out_of_order": "Out of order",
+    "out_of_service": "Out of service"
+  },
+  "occupancy": {
+    "vacant": "Vacant",
+    "occupied": "Occupied",
+    "due_out": "Due out",
+    "arrival_today": "Arrival today"
+  },
+  "task": {
+    "pending": "Waiting for a cleaner",
+    "assigned": "Given to a cleaner",
+    "cleaning": "Being cleaned",
+    "inspecting": "Waiting for inspection",
+    "ready": "Ready",
+    "not_ready": "Not ready"
+  },
+  "checklist": {
+    "bed": "Change the bed",
+    "bathroom": "Clean the bathroom",
+    "towels": "New towels",
+    "floor": "Clean the floor",
+    "bin": "Empty the bin",
+    "dust": "Dust the surfaces"
+  },
+  "cleaner": {
+    "myRooms": "My rooms",
+    "none": "No rooms for you right now. This list updates every 10 seconds.",
+    "inProgress": "In progress",
+    "why": "Why first: {{reason}}",
+    "back": "My rooms",
+    "checklist": "Checklist",
+    "startFirst": "Press Start to begin. Then tick each item.",
+    "must": "Must do",
+    "restock": "Restock",
+    "restocked": "Minibar and supplies restocked",
+    "start": "Start",
+    "finish": "Finish",
+    "sent": "Room {{number}} sent for inspection."
+  },
+  "inspect": {
+    "title": "Rooms to inspect",
+    "refresh": "This list updates every 10 seconds.",
+    "none": "No rooms waiting for inspection.",
+    "cleanedBy": "Cleaned by {{name}}",
+    "pass": "Pass",
+    "fail": "Fail",
+    "passRoom": "Pass room {{number}}",
+    "failRoom": "Fail room {{number}}",
+    "passed": "Room {{number}} passed.",
+    "failed": "Room {{number}} failed. It goes back to {{cleaner}}."
+  },
+  "rooms": {
+    "title": "All rooms",
+    "checkout": "Guest checked out",
+    "checkoutRoom": "Guest checked out, room {{number}}",
+    "sending": "Sent. Making the cleaning task…",
+    "sent": "Room {{number}}: checkout sent. A cleaning task is being made."
   }
 }

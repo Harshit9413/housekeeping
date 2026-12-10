@@ -40,7 +40,7 @@ export default async function setup() {
   const down = () => docker(['down', '-v', '--remove-orphans'], env)
   down() // a run that crashed earlier may have left its stack
   try {
-    docker(['up', '-d', '--build', '--wait', 'web'], env) // db, migrate, api, web
+    docker(['up', '-d', '--build', '--wait', 'web', 'worker'], env) // db, migrate, api, web + the worker that runs the agents (P3-T13)
     await ready()
     const out = docker(['run', '--rm', 'migrate', 'python', '-m', 'db.seed'], env)
     const logins: Login[] = out

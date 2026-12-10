@@ -140,7 +140,7 @@ X2 (AI provider), plan §10 decisions 1–9 (incl. photo storage and hosting), P
 | `api/` | FastAPI app (the web API). | P1-T01 (empty), P1-T03 |
 | `worker/` | Background worker: Orchestrator, agents, PMS adapter, AI gateway (later phases). | P1-T01 (empty) |
 | `db/` | Database models and Alembic migrations (`db/migrations/`). | P1-T04 |
-| `web/` | React app (own `package.json` and `Dockerfile`). | P1-T01 (empty), P1-T09 |
+| `web/` | Next.js (React) app, every page (D-029) (own `package.json` and `Dockerfile`). | P1-T01 (empty), P1-T09 |
 | `tests/` | pytest tests (backend). | P1-T01 |
 | `tests/e2e/` | Playwright tests (X4). | P1-T01 (empty), P1-T12 |
 | `pyproject.toml`, `uv.lock` | One Python project for api, worker and db (uv). | P1-T02 |

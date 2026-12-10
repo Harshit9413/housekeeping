@@ -4,7 +4,7 @@ A smart control room for hotel housekeeping. It knows every room's state, gives 
 
 **Read docs/PROJECT_PLAN.md first.** It is the source of truth. Never edit it. Gaps go to docs/PLAN_ISSUES.md. Accepted changes are in docs/DECISIONS.md (D-006 wins where it differs from the plan).
 
-Working rules: docs/MASTER_PROMPT.md. The owner is not a developer: easy words, short sentences, explain jargon in brackets.
+Working rules: docs/MASTER_PROMPT.md. Every web page uses Next.js (D-029). The owner is not a developer: easy words, short sentences, explain jargon in brackets.
 
 ## Where things are
 

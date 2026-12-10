@@ -7,12 +7,14 @@ only their Argon2id hashes go into the database.
 
 import os
 import secrets
+from datetime import datetime, time, timedelta
+from zoneinfo import ZoneInfo
 
 from argon2 import PasswordHasher
 from sqlalchemy import create_engine, select
 from sqlalchemy.orm import Session
 
-from db.models import ROLES, AuditLog, Hotel, ReadinessRuleSet, Role, Room, Staff, User
+from db.models import ROLES, AuditLog, Hotel, ReadinessRuleSet, Role, Room, Shift, Staff, User
 
 BY = "system:seed"
 ph = PasswordHasher(time_cost=2, memory_cost=19456, parallelism=1)  # same settings as api.auth.ph
@@ -32,6 +34,12 @@ PEOPLE = {
     "maintenance": ("maintenance", "pin"),
 }
 LABEL = {"front_desk": "Front Desk", "staff": "Cleaner"}
+# P3 demo: every room starts with a guest in it (occupied, clean), so the manager's "Guest checked out"
+# button has something to do. A few flags show on the cleaner's list (UI_SPEC E-01).
+FLAGS = {"101": {"vip": True}, "102": {"early_arrival": True}, "103": {"late_checkout": True}}
+CREDITS = 8  # rooms per cleaner per shift (1 task = 1 credit until PI-15)
+# ponytail: one all-day shift per cleaner for 30 days from the seed day; a real rota comes LATER.
+SHIFT_DAYS = 30
 
 
 def seed(db: Session) -> list[tuple[str, str, str, str]]:
@@ -43,8 +51,12 @@ def seed(db: Session) -> list[tuple[str, str, str, str]]:
         db.flush()
         h = {"hotel_id": hotel.id, "created_by": BY, "updated_by": BY}
         db.add_all(
-            Room(number=f"{f}{n:02d}", floor=f, **h) for f, rooms in enumerate(floors, 1) for n in range(1, rooms + 1)
+            Room(number=num, floor=f, occupancy="occupied", condition="clean", **FLAGS.get(num, {}), **h)
+            for f, rooms in enumerate(floors, 1)
+            for num in (f"{f}{n:02d}" for n in range(1, rooms + 1))
         )
+        tz = ZoneInfo(hotel.time_zone)
+        today = datetime.now(tz).date()
         for role_name in ROLES:
             role = Role(name=role_name, **h)
             db.add(role)
@@ -67,7 +79,17 @@ def seed(db: Session) -> list[tuple[str, str, str, str]]:
                 if how == "pin":  # phones pick the person from a list, then type the PIN
                     login = f"PIN, user id {user.id}"
                 if kind:
-                    db.add(Staff(user_id=user.id, display_name=person, staff_kind=kind, **h))
+                    worker = Staff(user_id=user.id, display_name=person, staff_kind=kind, **h)
+                    if kind == "cleaner":
+                        worker.max_credits_per_shift = CREDITS
+                    db.add(worker)
+                    db.flush()
+                    if kind == "cleaner":
+                        db.add_all(
+                            Shift(staff_id=worker.id, shift_date=day, starts_at=datetime.combine(day, time.min, tz),
+                                  ends_at=datetime.combine(day, time.max, tz), **h)
+                            for day in (today + timedelta(d) for d in range(SHIFT_DAYS))
+                        )  # fmt: skip
                 logins.append((name, person, login, secret))
         db.add(ReadinessRuleSet(version=1, rules=dict.fromkeys(("R1", "R2", "R3", "R4", "R5", "R6"), True), **h))  # P2-T09
         db.add(ReadinessRuleSet(version=2, rules=dict.fromkeys(("R1", "R2", "R3", "R4", "R5", "R6"), True) | {"R2": False}, **h))  # P2-T13: no photos yet (D-025)

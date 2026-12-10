@@ -25,26 +25,26 @@ Each sub-phase is a small step inside the phase. The grouping is **Proposal — 
 
 | Task ID | Title | Owner | Status | Done on |
 |---|---|---|---|---|
-| P3-T01 | Staff "My rooms" screen | frontend-engineer | todo | — |
-| P3-T02 | One fixed checklist in code: must-do items + restocked tick (D-025) | backend-engineer | todo | — |
-| P3-T03 | Start / Finish buttons (Pause LATER, D-025) | frontend-engineer | todo | — |
+| P3-T01 | Staff "My rooms" screen | frontend-engineer | review | — |
+| P3-T02 | One fixed checklist in code: must-do items + restocked tick (D-025) | backend-engineer | review | — |
+| P3-T03 | Start / Finish buttons (Pause LATER, D-025) | frontend-engineer | review | — |
 | P3-T04 | Photos linked to checklist items (location data removed; files not in the database) | backend-engineer | skipped | — |
 | P3-T05 | Damage report | frontend-engineer | skipped | — |
 | P3-T06 | DND and refused-service buttons | frontend-engineer | skipped | — |
 | P3-T07 | Supply requests | frontend-engineer | skipped | — |
-| P3-T08 | Offline queue (vite-plugin-pwa + Dexie) + one offline clash rule (O5) | frontend-engineer | skipped | — |
-| P3-T09 | Supervisor board: plain list, refreshes every 10 seconds (D-025) | frontend-engineer | todo | — |
+| P3-T08 | Offline queue (service worker + Dexie) + one offline clash rule (O5) | frontend-engineer | skipped | — |
+| P3-T09 | Supervisor board: plain list, refreshes every 10 seconds (D-025) | frontend-engineer | review | — |
 | P3-T10 | Drag to reassign, with an over-limit warning | frontend-engineer | skipped | — |
 | P3-T11 | Show delayed tasks by arrival time | backend-engineer | skipped | — |
 | P3-T12 | Front Desk board + "rush this room" | frontend-engineer | skipped | — |
-| P3-T13 | One end-to-end Playwright test at phone and desktop size (D-025) | qa-engineer | todo | — |
-| P3-T14 | Test report in docs/evidence/phase-3/TEST_REPORT.md | qa-engineer | todo | — |
-| P3-T15 | One combined review: code + security (D-025) | lead-reviewer | todo | — |
+| P3-T13 | One end-to-end Playwright test at phone and desktop size (D-025) | qa-engineer | review | — |
+| P3-T14 | Test report in docs/evidence/phase-3/TEST_REPORT.md | qa-engineer | review | docs/evidence/phase-3/TEST_REPORT.md |
+| P3-T15 | One combined review: code + security (D-025) | lead-reviewer | review | docs/evidence/phase-3/P3-T15-qa-report.md |
 | P3-T16 | Security review | security-reviewer | skipped | — |
-| P3-T17 | Update PROGRESS, ISSUES, DECISIONS, session log; Simple Report; STOP for owner's "go" | project-manager | todo | — |
-| P3-T18 | Supervisor inspection screen: Pass / Fail (no AI) | frontend-engineer | todo | — |
-| P3-T19 | Manager room screen: all rooms, counts by state, "Guest checked out" demo button | frontend-engineer | todo | — |
-| P3-T20 | Small API for the POC screens; agent #3 as code only; task statuses cleaning and inspecting (new migration) | backend-engineer | todo | — |
+| P3-T17 | Update PROGRESS, ISSUES, DECISIONS, session log; Simple Report; STOP for owner's "go" | project-manager | review | logs/phase-3/2026-12-10-session.md |
+| P3-T18 | Supervisor inspection screen: Pass / Fail (no AI) | frontend-engineer | review | — |
+| P3-T19 | Manager room screen: all rooms, counts by state, "Guest checked out" demo button | frontend-engineer | review | — |
+| P3-T20 | Small API for the POC screens; agent #3 as code only; task statuses cleaning and inspecting (new migration) | backend-engineer | review | — |
 
 ## What is finished
 

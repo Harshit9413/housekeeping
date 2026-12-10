@@ -1,0 +1,109 @@
+import { expect, test, type Page, type TestInfo } from '@playwright/test'
+import { logIn, noSeriousAxe } from './helpers'
+
+// P3-T13: the whole cleaning loop on the real app, real database and real worker, at desktop and phone size.
+// Manager presses "Guest checked out" → the agents give the room to a cleaner → the cleaner does E-01 and E-02 →
+// the supervisor fails it once (back to the same cleaner), then passes it → the manager sees it Ready (Vacant · Inspected).
+// Each screen size uses its own room, so the two runs never touch the same room.
+const ROOM = { desktop: { number: '101', flag: 'VIP', reason: 'VIP' }, phone: { number: '102', flag: 'Early arrival', reason: 'early arrival' } }
+
+// The message box (role status). The update bar keeps an empty one on every page, so skip empty ones.
+const said = (page: Page) => page.getByRole('status').filter({ hasText: /\S/ })
+
+async function shot(page: Page, info: TestInfo, name: string) {
+  await noSeriousAxe(page)
+  // Proof screenshots go to docs/evidence only when asked (HK_E2E_EVIDENCE=1), so a normal run leaves git clean.
+  const path = process.env.HK_E2E_EVIDENCE ? `docs/evidence/phase-3/P3-T13-${name}-${info.project.name}.png` : info.outputPath(`${name}.png`)
+  await page.screenshot({ path, fullPage: true })
+}
+
+async function logOut(page: Page) {
+  await page.getByRole('button', { name: 'Log out' }).click()
+  await expect(page.getByRole('heading', { name: /Who are you\?|Log in/ })).toBeFocused()
+  // The next person is on another device: a cleaner's phone remembers its hotel (PinLogin), a manager's PC does not.
+  await page.evaluate(() => localStorage.clear())
+}
+
+async function cleanRoom(page: Page, info: TestInfo, cleaner: string, room: (typeof ROOM)['desktop'], round: string) {
+  await logIn(page, cleaner)
+  await expect(page.getByRole('heading', { name: `Hello, ${cleaner}` })).toBeFocused()
+  // E-01 My rooms: the room, its cleaning type, its flag and why it comes first.
+  const card = page.getByRole('button', { name: new RegExp(`^Room ${room.number}\\b`) })
+  await expect(card).toBeVisible({ timeout: 15_000 }) // the list refreshes every 10 s
+  await expect(card).toContainText('Departure clean')
+  await expect(card).toContainText(room.flag)
+  await expect(card).toContainText(`Why first: ${room.reason}`)
+  await shot(page, info, `${round}-E01-my-rooms`)
+
+  // E-02 Room / checklist: ticks are off until Start.
+  await card.click()
+  await expect(page.getByRole('heading', { name: `Room ${room.number}` })).toBeFocused()
+  await expect(page.getByLabel('Change the bed')).toBeDisabled()
+  await shot(page, info, `${round}-E02-before-start`)
+  await page.getByRole('button', { name: 'Start' }).click()
+  await expect(page.getByRole('button', { name: 'Finish' })).toBeVisible()
+
+  // Finish is refused while a Must do item is open (the server checks, not only the screen).
+  await page.getByLabel('Change the bed').check()
+  await page.getByLabel('Clean the bathroom').check()
+  await page.getByRole('button', { name: 'Finish' }).click()
+  // filter: Next.js adds its own empty role="alert" (the route announcer), so pick ours by its text.
+  await expect(page.getByRole('alert').filter({ hasText: 'Tick every Must do item' })).toBeVisible()
+  await shot(page, info, `${round}-E02-finish-refused`)
+
+  for (const item of ['New towels', 'Clean the floor', 'Empty the bin']) await page.getByLabel(item).check()
+  await page.getByLabel('Minibar and supplies restocked').check()
+  await page.getByRole('button', { name: 'Finish' }).click()
+  await expect(said(page)).toHaveText(`✓ Room ${room.number} sent for inspection.`)
+  await expect(page.getByRole('heading', { name: 'My rooms' })).toBeFocused()
+  await shot(page, info, `${round}-E01-after-finish`)
+  await logOut(page)
+}
+
+async function inspect(page: Page, info: TestInfo, room: (typeof ROOM)['desktop'], pass: boolean, round: string) {
+  await logIn(page, 'Supervisor A')
+  const button = page.getByRole('button', { name: `${pass ? 'Pass' : 'Fail'} room ${room.number}` })
+  await expect(button).toBeVisible({ timeout: 15_000 })
+  await shot(page, info, `${round}-supervisor-list`)
+  await button.click()
+  await expect(said(page)).toContainText(`Room ${room.number} ${pass ? 'passed' : 'failed'}`)
+  await expect(said(page)).toBeFocused() // ISS-045: focus goes to the result, not lost
+  await expect(button).toHaveCount(0)
+  await logOut(page)
+}
+
+test('checkout → clean → fail → clean again → pass → ready', async ({ page }, info) => {
+  test.setTimeout(180_000)
+  const room = ROOM[info.project.name as keyof typeof ROOM]
+  const card = page.getByRole('listitem').filter({ has: page.getByText(`Room ${room.number}`, { exact: true }) })
+
+  // 1. Manager: all rooms with counts, then "Guest checked out".
+  await logIn(page, 'Manager A')
+  await expect(page.getByRole('heading', { name: 'All rooms' })).toBeVisible()
+  await expect(card).toContainText('Occupied · Clean')
+  await shot(page, info, '1-manager-before')
+  await card.getByRole('button', { name: `Guest checked out, room ${room.number}` }).click()
+  await expect(said(page)).toContainText(`Room ${room.number}: checkout sent`)
+  await expect(said(page)).toBeFocused() // ISS-045: focus goes to the result, not lost
+  // The worker runs agent #2 (priority) then agent #1 (gives it to a cleaner).
+  await expect(card).toContainText(/Vacant · Dirty/, { timeout: 15_000 })
+  await expect(card).toContainText(/Given to a cleaner · Cleaner A\d+/, { timeout: 15_000 })
+  const cleaner = (await card.textContent())!.match(/Cleaner A\d+/)![0]
+  await shot(page, info, '2-manager-assigned')
+  await logOut(page)
+
+  // 2. The cleaner cleans; the supervisor fails it; it comes back to the same cleaner; clean again; pass.
+  await cleanRoom(page, info, cleaner, room, '3')
+  await inspect(page, info, room, false, '4')
+  await cleanRoom(page, info, cleaner, room, '5')
+  await inspect(page, info, room, true, '6')
+
+  // 3. Manager: the room is Ready (agent #4 decided; nobody pressed a "ready" button).
+  await logIn(page, 'Manager A')
+  // Agent #4 set the task to Ready; the card shows it with the cleaner who did it.
+  await expect(card).toContainText('Vacant · Inspected', { timeout: 15_000 })
+  await expect(card).toContainText(`Ready · ${cleaner}`)
+  await expect(card).not.toContainText(/Not ready|Given to a cleaner|Being cleaned|Waiting for inspection/)
+  await expect(card.getByRole('button')).toHaveCount(0) // a vacant room has no checkout button
+  await shot(page, info, '7-manager-ready')
+})

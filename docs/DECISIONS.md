@@ -289,3 +289,47 @@ Small decisions made by the team. Big ones go to the owner first.
 - **Carried into Phase 3 (still open):** owner questions Q1–Q3 in ISS-036; the minor and later items in ISS-037; the LATER items in ISS-033 to ISS-035. ISS-035 M1 must be handled when P3-T02 and P3-T20 build the checklist and restock endpoints: the server must check the role and set those ticks itself, or a room could be called Ready wrongly (safety rule 3). `make up` from a clean clone was not re-checked in Phase 2.
 - **Committed:** the owner said "commit" for these gate notes (D-012). Not pushed.
 - **Date:** 2026-12-10
+
+## D-028 — Phase 3 screen rules from the owner
+- **Choice:** the owner said "go on phase 3" (2026-12-10). The screens follow these owner rules:
+  - UI_SPEC E-01 (My rooms) and E-02 (checklist) are kept exactly. Finish is refused while a must-do item is open (the server checks it too).
+  - Cleaning tasks start only from the manager's "Guest checked out" button. There is no terminal command for it.
+  - It runs on the real backend, database and worker. No mocks. Proof is Playwright at desktop and phone size, with screenshots.
+  - Required features are not cut down, and nothing extra is added.
+  - Shifts gap: option A. The seed gives each cleaner a shift for today, so agent #1 can give rooms out.
+  - The manager's room card shows the room's newest task. So after agent #4 decides, the card says "Ready · <cleaner>". Before, a Ready task was hidden and the card showed only "Vacant · Inspected".
+- **Why:** the owner wants to test the whole loop in their own Chrome, and wants to see Ready on the manager screen.
+- **Safety:** only agent #4 sets Ready (rule 3); the screens and the API only read it.
+- **Date:** 2026-12-10
+
+## D-029 — Web app moves from React + Vite to Next.js (all pages)
+- **Choice:** the owner asked for Next.js and approved it (2026-12-10, "you convert this on next.js", "and also change all pages", "go head"). This replaces "Vite" in MASTER_PROMPT (lines 25, 109 and 117), TECH_STACK §2, and the Vite lines of D-018. PROJECT_PLAN.md is not changed.
+- **Rule (owner, 2026-12-10): every page uses Next.js.** Every new screen or page is built inside the Next.js app in `web/src/app/` (App Router). No second frontend tool (no Vite, no Create React App, no plain HTML pages).
+  - A second screen is a Next.js route (a folder in `web/src/app/`), not React Router. This replaces D-018's line "Add React Router (declarative) when a role gets a second screen".
+- **How it works:**
+  - `next dev` on port 5173 in Docker. It passes `/api` on to the API, so the browser still sees one address and the login cookie still works (D-018).
+  - `npm run build` = `next build` (static files in `web/out/`, no Node server needed) + `sw-build.mjs` (writes the offline helper `out/sw.js`).
+  - The app runs only in the browser (`dynamic(..., { ssr: false })`), because it reads the address bar and the phone's saved hotel. Login, PIN login, role home and the update bar are the same React screens as before.
+  - Offline helper (service worker): hand-written, about 20 lines (`web/sw.js`), not a package. It never stores `/api` answers. A new version waits until the user taps Reload.
+- **Packages:** removed vite, @vitejs/plugin-react, @tailwindcss/vite, vite-plugin-pwa, workbox-window. Added next 16.5.1, @tailwindcss/postcss 4.3.5, postcss 8.5.34, @types/node 26.6.11 (Next adds it for type checks). `npm audit`: 0 findings, so ISS-004 is closed.
+- **Research:** docs/research/nextjs-migration.md.
+- **Not done yet:** nothing serves `web/out/` in production (the API does not serve it yet). Today Docker runs the dev server, as before.
+- **Joined with Phase 3 in the main folder (2026-12-10):** the Phase 3 screens (Manager, Cleaner, Supervisor) run on Next.js too. Two small fixes came with it:
+  - Next.js adds its own empty `role="alert"` box (it reads page changes aloud). The cleaning test now picks our warning by its text.
+  - The setup link `/?hotel=<id>` is now cleaned from the address bar after the first screen draw, not during it. Next.js counts an address change during a draw as an error (the "1 Issue" badge). The hotel is still saved the same way.
+  - The small Next.js "N" badge is turned off in dev (`devIndicators: false`): on a phone it covered the Finish button. Error pop-ups still show.
+- **Date:** 2026-12-10
+
+## D-030 — One main folder: Phase 3 and Next.js joined in the main folder
+- **Choice:** the owner wants one complete project in the main folder, with Next.js as the frontend (2026-12-10). The owner said "skip the rule add this", so Phase 3 was built before the Phase 2 gate and copied in.
+- **How:** the Phase 3 code and paperwork were copied from the Phase 3 folder (worktree). The Next.js change was applied from the `nextjs-web` branch. Its decision D-027 there is D-029 here, because D-027 is the Phase 2 gate.
+- **Not copied:** the Phase 3 folder's changed Phase 1 screenshots (P1-T12-*.png). The main folder keeps the approved ones.
+- **Still waiting for the owner:** which branch to save this on (a `phase-3` branch already exists in the Phase 3 folder), the commit, and deleting the extra folders. Nothing is committed (D-012).
+- **Date:** 2026-12-10
+
+## D-031 — Supervisor cannot Pass a room while restock is not done (ISS-044)
+
+- **Choice:** the owner chose to refuse Pass when the cleaner's newest Finish had Restocked unticked (2026-12-10). The supervisor sees "Restocking is not done. Press Fail so the cleaner can restock." and presses Fail; the room goes back to the cleaner.
+- **Why:** before, Pass left the room Not ready (rule R6) with no screen able to move it.
+- **Not chosen:** showing restock on S-03, or making Restocked a must-tick at Finish.
+- **Date:** 2026-12-10

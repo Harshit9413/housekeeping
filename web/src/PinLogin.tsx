@@ -9,14 +9,9 @@ const key = `${pad} border-slate-400 bg-white active:bg-slate-200 disabled:opaci
 
 /** The hotel this phone belongs to. The setup link /?hotel=<id> saves it once (D-010: no password in the link). */
 export function phoneHotel(): string | null {
-  const url = new URL(location.href)
-  const fromLink = url.searchParams.get('hotel')
+  const fromLink = new URL(location.href).searchParams.get('hotel')
   try {
-    if (fromLink && UUID.test(fromLink)) {
-      localStorage.setItem('hk_hotel', fromLink)
-      url.searchParams.delete('hotel')
-      history.replaceState(null, '', url)
-    }
+    if (fromLink && UUID.test(fromLink)) localStorage.setItem('hk_hotel', fromLink)
     return localStorage.getItem('hk_hotel')
   } catch {
     return null // the browser blocks saved site data: email login still works

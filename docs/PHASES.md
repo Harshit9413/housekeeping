@@ -103,7 +103,7 @@ Sub-phases: 3.1 Cleaner phone basics · 3.2 Photos, damage and supplies (LATER) 
 | P3-T05 | Damage report | frontend-engineer | S | P3-T04 |
 | P3-T06 | DND and refused-service buttons | frontend-engineer | S | P3-T03 |
 | P3-T07 | Supply requests | frontend-engineer | S | P3-T01 |
-| P3-T08 | Offline queue (vite-plugin-pwa + Dexie) + one offline clash rule (O5) | frontend-engineer | L | P3-T03 |
+| P3-T08 | Offline queue (service worker + Dexie) + one offline clash rule (O5) | frontend-engineer | L | P3-T03 |
 | P3-T09 | Supervisor board: plain list, refreshes every 10 seconds (D-025) | frontend-engineer | L | P2-T18 |
 | P3-T10 | Drag to reassign, with an over-limit warning | frontend-engineer | M | P3-T09 |
 | P3-T11 | Show delayed tasks by arrival time | backend-engineer | M | P3-T09 |

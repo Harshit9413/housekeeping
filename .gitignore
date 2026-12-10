@@ -9,3 +9,6 @@ web/dist/
 *.tsbuildinfo
 test-results/
 playwright-report/
+web/.next/
+web/out/
+web/next-env.d.ts
