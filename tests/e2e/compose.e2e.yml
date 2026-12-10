@@ -1,0 +1,16 @@
+# P1-T12 (D-017): changes for the throwaway browser-test stack. Used only by tests/e2e/stack.ts.
+# No .env: stack.ts makes fresh random fake secrets for each run and passes them in.
+services:
+  db:
+    env_file: !reset []
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      POSTGRES_DB: ${POSTGRES_DB}
+  api:
+    ports: !reset [] # the browser reaches the API only through the web server
+  web:
+    ports: !override
+      - "127.0.0.1:5174:5173"
+  migrate:
+    logging: { driver: none } # the seed prints the test logins once: keep them out of Docker's log files

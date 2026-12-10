@@ -1,11 +1,15 @@
 """P1-T04: the first tables and the rules the database itself guards. Fake data only."""
 
+import os
+import traceback
+
 import pytest
 from alembic import command
-from sqlalchemy import inspect, text
+from sqlalchemy import create_engine, inspect, text
+from sqlalchemy.engine import make_url
 from sqlalchemy.exc import IntegrityError
 
-from tests.conftest import owner
+from tests.conftest import APP_PASSWORD, owner
 
 TABLES = {"hotels", "roles", "users", "staff", "shifts", "audit_log", "rooms"}
 
@@ -90,3 +94,43 @@ def test_room_version_starts_at_1_and_cannot_go_below():
         assert c.execute(text("SELECT version FROM rooms WHERE id = :r"), {"r": r}).scalar_one() == 1
         with pytest.raises(IntegrityError, match="ck_rooms_version"):
             add(c, "rooms", hotel_id=h, number="102", floor=1, version=0)
+
+
+def test_app_password_reaches_the_database_only_as_a_hash(alembic_cfg, database, monkeypatch):
+    """ISS-021: hk_app's password, even with quote marks in it, is stored only as a SCRAM hash and still works."""
+    odd = "fake'pa\\ss$é"  # quote, backslash, dollar, non-English letter
+    monkeypatch.setenv("HK_APP_PASSWORD", odd)
+    try:
+        command.upgrade(alembic_cfg, "head")  # sets the hk_app password again
+        with owner().connect() as c:
+            stored = c.execute(text("SELECT rolpassword FROM pg_authid WHERE rolname = 'hk_app'")).scalar_one()
+        assert stored.startswith("SCRAM-SHA-256$") and odd not in stored
+        app = make_url(os.environ["DATABASE_URL"]).set(password=odd)
+        with create_engine(app).connect() as c:  # hk_app logs in with the new password
+            assert c.execute(text("SELECT current_user")).scalar_one() == "hk_app"
+    finally:
+        monkeypatch.undo()
+        command.upgrade(alembic_cfg, "head")  # put the normal test password back for the other tests
+    db_out, db_errs = database.get_logs()
+    assert odd not in (db_out + db_errs).decode()
+
+
+def test_failed_password_change_never_shows_the_password(alembic_cfg, database, monkeypatch, capfd, caplog):
+    """ISS-021: a login without rights cannot change hk_app; the error and every log stay clean."""
+    with owner().begin() as c:
+        c.exec_driver_sql("CREATE ROLE no_rights LOGIN PASSWORD 'fake-no-rights'")
+        c.exec_driver_sql("GRANT SELECT ON alembic_version TO no_rights")
+    url = make_url(os.environ["MIGRATE_DATABASE_URL"]).set(username="no_rights", password="fake-no-rights")
+    monkeypatch.setenv("MIGRATE_DATABASE_URL", url.render_as_string(hide_password=False))
+    try:
+        with pytest.raises(RuntimeError, match="could not set hk_app password") as err:
+            command.upgrade(alembic_cfg, "head")
+    finally:
+        with owner().begin() as c:
+            c.exec_driver_sql("REVOKE ALL ON alembic_version FROM no_rights")
+            c.exec_driver_sql("DROP ROLE no_rights")
+    out, errs = capfd.readouterr()
+    db_out, db_errs = database.get_logs()
+    shown = "".join(traceback.format_exception(err.value)) + out + errs + caplog.text + (db_out + db_errs).decode()
+    assert "permission denied" in (db_out + db_errs).decode()  # the database really refused and logged it
+    assert APP_PASSWORD not in shown

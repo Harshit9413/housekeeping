@@ -78,7 +78,7 @@ How (**Proposal — to decide, research F §3**):
 | ID | Screen | Fields | Actions | API |
 |---|---|---|---|---|
 | L-01 | Web login | Email, password | Log in | POST /auth/login |
-| L-02 | Phone login | List of names (pick yours), PIN pad (big keys) | Log in | GET /auth/pin-users, POST /auth/pin-login |
+| L-02 | Phone login | List of names (pick yours), PIN pad (big keys), masked PIN field (phone keyboard stays closed; a keyboard, paste and Enter also work, ISS-016) | Log in | GET /auth/pin-users, POST /auth/pin-login |
 
 - After 5 wrong PINs: "Locked for 5 minutes. Ask your supervisor." Counted per staff member and per device (research I; PERMISSIONS.md PM-P4 — **Proposal — to decide**).
 - After login each role sees **only its own screens** (MASTER_PROMPT §10 P1 proof).

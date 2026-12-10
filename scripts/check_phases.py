@@ -15,7 +15,7 @@ import pathlib, re, sys, tempfile
 
 PHASES = range(8)  # Phase 0 … Phase 7
 SECTIONS = ["## Goal", "## Sub-phases", "## Tasks", "## What is finished", "## Checks before the phase is done", "## Log"]
-STATUSES = {"todo", "doing", "review", "done", "blocked"}
+STATUSES = {"todo", "doing", "review", "done", "blocked", "skipped"}  # skipped = owner decision, see DECISIONS
 TASK_ID = re.compile(r"^P(\d+)-T\d\d$")
 SUB_ID = re.compile(r"^(\d+)\.\d+$")
 DATE = re.compile(r"^\d{4}-\d{2}-\d{2}$")

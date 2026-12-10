@@ -21,6 +21,21 @@ Template for a new day:
 
 ---
 
+## 2026-12-10 — Phase 1
+
+| What we added | How it helps | Proof |
+|---|---|---|
+| Browser tests: 18 (9 tests × desktop and phone) | Each role logs in and out, sees only its own screen; hotel B cannot touch hotel A; wrong logins fail; accessibility checked on every screen | `make e2e` → 18 passed |
+| Safe test data | Each run uses its own throwaway app and database; logins never go in a file, even when a test fails | ISS-024, leak test |
+| Test report and 12 new screenshots | One page shows what was tested, the counts and what is not tested yet | docs/evidence/phase-1/TEST_REPORT.md |
+| Owner skipped P1-T15, P1-T16, P1-T17 (end-of-phase reviews) | Phase 1 can go to the gate sooner; each task already had its own code and security review | docs/DECISIONS.md D-019 |
+
+**Problems:** a reviewer's suggested fix for typed passwords in failure files did not work; found by testing it, fixed another way (ISS-024).
+**Waiting on the owner:** review ISS-021; approve commit and push; choices on the Playwright helper agents and on adding browser tests to CI (ISS-023).
+**Next:** P1-T15 code review, P1-T16 security review after approval.
+
+---
+
 ## 2026-12-09 — Phase 1
 
 | What we added | How it helps | Proof |
@@ -42,10 +57,13 @@ Template for a new day:
 | Agent audit, step 2 (research only, in a separate worktree): safe values for loop limit, retries and human-review threshold; owner's GATE 1 answers recorded | Gives sourced numbers for the 3 open safety settings (AC-P1..P3) so the owner can decide | ../housekeeping-platform-agentic: docs/research/J-, K-, docs/agentic/RESEARCH.md, OWNER_DECISIONS.md |
 | Agent audit, step 3 (design only, in the worktree): owner approved loop limit 10, retries 3/4/8, review threshold 90 (70–100) with a 5% random check, password-guessing protection in P7-T04; wrote the two GATE 2 design docs; owner approved GATE 2 (newer PMS update wins; a person's PMS change is never overwritten) | Fixes the 3 open safety numbers on paper; the PMS update can never be applied twice when its answer is lost; the unproven 50-photo check and older research mistakes are written down plainly | ../housekeeping-platform-agentic: docs/agentic/STANDARDS.md, ORCHESTRATION.md |
 | Agent audit, step 4 (docs only, in the worktree): copied the approved numbers into 8 existing design docs, 3 research files and 3 helper skills; two review rounds, all fixes made; fixed 4 of the 5 older research mistakes (C1, C2, C3, C5) | Every design doc and helper now gives the same loop limit, retry counts, review threshold and no-duplicate PMS rules, so the builders cannot pick different numbers | ../housekeeping-platform-agentic: `git diff --stat` (14 files); docs/agentic/QA_REPORT-step4.md (READY FOR REVIEW); `python3 scripts/check_phases.py` OK; STANDARDS.md §16 status column |
+| PIN typing field (ISS-016, owner approved): a masked box behind the PIN pad. The pad still works; a keyboard, paste and Enter now work too; the phone keyboard stays closed | Staff who use a keyboard or a screen reader can log in; a wrong PIN clears the box and puts the cursor back | docs/ISSUES.md ISS-016; docs/evidence/phase-1/ISS-016-qa-report.md; 23 retaken screenshots |
+| Automatic checks on GitHub (CI, P1-T11): a recipe that runs all our checks on a clean GitHub computer after every push | A mistake is caught even if nobody runs the tests by hand; you see a green tick or red cross on GitHub | .github/workflows/ci.yml; dry run on a clean copy: 50 tests passed, website build passed. Not yet run on GitHub (needs a push, your approval) |
+| Agent audit, step 5 (docs only, in the worktree): your 3 decisions written down (D-020: a "too many requests" answer (429) waits and retries within the 8-try limit; a "not logged in" answer (401) stops at once and renews the login or asks a person. D-021: P7-T04 is now size M); the 4 waiting docs updated; C4 fixed; 4 reviewers' fixes all made | The PMS update can never hammer the hotel system or keep retrying with a bad login; every design doc says the same thing | ../housekeeping-platform-agentic: docs/agentic/QA_REPORT-step5.md; `git diff --check` clean; `python3 scripts/check_phases.py` OK. You approved; your 3 answers saved as D-022; committed as 529efd9 on the agentic branch (not main, not pushed) |
 
-**Problems:** lint, format and typecheck tools are not set up yet (show NOT AVAILABLE). Playwright needs a way to know the random logins (PI-27). Four docs (DATA_MODEL, DECISIONS, TEST_PLAN, TRACEABILITY) and correction C4 wait for the Phase 1 commit, because those files have unsaved Phase 1 edits.
-**Waiting on the owner:** review of P1-T09; a choice on ISS-016 (add a hidden PIN typing field so a keyboard, paste and password managers work); whether docs/agentic goes in the next commit.
-**Next:** P1-T11 CI (automatic test runs on every push), after the owner's "go".
+**Problems:** lint, format and typecheck tools are not set up yet (show NOT AVAILABLE). Playwright needs a way to know the random logins (PI-27). The four waiting docs and correction C4 are now done in the worktree (step 5), not yet committed.
+**Waiting on the owner:** review of P1-T09; approval to commit; owner is checking who made commit 5a29298. Decided: ISS-018 approved and fixed (PIN autocomplete off, PIN cleared after login and log out); docs/agentic old copies stay out of the Phase 1 commit.
+**Next:** owner's approval to commit and push, so the first real CI run can prove "CI is green"; then P1-T12 (Playwright browser tests).
 
 ## 2026-12-08 — Phase 0 finished, Phase 1 started
 

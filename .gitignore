@@ -7,3 +7,5 @@ __pycache__/
 .venv/
 web/dist/
 *.tsbuildinfo
+test-results/
+playwright-report/

@@ -32,13 +32,13 @@ Each sub-phase is a small step inside the phase. The grouping is **Proposal — 
 | P1-T08 | Structured logging (no secrets, no guest IDs) | backend-engineer | done | 2026-12-08 |
 | P1-T09 | Web app skeleton (React + TS + Vite + Tailwind + i18next + PWA) with login and empty screens per role | frontend-engineer | done | 2026-12-09 |
 | P1-T10 | Makefile: `make up`, `make test` | devops-engineer | done | 2026-12-08 |
-| P1-T11 | CI (runs the tests on every push) | devops-engineer | todo | — |
-| P1-T12 | Playwright project in tests/e2e (X4), desktop + phone, seed test that logs in as each role | qa-engineer | todo | — |
-| P1-T13 | Run init-agents (Playwright test agents) | qa-engineer | todo | — |
-| P1-T14 | Test report in docs/evidence/phase-1/TEST_REPORT.md | qa-engineer | todo | — |
-| P1-T15 | Code review | lead-reviewer | todo | — |
-| P1-T16 | Security review | security-reviewer | todo | — |
-| P1-T17 | Update PROGRESS, ISSUES, DECISIONS, session log; Simple Report; STOP for owner's "go" | project-manager | todo | — |
+| P1-T11 | CI (runs the tests on every push) | devops-engineer | review | — |
+| P1-T12 | Playwright project in tests/e2e (X4), desktop + phone, seed test that logs in as each role | qa-engineer | review | docs/evidence/phase-1/P1-T12-qa-report.md |
+| P1-T13 | Run init-agents (Playwright test agents) | qa-engineer | review | docs/evidence/phase-1/P1-T12-qa-report.md |
+| P1-T14 | Test report in docs/evidence/phase-1/TEST_REPORT.md | qa-engineer | review | docs/evidence/phase-1/P1-T12-qa-report.md |
+| P1-T15 | Code review | lead-reviewer | skipped | owner decision D-019 |
+| P1-T16 | Security review | security-reviewer | skipped | owner decision D-019 |
+| P1-T17 | Update PROGRESS, ISSUES, DECISIONS, session log; Simple Report; STOP for owner's "go" | project-manager | skipped | owner decision D-019 |
 
 ## What is finished
 
@@ -52,7 +52,7 @@ Each sub-phase is a small step inside the phase. The grouping is **Proposal — 
 - P1-T05: login. Web roles log in with email + password; staff and maintenance log in on the phone with a PIN. 5 wrong PINs lock the person for 5 minutes, and 5 wrong PINs on one phone lock that phone. Manager, supervisor and admin can reset a PIN (it is audited, the PIN is never stored in the audit). Every route uses one shared role check (a test fails if a route has none). Errors have one shape (proof: `sg docker -c "uv run pytest -q"` → 30 passed, incl. tests/test_auth.py). Small choices in D-010.
 - P1-T06: hotel walls. Every hotel table hides other hotels' rows inside the database (row-level security, forced). The API now logs in as `hk_app` (not owner, not superuser, no BYPASSRLS); a one-time `migrate` service runs migrations as the owner. Raw SQL as `hk_app` set to hotel A sees 0 rows of hotel B; no hotel set sees nothing; writing into hotel B fails; the app cannot change or delete audit rows (proof: `sg docker -c "uv run pytest -q"` → 37 passed, incl. tests/test_rls.py; live: health 200, `pg_stat_activity` shows the api as `hk_app`, 6 tables forced). Choices in D-011. `test_background_job_sets_hotel` waits for the first job (D-008).
 - P1-T07: fake demo data. `make seed` adds Demo Hotel A (50 rooms, 17/17/16 on 3 floors, 13 people) and Demo Hotel B (5 rooms, 1 person per role), with a new `rooms` table (migration 0003, hotel walls on, no delete). Logins are random and printed once; only hashes are stored. A second run changes nothing (proof: 50 passed; a throwaway `make seed` run twice; every printed login works with the right role and hotel).
-- P1-T09: website skeleton. Email login (L-01), names list + PIN pad with lock message (L-02), a `/?hotel=` setup link saved on the phone, 6 empty role screens with Log out, all words in one language file, an update bar and app icons (it can be installed like an app). `make seed` prints the phone setup links; `make check` builds the website (proof: make check green, 50 passed + web build PASS; live run at desktop and phone size with axe 0 serious/critical; screenshots P1-T09-*.png). QA Army fixed 3 must-fix items (ISS-005 to ISS-007); open notes ISS-008 to ISS-014. Choices in D-018.
+- P1-T09: website skeleton. Email login (L-01), names list + PIN pad with lock message (L-02), a `/?hotel=` setup link saved on the phone, 6 empty role screens with Log out, all words in one language file, an update bar and app icons (it can be installed like an app). `make seed` prints the phone setup links; `make check` builds the website (proof: make check green, 50 passed + web build PASS; live run at desktop and phone size with axe 0 serious/critical; screenshots P1-T09-*.png). QA Army fixed 3 must-fix items (ISS-005 to ISS-007); open notes ISS-008 to ISS-014. Choices in D-018. ISS-016 fixed after owner approval: a masked PIN field behind the pad, so a keyboard, paste and Enter work (docs/evidence/phase-1/ISS-016-qa-report.md); ISS-018 (password saving on shared phones) fixed after owner approval: PIN autocomplete off, PIN cleared after login and log out; not committed.
 
 ## Checks before the phase is done
 

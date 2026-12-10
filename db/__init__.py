@@ -12,7 +12,8 @@ def engine() -> Engine:
     With no DATABASE_URL, the empty host makes psycopg read PGHOST, PGUSER, PGPASSWORD, PGDATABASE.
     The app logs in as hk_app, so row-level security (the hotel wall) applies to it (DATA_MODEL §6).
     """
-    return create_engine(os.environ.get("DATABASE_URL", "postgresql+psycopg://"), pool_pre_ping=True)
+    # hide_parameters: a failed query never prints its values (a PIN, an email) in the error (ISS-021).
+    return create_engine(os.environ.get("DATABASE_URL", "postgresql+psycopg://"), pool_pre_ping=True, hide_parameters=True)
 
 
 def set_hotel(c: Connection, hotel_id) -> None:

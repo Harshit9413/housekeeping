@@ -177,3 +177,11 @@ Small decisions made by the team. Big ones go to the owner first.
   - Node inside `node:22-alpine` checked: v22.23.5 (meets Vite, i18next and React Router).
 - **Known limits:** Safari, and phones on the hotel Wi-Fi (plain http), cannot keep the login cookie until we add HTTPS.
 - **Date:** 2026-12-09
+
+## D-019 — Skip the end-of-phase reviews in Phase 1 (P1-T15, P1-T16, P1-T17)
+- **Context:** the owner was shown the 3 tasks not started in Phase 1 (code review, security review, close-out report).
+- **Choice:** the owner said "ok skip all this", then "continue". The 3 tasks are marked "skipped", not "done".
+- **Why it is safe enough:** each task already had its own QA Army check, with a code review (lead-reviewer) and a security review (security-reviewer). Reports: docs/evidence/phase-1/*-qa-report.md.
+- **What is lost:** no single review of the whole phase at once. Problems that only show when all parts are seen together may be missed.
+- **Not skipped:** the phase gate. Phase 1 joins main only after the owner approves it (D-013). Nothing is committed or pushed without the owner (D-012).
+- **Date:** 2026-12-10

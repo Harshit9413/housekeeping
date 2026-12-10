@@ -63,7 +63,9 @@ export default function PinLogin({ hotel, onLogin, onEmail }: {
     setBusy(true)
     setError('')
     try {
-      onLogin(await api<Me>('/auth/pin-login', { user_id: who!.user_id, pin, device: deviceId() }))
+      const me = await api<Me>('/auth/pin-login', { user_id: who!.user_id, pin, device: deviceId() })
+      setPin('') // ISS-018: clear the PIN on success; log out builds a new, empty PIN screen
+      onLogin(me)
     } catch (e) {
       setError(errorKey(e))
       setPin('')
@@ -74,7 +76,7 @@ export default function PinLogin({ hotel, onLogin, onEmail }: {
   }
 
   const alert = error && (
-    <p role="alert" className="rounded-lg border-2 border-red-700 bg-red-50 p-3 font-semibold text-red-800">
+    <p id="pin-error" role="alert" className="rounded-lg border-2 border-red-700 bg-red-50 p-3 font-semibold text-red-800">
       ⚠ {t(error)}
     </p>
   )
@@ -112,14 +114,15 @@ export default function PinLogin({ hotel, onLogin, onEmail }: {
   return (
     <section key="pad" className="space-y-4">
       <h1 ref={h1} tabIndex={-1} className="text-2xl font-bold">{who.display_name}</h1>
-      {/* A real PIN field (ISS-016, WCAG 3.3.8): a keyboard can type, paste and press Enter, and a password manager can fill it.
+      {/* A real PIN field (ISS-016, WCAG 3.3.8): a keyboard can type, paste and press Enter.
+          autoComplete="off" (ISS-018): a shared phone must not save one person's PIN and offer it to the next.
           inputMode="none" keeps the phone keyboard closed, so the big pad below stays the main way to type. */}
       <form className="space-y-4" onSubmit={(e) => { e.preventDefault(); if (!busy && pin.length >= 4) submit() }}>
         <label htmlFor="pin" className="block">{t('pin.enterPin')}</label>
-        <input id="pin" ref={pinBox} type="password" inputMode="none" autoComplete="current-password"
-               readOnly={busy} value={pin}
+        <input id="pin" ref={pinBox} type="password" inputMode="none" autoComplete="off"
+               readOnly={busy} value={pin} aria-invalid={!!error} aria-describedby={error ? 'pin-error' : undefined}
                onChange={(e) => setPin(e.target.value.replace(/[^0-9]/g, '').slice(0, 6))} // 0-9 only, so pasted spaces or other scripts are dropped
-               className="h-12 w-full rounded-lg border border-slate-400 text-center text-3xl tracking-[0.5em]" />
+               className="h-12 w-full rounded-lg border border-slate-500 text-center text-3xl tracking-[0.5em]" />
         <p aria-live="polite" className="sr-only">{t('pin.pinLabel', { count: pin.length })}</p>
         {alert}
         <div className="grid grid-cols-3 gap-3">

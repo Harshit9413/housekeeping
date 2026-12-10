@@ -1,9 +1,13 @@
 import json
 
+import pytest
 import structlog
 from fastapi.testclient import TestClient
+from sqlalchemy import text
+from sqlalchemy.exc import DBAPIError
 
 from api import main
+from db import hotel_tx
 
 FAKE = "Testa Fakeguest"  # fake data only
 
@@ -34,3 +38,10 @@ def test_each_request_has_one_id_in_header_and_logs(capfd):
     logged = [x for x in lines(capfd) if x["event"] == "request"]
     assert logged[-1]["request_id"] == rid
     assert logged[-1]["status"] == 200 and logged[-1]["path"] == "/api/v1/health"
+
+
+def test_database_errors_do_not_show_query_values():
+    """ISS-021: a failed query must not print its values (a PIN, an email) in the error text."""
+    with pytest.raises(DBAPIError) as err, hotel_tx(None) as c:
+        c.execute(text("SELECT :v FROM no_such_table"), {"v": "fake-secret-value"})
+    assert "fake-secret-value" not in str(err.value)

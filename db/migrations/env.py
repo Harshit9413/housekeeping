@@ -13,12 +13,17 @@ from db import engine
 from db.models import Base
 
 url = os.environ.get("MIGRATE_DATABASE_URL")
-with (create_engine(url) if url else engine()).connect() as connection:
+with (create_engine(url, hide_parameters=True) if url else engine()).connect() as connection:
     context.configure(connection=connection, target_metadata=Base.metadata)
     with context.begin_transaction():
         context.run_migrations()
         password = os.environ.get("HK_APP_PASSWORD")
         if password and connection.execute(text("SELECT 1 FROM pg_roles WHERE rolname = 'hk_app'")).first():
-            # format(%L) quotes the password safely inside the database.
-            sql = connection.execute(text("SELECT format('ALTER ROLE hk_app PASSWORD %L', CAST(:p AS text))"), {"p": password})
-            connection.exec_driver_sql(sql.scalar_one())
+            # ISS-021: hash on our side first, like psql's \password, so the plain password never
+            # reaches the database or its log. The hash is base64 text: it has no quote marks.
+            pgconn = connection.connection.driver_connection.pgconn
+            hashed = pgconn.encrypt_password(password.encode(), b"hk_app", b"scram-sha-256").decode()
+            try:
+                connection.exec_driver_sql(f"ALTER ROLE hk_app PASSWORD '{hashed}'")
+            except Exception:
+                raise RuntimeError("could not set hk_app password (check the migration login's rights)") from None

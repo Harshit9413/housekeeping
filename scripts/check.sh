@@ -15,9 +15,9 @@ run() {
 run "phase files" python3 scripts/check_phases.py
 # Unit + integration + migrations up/down/up (tests/test_migrations.py), all on real PostgreSQL.
 run "tests" uv run pytest -q
-# Web app: TypeScript check + production build (P1-T09). Needs `npm ci` in web/ once. Web tests: P1-T12.
+# Web app: TypeScript check + production build (P1-T09). Needs `npm ci` in web/ once. Browser tests: `make e2e` (P1-T12).
 run "web build" npm --prefix web run build
-echo "-- web tests: NOT AVAILABLE (Playwright comes in P1-T12)"
+echo "-- browser tests: NOT IN make check (run make e2e; not in CI yet)"
 echo "-- lint: NOT AVAILABLE (no ruff in pyproject.toml)"
 echo "-- format check: NOT AVAILABLE (no ruff format in pyproject.toml)"
 echo "-- typecheck: NOT AVAILABLE (no pyright or mypy in pyproject.toml)"

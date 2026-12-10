@@ -37,4 +37,4 @@ def database(alembic_cfg):
         command.upgrade(alembic_cfg, "head")
         app = make_url(url).set(username="hk_app", password=APP_PASSWORD)
         os.environ["DATABASE_URL"] = app.render_as_string(hide_password=False)
-        yield
+        yield pg  # tests that read the PostgreSQL log ask for this fixture

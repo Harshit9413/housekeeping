@@ -83,7 +83,7 @@ The screen scripts are scratch files for now (ISS-014). Real Playwright tests co
 
 ## I. Outstanding issues
 
-- **ISS-016 (your choice):** the PIN pad has no typing field, so a keyboard, paste, Enter and password managers do not work. Proposal: add a hidden-keyboard PIN field.
+- **ISS-016:** fixed after owner approval (2026-12-09). See docs/evidence/phase-1/ISS-016-qa-report.md. Follow-up ISS-018 (password saving on shared phones): owner approved, fixed (autocomplete off, PIN cleared after login and log out), not committed.
 - **ISS-008, ISS-009:** PIN checks in the backend (fix with a small backend task).
 - **ISS-010:** HTTPS for real phones.
 - **ISS-011:** no signal at start shows the login screen.
