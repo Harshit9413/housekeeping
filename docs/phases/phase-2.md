@@ -22,7 +22,7 @@ Sub-phase 2.1 (mock PMS and adapter: P2-T01, P2-T02, P2-T03) was removed by the 
 | Task ID | Title | Owner | Status | Done on |
 |---|---|---|---|---|
 | P2-T04 | Standard events + outbox table | database-engineer | done | 2026-12-10 |
-| P2-T05 | Job queue and workers (tool depends on X1) | backend-engineer | todo | — |
+| P2-T05 | Job queue and workers (tool depends on X1) | backend-engineer | done | 2026-12-10 |
 | P2-T06 | Idempotency (same event twice is ignored); catch-up poll removed with 2.1 (D-020) | backend-engineer | todo | — |
 | P2-T07 | agent_runs log table (X7) | database-engineer | todo | — |
 | P2-T08 | Room states: occupancy, condition, flags, history | database-engineer | todo | — |

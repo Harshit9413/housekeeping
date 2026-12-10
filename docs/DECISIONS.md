@@ -218,3 +218,16 @@ Small decisions made by the team. Big ones go to the owner first.
 - **Risk kept:** "payload holds IDs only" is a rule in code comments and reviews, not a database check.
 - **Add later if needed:** each missing column is one small migration.
 - **Date:** 2026-12-10
+
+## D-023 — X1 closed: the job queue is Postgres, no library (P2-T05)
+- **Choice:** the owner chose option A ("a+go", 2026-12-10). Jobs live in a `jobs` table in PostgreSQL. No Redis, no queue library. This differs from plan §6 (Redis); research D / P3 and docs/research/P2-T05-job-queue.md give the reasons.
+- **What is built (simple POC):**
+  1. `jobs` table: hotel_id, kind, payload (IDs only), status `pending` / `done` / `failed`; hotel wall; the app cannot delete or rewrite a job;
+  2. `add_job` adds a job in the same step as the change, so an undone change never leaves a job;
+  3. `next_job()` (SECURITY DEFINER, `FOR UPDATE SKIP LOCKED`) gives the worker the oldest pending job; two workers never take the same job;
+  4. `run_one`: success = done; error or unknown kind = failed and the handler's changes are undone; a crashed worker leaves the job pending;
+  5. the worker loop runs one job at a time and waits 1 second when idle. No handlers yet. Docker restarts the worker if it stops (`restart: unless-stopped`);
+  6. the app may fill in only hotel_id, kind, payload, created_by, updated_by when it adds a job (QA fix).
+- **Not built:** retries, timers, priorities, LISTEN/NOTIFY, a `running` status, a dashboard, the outbox sender.
+- **Risk kept:** a job that keeps crashing the worker is picked again forever (no attempt count). Add an `attempts` column when a real agent needs it.
+- **Date:** 2026-12-10

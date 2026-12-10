@@ -19,7 +19,7 @@ Open items say **Open** or **Proposal — to decide**.
 | Mock PMS | A fake PMS for the POC and tests: buttons, scenarios, failure switches (research B §5). |
 | PostgreSQL + RLS | The database. `hotel_id` on every row. RLS keeps hotels apart (§4). pgvector for search by meaning. |
 | File storage interface | S3-style. Local disk in the POC. The database keeps only a link. Photos are resized and location data removed. |
-| Queue / cache / live updates | **Open (X1)**: Redis (plan §6) or Postgres (research D, P3). |
+| Queue / cache / live updates | **PostgreSQL (D-023, X1 closed)**: jobs table, no Redis. Live updates not decided yet. |
 | Monitoring | Logs and our own trace tables (§5). |
 
 ### The 12 agents (plan §5)
@@ -54,7 +54,7 @@ flowchart LR
     API --> DB[(PostgreSQL + RLS + pgvector)]
     API --> FS[File storage - local disk]
     API --> O[Orchestrator]
-    O --> Q[Queue - Open X1]
+    O --> Q[Queue - Postgres jobs table D-023]
     Q --> AG[12 agents]
     AG --> GW[AI gateway - provider Open X2]
     AG --> DB
@@ -131,7 +131,7 @@ For the POC we trace in our own tables, not OpenTelemetry:
 
 ## 7. Open points
 
-X1 (queue), X2 (AI provider), plan §10 decisions 1–9 (incl. photo storage and hosting), PI-13 (Lost and Found matching), Argon2id (research I), P1 (merge agents into modules — not decided; the plan's 12 agents stand).
+X2 (AI provider), plan §10 decisions 1–9 (incl. photo storage and hosting), PI-13 (Lost and Found matching), Argon2id (research I), P1 (merge agents into modules — not decided; the plan's 12 agents stand).
 
 ## 8. Code folders (TR-P1, built in P1-T01)
 
@@ -145,7 +145,7 @@ X1 (queue), X2 (AI provider), plan §10 decisions 1–9 (incl. photo storage and
 | `tests/e2e/` | Playwright tests (X4). | P1-T01 (empty), P1-T12 |
 | `pyproject.toml`, `uv.lock` | One Python project for api, worker and db (uv). | P1-T02 |
 | `Dockerfile` | One Python image; api and worker run it with different commands. | P1-T02 |
-| `docker-compose.yml` | Services db (PostgreSQL 18 + pgvector, no host port), api (127.0.0.1:8000), worker (idle until X1, D-008), web (127.0.0.1:5173). No queue container (D-008). | P1-T02 |
+| `docker-compose.yml` | Services db (PostgreSQL 18 + pgvector, no host port), api (127.0.0.1:8000), worker (runs jobs from the jobs table, D-023), web (127.0.0.1:5173). No queue container (D-008). | P1-T02 |
 | `.env.example` | Fake example settings with a comment per line. `make up` copies it to `.env` if `.env` is missing. | P1-T02 |
 | `Makefile` | Thin targets: `up`, `down`, `test`, `seed`. | P1-T10 |
 | `Makefile` `check`, `scripts/check.sh` | All real checks in one go (phase files + pytest; `--build` adds `docker compose build`, which needs HK_APP_PASSWORD in .env). Lint, format and typecheck show NOT AVAILABLE. | QA Army setup |

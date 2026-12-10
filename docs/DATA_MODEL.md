@@ -174,7 +174,7 @@ erDiagram
 | **staff skills** | PI-16 | a simple list column `staff.skills` (not a separate table) | PI-16 says "simple list". |
 | **pms_events** | DM-P5 (own recommendation, research C/D) | pms_source, external_event_id, received_at, signature_ok, payload (masked), processed_at. **UNIQUE(hotel_id, pms_source, external_event_id)**; insert with `ON CONFLICT DO NOTHING` | Stores every inbound PMS message once. Duplicates are skipped. See docs/AGENT_CONTRACTS.md §5. |
 | **processed_events** | DM-P6 (own recommendation, research C) | consumer_name, event_id. **Primary key (consumer_name, event_id)** | Each consumer remembers which events it already handled, so the same event twice does no double work. |
-| **jobs** | DM-P7 (research C; only if X1 = Postgres queue) | kind, payload, status (`pending`, `running`, `done`, `dead`), attempts, max_attempts, next_run_at, last_error, locked_until | Retry list for slow work (AI calls, PMS write-back). X1 is open: if Redis is chosen, this table is not needed. |
+| **jobs** | DM-P7 (research C; only if X1 = Postgres queue) | kind, payload, status (`pending`, `running`, `done`, `dead`), attempts, max_attempts, next_run_at, last_error, locked_until | Retry list for slow work (AI calls, PMS write-back). **Built in P2-T05 as a simple POC (D-023, X1 = Postgres):** only kind, payload, status (`pending`, `done`, `failed`); no running/dead, attempts, timers or last_error. |
 
 Note: `pms_events`, `processed_events` and `jobs` still get `hotel_id` and the 4 audit columns.
 
@@ -251,7 +251,7 @@ All names, emails and PINs are made up. No real guest or staff data. (MASTER_PRO
 | DM-P4 | `stock_levels` view = sum of movements | Proposal — to decide |
 | DM-P5 | pms_events table | Proposal — to decide |
 | DM-P6 | processed_events table | Proposal — to decide |
-| DM-P7 | jobs table (depends on X1) | Proposal — to decide |
+| DM-P7 | jobs table (depends on X1) | Decided — D-023 (simple POC built in P2-T05) |
 | DM-P8 | HNSW index for vectors | Proposal — to decide |
 | DM-P9 | admin per hotel vs cross-hotel admin | Proposal — to decide |
 | DM-P10 | `events_outbox.status` + `last_error` hold failed PMS write-backs (`pms_writeback_failed`) | Proposal — to decide |

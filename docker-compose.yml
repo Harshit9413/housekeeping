@@ -1,4 +1,4 @@
-# No queue container in Phase 1 (D-008, X1 open).
+# No queue container: jobs live in Postgres (D-023, X1 = A).
 services:
   db:
     image: pgvector/pgvector:0.8.7-pg18
@@ -46,10 +46,17 @@ services:
 
   worker:
     build: .
+    # Runs jobs from the jobs table (P2-T05). Uses hk_app, like the API, so the hotel walls apply.
     command: python -m worker
+    restart: unless-stopped  # if the database drops, the worker starts again
+    environment:
+      PGHOST: db
+      PGUSER: hk_app
+      PGPASSWORD: ${HK_APP_PASSWORD:?add HK_APP_PASSWORD to .env}
+      PGDATABASE: ${POSTGRES_DB}
     depends_on:
-      db:
-        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
 
   web:
     build: ./web

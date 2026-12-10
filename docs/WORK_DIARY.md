@@ -30,10 +30,11 @@ Template for a new day:
 | Phase 1 approved (D-021); Phase 2 started | Phase 2 tasks may now begin | `python3 scripts/check_phases.py` OK |
 | P2-T04 plan (v2, five features only): events table, same-step save, no duplicates, hotel wall, status | Every "something happened" message is saved safely, once, with no guest data | docs/research/P2-T04-events-outbox.md |
 | P2-T04 built (tests first): events_outbox table, add_event helper, hotel wall, status pending/sent/failed | An event is saved in the same step as the change, only once, and each hotel sees only its own | `make test` 65 passed; docs/evidence/phase-2/P2-T04-qa-report.md |
+| P2-T05 built (tests first): jobs table in Postgres, add_job, next_job (two workers never take the same job), run_one, worker loop | Background work runs once, in the right hotel, and is never left behind by an undone change | 77 passed; docs/evidence/phase-2/P2-T05-qa-report.md |
 
 **Problems:** without the PMS link, plan lines 6, 35, 62 and 188 are not met (PI-29).
-**Waiting on the owner:** review of P2-T04; commit approval; push approval; when to add the PMS link back (PI-29).
-**Next:** P2-T05 (job queue and workers) after the owner's "go".
+**Waiting on the owner:** P2-T05 approved (2026-12-10), commit when the owner asks; OK to restart the app (`make up`) to see the new worker start; push approval; when to add the PMS link back (PI-29).
+**Next:** P2-T06 (same event only once).
 
 ---
 

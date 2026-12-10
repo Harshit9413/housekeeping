@@ -205,3 +205,18 @@ class EventOutbox(HotelOwned, Base):
         CheckConstraint(one_of("status", ("pending", "sent", "failed")), name="status"),
         CheckConstraint("event_name <> '' AND idempotency_key <> ''", name="not_empty"),
     )
+
+
+class Job(HotelOwned, Base):
+    """P2-T05 (simple POC, D-023): background work in Postgres. Payload holds IDs only. No retries."""
+
+    __tablename__ = "jobs"
+
+    kind: Mapped[str]  # which handler runs it, for example room.check_ready
+    payload: Mapped[dict] = mapped_column(JSONB, server_default=text("'{}'::jsonb"))
+    status: Mapped[str] = mapped_column(server_default="pending")
+
+    __table_args__ = (
+        CheckConstraint(one_of("status", ("pending", "done", "failed")), name="status"),
+        CheckConstraint("kind <> ''", name="not_empty"),
+    )

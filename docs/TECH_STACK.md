@@ -57,8 +57,8 @@ Frontend versions, pinned exactly in web/package.json. Checked on npm on 2026-12
 
 | Part | Choice | Note |
 |---|---|---|
-| Queue / cache / live updates | **Open — X1** | Plan §6: Redis. Research D / P3: drop Redis, use Postgres. Owner decides. Phase 1 has no queue container; the worker is an idle stub (D-008). |
-| Postgres queue (if P3) | Procrastinate 3.12.0 (MIT) or PgQueuer 2.3.1 (MIT) | Proposal — to decide |
+| Queue / cache / live updates | **PostgreSQL — X1 closed (D-023)** | Plan §6 said Redis. Owner chose Postgres, no library (research D / P3, docs/research/P2-T05-job-queue.md). Jobs table + `FOR UPDATE SKIP LOCKED`; no queue container. Live updates: not decided yet. |
+| Postgres queue (if P3) | Procrastinate 3.12.0 (MIT) or PgQueuer 2.3.1 (MIT) | Not chosen (D-023): own small jobs table instead |
 | Cache (if ever needed) | Valkey (BSD-3) | Not Redis 8 (see avoid list) |
 
 ## 5. PMS, files, running
