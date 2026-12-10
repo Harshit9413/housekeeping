@@ -32,81 +32,84 @@
 | P2-T06 | 2 | Idempotency (same event twice is ignored); catch-up poll removed with 2.1 (D-020) | backend-engineer | done | db/events.py, tests/test_events_outbox.py | `make check` passed; 87 passed; test_webhook_same_event_once passes; docs/evidence/phase-2/P2-T06-qa-report.md | 2026-12-10 | Plan approved by owner 2026-12-10; simple POC (a new event adds one `event.route` job, a duplicate adds none); committed on owner approval (not pushed) |
 | P2-T07 | 2 | agent_runs log table (X7) | database-engineer | done | db/agent_runs.py, db/models.py, db/migrations/versions/0006_agent_runs.py, tests/test_agent_runs.py | `make check` passed; 87 passed; 0 model drift; docs/evidence/phase-2/P2-T07-qa-report.md | 2026-12-10 | Plan approved by owner 2026-12-10; QA fixes ISS-025, ISS-026; notes for P2-T10 in ISS-027; committed on owner approval (not pushed) |
 | P2-T08 | 2 | Room states: occupancy, condition, flags, history | database-engineer | done | db/rooms.py, db/models.py, db/migrations/versions/0007_room_states.py, tests/test_room_states.py | `make check` passed; 102 passed; docs/evidence/phase-2/P2-T08-qa-report.md | 2026-12-10 | Plan approved by owner 2026-12-10 ("2.3 Room states and rules  ok you continue on this and not make this more complex his"); simple POC; board_state left for P2-T10..T13 (PI-01); notes in ISS-028, ISS-029; committed on owner approval (a824ad8, not pushed) |
-| P2-T09 | 2 | Readiness rule engine R1–R6 with per-hotel settings | backend-engineer | done | worker/agents/a04_readiness/rules.py, db/models.py, db/migrations/versions/0008_readiness_rules.py, db/seed.py, tests/test_readiness_rules.py | `make check` passed; 139 passed | 2026-12-10 | Owner approved plan ("1 yes, 2 yes, 3 yes", "you build"; D-024). QA: docs/evidence/phase-2/P2-T09-qa-report.md. Not committed (D-012). Old local demo DB needs reset + seed to get rules (ISS-030) |
-| P2-T10 | 2 | Orchestrator (fixed code flow) | backend-engineer | todo | — | — | 2026-12-10 | Owner approved decisions 1–3; simplified plan waiting for owner approval (docs/research/P2-T10-T13-orchestrator-agents.md) |
-| P2-T11 | 2 | Agent #2 Cleaning Priority | backend-engineer | todo | — | — | 2026-12-10 | Owner approved decisions 1–3; simplified plan waiting for owner approval (docs/research/P2-T10-T13-orchestrator-agents.md) |
-| P2-T12 | 2 | Agent #1 Room Assignment (with a reason for each choice) | backend-engineer | todo | — | — | 2026-12-10 | Owner approved decisions 1–3; simplified plan waiting for owner approval (docs/research/P2-T10-T13-orchestrator-agents.md) |
-| P2-T13 | 2 | Agent #4 Room Readiness (the only one that sets Ready) + its "must never" test | backend-engineer | todo | — | — | 2026-12-10 | Owner approved decisions 1–3; simplified plan waiting for owner approval (docs/research/P2-T10-T13-orchestrator-agents.md) |
-| P2-T14 | 2 | Proof test: checkout → prioritised → assigned with reason → clean + inspection pass → Ready | qa-engineer | todo | — | — | 2026-12-08 | |
-| P2-T15 | 2 | Test report in docs/evidence/phase-2/TEST_REPORT.md | qa-engineer | todo | — | — | 2026-12-08 | |
-| P2-T16 | 2 | Code review | lead-reviewer | todo | — | — | 2026-12-08 | |
-| P2-T17 | 2 | Security review | security-reviewer | todo | — | — | 2026-12-08 | |
+| P2-T09 | 2 | Readiness rule engine R1–R6 with per-hotel settings | backend-engineer | done | worker/agents/a04_readiness/rules.py, db/models.py, db/migrations/versions/0008_readiness_rules.py, db/seed.py, tests/test_readiness_rules.py | `make check` passed; 139 passed | 2026-12-10 | Owner approved plan ("1 yes, 2 yes, 3 yes", "you build"; D-024). QA: docs/evidence/phase-2/P2-T09-qa-report.md. Committed on owner approval as ea38950 (not pushed). Local demo DB reset on owner yes 2026-12-10; owner runs `make seed` (ISS-030) |
+| P2-T10 | 2 | Orchestrator (fixed code flow) | backend-engineer | todo | — | — | 2026-12-10 | Plan approved with D-025 changes (inspection_failed rework route, checkout guard, R4/R5 from real data, R2 off via rule-set v2, room guard in 0009); waiting for owner approval of the doc changes before any code (docs/research/P2-T10-T13-orchestrator-agents.md); this task: Orchestrator routes + migration 0009 |
+| P2-T11 | 2 | Agent #2 Cleaning Priority | backend-engineer | todo | — | — | 2026-12-10 | Plan approved with D-025 changes (inspection_failed rework route, checkout guard, R4/R5 from real data, R2 off via rule-set v2, room guard in 0009); waiting for owner approval of the doc changes before any code (docs/research/P2-T10-T13-orchestrator-agents.md) |
+| P2-T12 | 2 | Agent #1 Room Assignment (with a reason for each choice) | backend-engineer | todo | — | — | 2026-12-10 | Plan approved with D-025 changes (inspection_failed rework route, checkout guard, R4/R5 from real data, R2 off via rule-set v2, room guard in 0009); waiting for owner approval of the doc changes before any code (docs/research/P2-T10-T13-orchestrator-agents.md); this task: rework to the same cleaner |
+| P2-T13 | 2 | Agent #4 Room Readiness (the only one that sets Ready) + its "must never" test | backend-engineer | todo | — | — | 2026-12-10 | Plan approved with D-025 changes (inspection_failed rework route, checkout guard, R4/R5 from real data, R2 off via rule-set v2, room guard in 0009); waiting for owner approval of the doc changes before any code (docs/research/P2-T10-T13-orchestrator-agents.md); this task: #4 R1–R6, newest cleaning/inspection only |
+| P2-T14 | 2 | Proof test: checkout → prioritised → assigned with reason → clean + inspection pass → Ready | qa-engineer | todo | — | — | 2026-12-10 | D-025: full demo flow incl. Fail → rework → Pass |
+| P2-T15 | 2 | Test report in docs/evidence/phase-2/TEST_REPORT.md | qa-engineer | todo | — | — | 2026-12-10 | D-025: one short test report |
+| P2-T16 | 2 | One combined review: code + security (D-025) | lead-reviewer | todo | — | — | 2026-12-10 | D-025: P2-T17 merged into this one review |
+| P2-T17 | 2 | Security review | security-reviewer | skipped | — | — | 2026-12-10 | Merged into P2-T16 (D-025) |
 | P2-T18 | 2 | Update PROGRESS, ISSUES, DECISIONS, session log; Simple Report; STOP for owner's "go" | project-manager | todo | — | — | 2026-12-08 | |
 | P3-T01 | 3 | Staff "My rooms" screen | frontend-engineer | todo | — | — | 2026-12-08 | |
-| P3-T02 | 3 | Checklists per cleaning type | backend-engineer | todo | — | — | 2026-12-08 | |
-| P3-T03 | 3 | Start / Pause / Finish buttons | frontend-engineer | todo | — | — | 2026-12-08 | |
-| P3-T04 | 3 | Photos linked to checklist items (location data removed; files not in the database) | backend-engineer | todo | — | — | 2026-12-08 | |
-| P3-T05 | 3 | Damage report | frontend-engineer | todo | — | — | 2026-12-08 | |
-| P3-T06 | 3 | DND and refused-service buttons | frontend-engineer | todo | — | — | 2026-12-08 | |
-| P3-T07 | 3 | Supply requests | frontend-engineer | todo | — | — | 2026-12-08 | |
-| P3-T08 | 3 | Offline queue (vite-plugin-pwa + Dexie) + one offline clash rule (O5) | frontend-engineer | todo | — | — | 2026-12-08 | |
-| P3-T09 | 3 | Live supervisor board (SSE) | frontend-engineer | todo | — | — | 2026-12-08 | |
-| P3-T10 | 3 | Drag to reassign, with an over-limit warning | frontend-engineer | todo | — | — | 2026-12-08 | |
-| P3-T11 | 3 | Show delayed tasks by arrival time | backend-engineer | todo | — | — | 2026-12-08 | |
-| P3-T12 | 3 | Front Desk board + "rush this room" | frontend-engineer | todo | — | — | 2026-12-08 | |
-| P3-T13 | 3 | Playwright tests for every screen at phone and desktop size | qa-engineer | todo | — | — | 2026-12-08 | |
+| P3-T02 | 3 | One fixed checklist in code: must-do items + restocked tick (D-025) | backend-engineer | todo | — | — | 2026-12-08 | |
+| P3-T03 | 3 | Start / Finish buttons (Pause LATER, D-025) | frontend-engineer | todo | — | — | 2026-12-08 | |
+| P3-T04 | 3 | Photos linked to checklist items (location data removed; files not in the database) | backend-engineer | todo | — | — | 2026-12-10 | LATER (D-025): stays todo now; becomes skipped when the phase before it closes. |
+| P3-T05 | 3 | Damage report | frontend-engineer | todo | — | — | 2026-12-10 | LATER (D-025): stays todo now; becomes skipped when the phase before it closes. |
+| P3-T06 | 3 | DND and refused-service buttons | frontend-engineer | todo | — | — | 2026-12-10 | LATER (D-025): stays todo now; becomes skipped when the phase before it closes. |
+| P3-T07 | 3 | Supply requests | frontend-engineer | todo | — | — | 2026-12-10 | LATER (D-025): stays todo now; becomes skipped when the phase before it closes. |
+| P3-T08 | 3 | Offline queue (vite-plugin-pwa + Dexie) + one offline clash rule (O5) | frontend-engineer | todo | — | — | 2026-12-10 | LATER (D-025): stays todo now; becomes skipped when the phase before it closes. |
+| P3-T09 | 3 | Supervisor board: plain list, refreshes every 10 seconds (D-025) | frontend-engineer | todo | — | — | 2026-12-08 | |
+| P3-T10 | 3 | Drag to reassign, with an over-limit warning | frontend-engineer | todo | — | — | 2026-12-10 | LATER (D-025): stays todo now; becomes skipped when the phase before it closes. |
+| P3-T11 | 3 | Show delayed tasks by arrival time | backend-engineer | todo | — | — | 2026-12-10 | LATER (D-025): stays todo now; becomes skipped when the phase before it closes. |
+| P3-T12 | 3 | Front Desk board + "rush this room" | frontend-engineer | todo | — | — | 2026-12-10 | LATER (D-025): stays todo now; becomes skipped when the phase before it closes. |
+| P3-T13 | 3 | One end-to-end Playwright test at phone and desktop size (D-025) | qa-engineer | todo | — | — | 2026-12-08 | |
 | P3-T14 | 3 | Test report in docs/evidence/phase-3/TEST_REPORT.md | qa-engineer | todo | — | — | 2026-12-08 | |
-| P3-T15 | 3 | Code review | lead-reviewer | todo | — | — | 2026-12-08 | |
-| P3-T16 | 3 | Security review | security-reviewer | todo | — | — | 2026-12-08 | |
+| P3-T15 | 3 | One combined review: code + security (D-025) | lead-reviewer | todo | — | — | 2026-12-10 | D-025: P3-T16 merged into this one review |
+| P3-T16 | 3 | Security review | security-reviewer | todo | — | — | 2026-12-10 | LATER (D-025): merged into P3-T15; becomes skipped when Phase 2 closes |
 | P3-T17 | 3 | Update PROGRESS, ISSUES, DECISIONS, session log; Simple Report; STOP for owner's "go" | project-manager | todo | — | — | 2026-12-08 | |
-| P4-T01 | 4 | AI gateway: vision, text, speech-to-text, embeddings scaffold, cost log (ai_calls), per-hotel limits, fake mode (provider: X2 open) | ai-engineer | todo | — | — | 2026-12-08 | |
-| P4-T02 | 4 | Agent #3 Room Inspection; "needs review" = score below threshold OR a code rule fires (X6) | ai-engineer | todo | — | — | 2026-12-08 | |
-| P4-T03 | 4 | Agent #5 Damage Reporting with voice notes and guest-charge drafts | ai-engineer | todo | — | — | 2026-12-08 | |
-| P4-T04 | 4 | Approvals inbox (guest charges go here) | backend-engineer | todo | — | — | 2026-12-08 | |
-| P4-T05 | 4 | Agent #6 Maintenance Coordination with room blocks | backend-engineer | todo | — | — | 2026-12-08 | |
-| P4-T06 | 4 | Maintenance app ("after" photo before Done when required) | frontend-engineer | todo | — | — | 2026-12-08 | |
-| P4-T07 | 4 | Inspection review screen: Approve / Send back / Override with reason | frontend-engineer | todo | — | — | 2026-12-08 | |
-| P4-T08 | 4 | Optional staff intake | frontend-engineer | todo | — | — | 2026-12-08 | |
-| P4-T09 | 4 | Build the labelled 50-photo test set (clean, dirty, damaged, blurry) and score agreement with a person (O2) | ai-engineer | todo | — | — | 2026-12-08 | |
-| P4-T10 | 4 | Check the 50-photo result and report it (O2) | qa-engineer | todo | — | — | 2026-12-08 | |
-| P4-T11 | 4 | CI uses fake AI mode only | devops-engineer | todo | — | — | 2026-12-08 | |
-| P4-T12 | 4 | Test report in docs/evidence/phase-4/TEST_REPORT.md | qa-engineer | todo | — | — | 2026-12-08 | |
-| P4-T13 | 4 | Code review | lead-reviewer | todo | — | — | 2026-12-08 | |
-| P4-T14 | 4 | Security review | security-reviewer | todo | — | — | 2026-12-08 | |
-| P4-T15 | 4 | Update PROGRESS, ISSUES, DECISIONS, session log; Simple Report; STOP for owner's "go" | project-manager | todo | — | — | 2026-12-08 | |
-| P5-T01 | 5 | Stock movements table | database-engineer | todo | — | — | 2026-12-08 | |
-| P5-T02 | 5 | Agent #7 Linen Inventory (owns the stock count) | backend-engineer | todo | — | — | 2026-12-08 | |
-| P5-T03 | 5 | Agent #9 Laundry Management (owns batches) + handover records | backend-engineer | todo | — | — | 2026-12-08 | |
-| P5-T04 | 5 | Ownership rule test (#9 batches, #7 stock) | qa-engineer | todo | — | — | 2026-12-08 | |
-| P5-T05 | 5 | Agent #8 Cleaning Supplies + supply-request routing | backend-engineer | todo | — | — | 2026-12-08 | |
-| P5-T06 | 5 | Par alerts (stock below the set level) | backend-engineer | todo | — | — | 2026-12-08 | |
-| P5-T07 | 5 | Forecast | backend-engineer | todo | — | — | 2026-12-08 | |
-| P5-T08 | 5 | Purchase drafts → approvals inbox | backend-engineer | todo | — | — | 2026-12-08 | |
-| P5-T09 | 5 | Inventory and laundry screens | frontend-engineer | todo | — | — | 2026-12-08 | |
-| P5-T10 | 5 | Test report in docs/evidence/phase-5/TEST_REPORT.md | qa-engineer | todo | — | — | 2026-12-08 | |
-| P5-T11 | 5 | Code review | lead-reviewer | todo | — | — | 2026-12-08 | |
-| P5-T12 | 5 | Security review | security-reviewer | todo | — | — | 2026-12-08 | |
-| P5-T13 | 5 | Update PROGRESS, ISSUES, DECISIONS, session log; Simple Report; STOP for owner's "go" | project-manager | todo | — | — | 2026-12-08 | |
-| P6-T01 | 6 | Agent #10 Staff Performance: every measure shows its formula | backend-engineer | todo | — | — | 2026-12-08 | |
-| P6-T02 | 6 | Agent #11 Lost & Found: matching with pgvector | ai-engineer | todo | — | — | 2026-12-08 | |
-| P6-T03 | 6 | Lost & Found: ID check logged (never stored), holding-period reminder, return approval | backend-engineer | todo | — | — | 2026-12-08 | |
-| P6-T04 | 6 | Agent #12 Analytics: SQL only, AI summaries clearly labelled | ai-engineer | todo | — | — | 2026-12-08 | |
-| P6-T05 | 6 | Manager dashboard: every item in plan §7.1, incl. floor map and AI cost | frontend-engineer | todo | — | — | 2026-12-08 | |
-| P6-T06 | 6 | Test report in docs/evidence/phase-6/TEST_REPORT.md | qa-engineer | todo | — | — | 2026-12-08 | |
-| P6-T07 | 6 | Code review | lead-reviewer | todo | — | — | 2026-12-08 | |
-| P6-T08 | 6 | Security review | security-reviewer | todo | — | — | 2026-12-08 | |
-| P6-T09 | 6 | Update PROGRESS, ISSUES, DECISIONS, session log; Simple Report; STOP for owner's "go" | project-manager | todo | — | — | 2026-12-08 | |
-| P7-T01 | 7 | Second language | frontend-engineer | todo | — | — | 2026-12-08 | |
-| P7-T02 | 7 | Time zones per hotel | backend-engineer | todo | — | — | 2026-12-08 | |
-| P7-T03 | 7 | Data retention jobs (delete old data on time) | backend-engineer | todo | — | — | 2026-12-08 | |
-| P7-T04 | 7 | Rate limits | backend-engineer | todo | — | — | 2026-12-08 | |
-| P7-T05 | 7 | Full security review | security-reviewer | todo | — | — | 2026-12-08 | |
-| P7-T06 | 7 | Quality targets from plan §8 | qa-engineer | todo | — | — | 2026-12-08 | |
-| P7-T07 | 7 | Full Playwright regression on desktop and phone | qa-engineer | todo | — | — | 2026-12-08 | |
-| P7-T08 | 7 | docs/DEMO_SCRIPT.md (15-minute story) | docs-writer | todo | — | — | 2026-12-08 | |
-| P7-T09 | 7 | One-page guide per role | docs-writer | todo | — | — | 2026-12-08 | |
+| P3-T18 | 3 | Supervisor inspection screen: Pass / Fail (no AI) | frontend-engineer | todo | — | — | 2026-12-10 | D-025: replaces P4-T07 for the POC; no AI |
+| P3-T19 | 3 | Manager room screen: all rooms, counts by state, "Guest checked out" demo button | frontend-engineer | todo | — | — | 2026-12-10 | D-025: the button stands in for the PMS (PI-29) |
+| P3-T20 | 3 | Small API for the POC screens; agent #3 as code only; task statuses cleaning and inspecting (new migration) | backend-engineer | todo | — | — | 2026-12-10 | D-025: new task; any new migration adds only, 0001–0009 unchanged |
+| P4-T01 | 4 | AI gateway: vision, text, speech-to-text, embeddings scaffold, cost log (ai_calls), per-hotel limits, fake mode (provider: X2 open) | ai-engineer | todo | — | — | 2026-12-10 | LATER (D-025): whole phase postponed; becomes skipped when Phase 3 closes |
+| P4-T02 | 4 | Agent #3 Room Inspection; "needs review" = score below threshold OR a code rule fires (X6) | ai-engineer | todo | — | — | 2026-12-10 | LATER (D-025): whole phase postponed; becomes skipped when Phase 3 closes |
+| P4-T03 | 4 | Agent #5 Damage Reporting with voice notes and guest-charge drafts | ai-engineer | todo | — | — | 2026-12-10 | LATER (D-025): whole phase postponed; becomes skipped when Phase 3 closes |
+| P4-T04 | 4 | Approvals inbox (guest charges go here) | backend-engineer | todo | — | — | 2026-12-10 | LATER (D-025): whole phase postponed; becomes skipped when Phase 3 closes |
+| P4-T05 | 4 | Agent #6 Maintenance Coordination with room blocks | backend-engineer | todo | — | — | 2026-12-10 | LATER (D-025): whole phase postponed; becomes skipped when Phase 3 closes |
+| P4-T06 | 4 | Maintenance app ("after" photo before Done when required) | frontend-engineer | todo | — | — | 2026-12-10 | LATER (D-025): whole phase postponed; becomes skipped when Phase 3 closes |
+| P4-T07 | 4 | Inspection review screen: Approve / Send back / Override with reason | frontend-engineer | todo | — | — | 2026-12-10 | LATER (D-025): simple Pass / Fail moved to P3-T18; becomes skipped when Phase 3 closes |
+| P4-T08 | 4 | Optional staff intake | frontend-engineer | todo | — | — | 2026-12-10 | LATER (D-025): whole phase postponed; becomes skipped when Phase 3 closes |
+| P4-T09 | 4 | Build the labelled 50-photo test set (clean, dirty, damaged, blurry) and score agreement with a person (O2) | ai-engineer | todo | — | — | 2026-12-10 | LATER (D-025): whole phase postponed; becomes skipped when Phase 3 closes |
+| P4-T10 | 4 | Check the 50-photo result and report it (O2) | qa-engineer | todo | — | — | 2026-12-10 | LATER (D-025): whole phase postponed; becomes skipped when Phase 3 closes |
+| P4-T11 | 4 | CI uses fake AI mode only | devops-engineer | todo | — | — | 2026-12-10 | LATER (D-025): whole phase postponed; becomes skipped when Phase 3 closes |
+| P4-T12 | 4 | Test report in docs/evidence/phase-4/TEST_REPORT.md | qa-engineer | todo | — | — | 2026-12-10 | LATER (D-025): whole phase postponed; becomes skipped when Phase 3 closes |
+| P4-T13 | 4 | Code review | lead-reviewer | todo | — | — | 2026-12-10 | LATER (D-025): whole phase postponed; becomes skipped when Phase 3 closes |
+| P4-T14 | 4 | Security review | security-reviewer | todo | — | — | 2026-12-10 | LATER (D-025): whole phase postponed; becomes skipped when Phase 3 closes |
+| P4-T15 | 4 | Update PROGRESS, ISSUES, DECISIONS, session log; Simple Report; STOP for owner's "go" | project-manager | todo | — | — | 2026-12-10 | LATER (D-025): whole phase postponed; becomes skipped when Phase 3 closes |
+| P5-T01 | 5 | Stock movements table | database-engineer | todo | — | — | 2026-12-10 | LATER (D-025): whole phase postponed; becomes skipped when Phase 4 closes |
+| P5-T02 | 5 | Agent #7 Linen Inventory (owns the stock count) | backend-engineer | todo | — | — | 2026-12-10 | LATER (D-025): whole phase postponed; becomes skipped when Phase 4 closes |
+| P5-T03 | 5 | Agent #9 Laundry Management (owns batches) + handover records | backend-engineer | todo | — | — | 2026-12-10 | LATER (D-025): whole phase postponed; becomes skipped when Phase 4 closes |
+| P5-T04 | 5 | Ownership rule test (#9 batches, #7 stock) | qa-engineer | todo | — | — | 2026-12-10 | LATER (D-025): whole phase postponed; becomes skipped when Phase 4 closes |
+| P5-T05 | 5 | Agent #8 Cleaning Supplies + supply-request routing | backend-engineer | todo | — | — | 2026-12-10 | LATER (D-025): whole phase postponed; becomes skipped when Phase 4 closes |
+| P5-T06 | 5 | Par alerts (stock below the set level) | backend-engineer | todo | — | — | 2026-12-10 | LATER (D-025): whole phase postponed; becomes skipped when Phase 4 closes |
+| P5-T07 | 5 | Forecast | backend-engineer | todo | — | — | 2026-12-10 | LATER (D-025): whole phase postponed; becomes skipped when Phase 4 closes |
+| P5-T08 | 5 | Purchase drafts → approvals inbox | backend-engineer | todo | — | — | 2026-12-10 | LATER (D-025): whole phase postponed; becomes skipped when Phase 4 closes |
+| P5-T09 | 5 | Inventory and laundry screens | frontend-engineer | todo | — | — | 2026-12-10 | LATER (D-025): whole phase postponed; becomes skipped when Phase 4 closes |
+| P5-T10 | 5 | Test report in docs/evidence/phase-5/TEST_REPORT.md | qa-engineer | todo | — | — | 2026-12-10 | LATER (D-025): whole phase postponed; becomes skipped when Phase 4 closes |
+| P5-T11 | 5 | Code review | lead-reviewer | todo | — | — | 2026-12-10 | LATER (D-025): whole phase postponed; becomes skipped when Phase 4 closes |
+| P5-T12 | 5 | Security review | security-reviewer | todo | — | — | 2026-12-10 | LATER (D-025): whole phase postponed; becomes skipped when Phase 4 closes |
+| P5-T13 | 5 | Update PROGRESS, ISSUES, DECISIONS, session log; Simple Report; STOP for owner's "go" | project-manager | todo | — | — | 2026-12-10 | LATER (D-025): whole phase postponed; becomes skipped when Phase 4 closes |
+| P6-T01 | 6 | Agent #10 Staff Performance: every measure shows its formula | backend-engineer | todo | — | — | 2026-12-10 | LATER (D-025): whole phase postponed; becomes skipped when Phase 5 closes |
+| P6-T02 | 6 | Agent #11 Lost & Found: matching with pgvector | ai-engineer | todo | — | — | 2026-12-10 | LATER (D-025): whole phase postponed; becomes skipped when Phase 5 closes |
+| P6-T03 | 6 | Lost & Found: ID check logged (never stored), holding-period reminder, return approval | backend-engineer | todo | — | — | 2026-12-10 | LATER (D-025): whole phase postponed; becomes skipped when Phase 5 closes |
+| P6-T04 | 6 | Agent #12 Analytics: SQL only, AI summaries clearly labelled | ai-engineer | todo | — | — | 2026-12-10 | LATER (D-025): whole phase postponed; becomes skipped when Phase 5 closes |
+| P6-T05 | 6 | Manager dashboard: every item in plan §7.1, incl. floor map and AI cost | frontend-engineer | todo | — | — | 2026-12-10 | LATER (D-025): whole phase postponed; becomes skipped when Phase 5 closes |
+| P6-T06 | 6 | Test report in docs/evidence/phase-6/TEST_REPORT.md | qa-engineer | todo | — | — | 2026-12-10 | LATER (D-025): whole phase postponed; becomes skipped when Phase 5 closes |
+| P6-T07 | 6 | Code review | lead-reviewer | todo | — | — | 2026-12-10 | LATER (D-025): whole phase postponed; becomes skipped when Phase 5 closes |
+| P6-T08 | 6 | Security review | security-reviewer | todo | — | — | 2026-12-10 | LATER (D-025): whole phase postponed; becomes skipped when Phase 5 closes |
+| P6-T09 | 6 | Update PROGRESS, ISSUES, DECISIONS, session log; Simple Report; STOP for owner's "go" | project-manager | todo | — | — | 2026-12-10 | LATER (D-025): whole phase postponed; becomes skipped when Phase 5 closes |
+| P7-T01 | 7 | Second language | frontend-engineer | todo | — | — | 2026-12-10 | LATER (D-025): becomes skipped when Phase 6 closes |
+| P7-T02 | 7 | Time zones per hotel | backend-engineer | todo | — | — | 2026-12-10 | LATER (D-025): becomes skipped when Phase 6 closes |
+| P7-T03 | 7 | Data retention jobs (delete old data on time) | backend-engineer | todo | — | — | 2026-12-10 | LATER (D-025): becomes skipped when Phase 6 closes |
+| P7-T04 | 7 | Rate limits | backend-engineer | todo | — | — | 2026-12-10 | LATER (D-025): becomes skipped when Phase 6 closes |
+| P7-T05 | 7 | Full security review | security-reviewer | todo | — | — | 2026-12-10 | LATER (D-025): becomes skipped when Phase 6 closes |
+| P7-T06 | 7 | Quality targets from plan §8 | qa-engineer | todo | — | — | 2026-12-10 | LATER (D-025): becomes skipped when Phase 6 closes |
+| P7-T07 | 7 | Full Playwright regression on desktop and phone | qa-engineer | todo | — | — | 2026-12-10 | LATER (D-025): becomes skipped when Phase 6 closes |
+| P7-T08 | 7 | docs/DEMO_SCRIPT.md (15-minute story + how to run it) | docs-writer | todo | — | — | 2026-12-08 | |
+| P7-T09 | 7 | One-page guide per role | docs-writer | todo | — | — | 2026-12-10 | LATER (D-025): becomes skipped when Phase 6 closes |
 | P7-T10 | 7 | Final report: result for every success measure + list of what is POC-only | project-manager | todo | — | — | 2026-12-08 | |
-| P7-T11 | 7 | Test report in docs/evidence/phase-7/TEST_REPORT.md | qa-engineer | todo | — | — | 2026-12-08 | |
-| P7-T12 | 7 | Code review | lead-reviewer | todo | — | — | 2026-12-08 | |
-| P7-T13 | 7 | Security review | security-reviewer | todo | — | — | 2026-12-08 | |
+| P7-T11 | 7 | Test report in docs/evidence/phase-7/TEST_REPORT.md | qa-engineer | todo | — | — | 2026-12-10 | LATER (D-025): becomes skipped when Phase 6 closes |
+| P7-T12 | 7 | One light combined review: code + security (D-025) | lead-reviewer | todo | — | — | 2026-12-08 | |
+| P7-T13 | 7 | Security review | security-reviewer | todo | — | — | 2026-12-10 | LATER (D-025): becomes skipped when Phase 6 closes |
 | P7-T14 | 7 | Update PROGRESS, ISSUES, DECISIONS, session log; Simple Report; STOP for owner's "go" | project-manager | todo | — | — | 2026-12-08 | |

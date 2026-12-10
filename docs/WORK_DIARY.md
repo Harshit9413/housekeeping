@@ -40,10 +40,12 @@ Template for a new day:
 | P2-T08 QA fixes: flag changes named in the history reason; blank "who" refused; another hotel's event refused | The history cannot hide who made a change or what flag changed | tests/test_room_states.py; ISSUES.md ISS-028, ISS-029 |
 | P2-T09 built (tests first): readiness rules R1–R6 per hotel, versioned, add-only; only R2 (photos) and R3 (inspection) can be off; seed v1 all on; `check_ready` gives Ready or Not ready + failed rules | A room can be Ready only when every rule of its hotel passes; the rule version is kept (safety rules 3 and 4) | 139 passed; `make check` passed; docs/evidence/phase-2/P2-T09-qa-report.md |
 | P2-T09 QA fix: a rule set missing R2 or R3 was accepted by the database; now refused | A broken rule set can never be saved | 2 red tests → green; ISSUES.md lesson |
+| D-025: the plan cut to one simple demo flow (owner approved all 10 decisions); phases 4–6 LATER; new P3-T18–T20; P2-T17 merged into P2-T16 | The project stays a small POC; every LATER task keeps its number so nothing is lost | docs/DECISIONS.md D-025, PLAN_ISSUES.md PI-30; `python3 scripts/check_phases.py` OK |
 
 **Problems:** without the PMS link, plan lines 6, 35, 62 and 188 are not met (PI-29). Commit 26bdda0 had 1 failing test; fixed in commit 076e7b6. If migration 0006 already ran on the local database, downgrade to 0005 and upgrade again (ISS-026). Notes for P2-T10 in ISS-027.
 **Waiting on the owner:** P2-T05 approved (2026-12-10); P2-T06 and P2-T07 approved and committed (not pushed); OK to restart the app (`make up`) to see the new worker start; push approval; when to add the PMS link back (PI-29).
-**Next:** P2-T09 done, waiting for owner approval and commit (not committed, D-012). Old local demo DB needs reset + seed to get rules (ISS-030, needs owner yes). P2-T08 approved and committed (a824ad8, not pushed).
+**Next:** P2-T09 approved and committed (not pushed). Local demo DB reset (ISS-030); owner runs `make seed`. Then P2-T10 (Orchestrator) on the approved simple plan. P2-T08 approved and committed (a824ad8, not pushed).
+**Next (D-025):** owner reviews the D-025 doc changes. After approval: P2-T10 to P2-T13 built to D-025. No code before that.
 
 ---
 

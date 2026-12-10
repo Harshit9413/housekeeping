@@ -80,7 +80,7 @@ Sub-phases: 2.2 Events backbone · 2.3 Room states and rules · 2.4 Orchestrator
 | P2-T13 | Agent #4 Room Readiness (the only one that sets Ready) + its "must never" test | backend-engineer | M | P2-T09 |
 | P2-T14 | Proof test: checkout → prioritised → assigned with reason → clean + inspection pass → Ready | qa-engineer | M | P2-T12, P2-T13 |
 | P2-T15 | Test report in docs/evidence/phase-2/TEST_REPORT.md | qa-engineer | S | P2-T04 … P2-T14 |
-| P2-T16 | Code review | lead-reviewer | S | P2-T15 |
+| P2-T16 | One combined review: code + security (D-025) | lead-reviewer | S | P2-T15 |
 | P2-T17 | Security review | security-reviewer | S | P2-T15 |
 | P2-T18 | Update PROGRESS, ISSUES, DECISIONS, session log; Simple Report; STOP for owner's "go" | project-manager | S | P2-T15, P2-T16, P2-T17 |
 
@@ -90,33 +90,40 @@ The phone app for cleaners, the live board for supervisors and the room board fo
 
 Phase file: [docs/phases/phase-3.md](phases/phase-3.md)
 
-Sub-phases: 3.1 Cleaner phone basics · 3.2 Photos, damage and supplies · 3.3 Offline · 3.4 Supervisor board · 3.5 Front Desk · 3.6 Proof and close
+**POC scope (D-025):** only My rooms, checklist, Start / Finish, the supervisor list (refresh every 10 s), Pass / Fail (P3-T18), the manager room screen (P3-T19) and a small API (P3-T20). The rest is LATER.
+
+Sub-phases: 3.1 Cleaner phone basics · 3.2 Photos, damage and supplies (LATER) · 3.3 Offline (LATER) · 3.4 Supervisor and manager screens · 3.5 Front Desk (LATER) · 3.6 Proof and close
 
 | Task ID | Title | Owner agent | Size | Depends on |
 |---|---|---|---|---|
 | P3-T01 | Staff "My rooms" screen | frontend-engineer | M | P2-T18 |
-| P3-T02 | Checklists per cleaning type | backend-engineer | M | P2-T18 |
-| P3-T03 | Start / Pause / Finish buttons | frontend-engineer | M | P3-T01, P3-T02 |
+| P3-T02 | One fixed checklist in code: must-do items + restocked tick (D-025) | backend-engineer | M | P2-T18 |
+| P3-T03 | Start / Finish buttons (Pause LATER, D-025) | frontend-engineer | M | P3-T01, P3-T02 |
 | P3-T04 | Photos linked to checklist items (location data removed; files not in the database) | backend-engineer | M | P3-T02 |
 | P3-T05 | Damage report | frontend-engineer | S | P3-T04 |
 | P3-T06 | DND and refused-service buttons | frontend-engineer | S | P3-T03 |
 | P3-T07 | Supply requests | frontend-engineer | S | P3-T01 |
 | P3-T08 | Offline queue (vite-plugin-pwa + Dexie) + one offline clash rule (O5) | frontend-engineer | L | P3-T03 |
-| P3-T09 | Live supervisor board (SSE) | frontend-engineer | L | P2-T18 |
+| P3-T09 | Supervisor board: plain list, refreshes every 10 seconds (D-025) | frontend-engineer | L | P2-T18 |
 | P3-T10 | Drag to reassign, with an over-limit warning | frontend-engineer | M | P3-T09 |
 | P3-T11 | Show delayed tasks by arrival time | backend-engineer | M | P3-T09 |
 | P3-T12 | Front Desk board + "rush this room" | frontend-engineer | M | P3-T09 |
-| P3-T13 | Playwright tests for every screen at phone and desktop size | qa-engineer | M | P3-T01 … P3-T12 |
+| P3-T13 | One end-to-end Playwright test at phone and desktop size (D-025) | qa-engineer | M | P3-T01 … P3-T12 |
 | P3-T14 | Test report in docs/evidence/phase-3/TEST_REPORT.md | qa-engineer | S | P3-T01 … P3-T13 |
-| P3-T15 | Code review | lead-reviewer | S | P3-T14 |
+| P3-T15 | One combined review: code + security (D-025) | lead-reviewer | S | P3-T14 |
 | P3-T16 | Security review | security-reviewer | S | P3-T14 |
 | P3-T17 | Update PROGRESS, ISSUES, DECISIONS, session log; Simple Report; STOP for owner's "go" | project-manager | S | P3-T14, P3-T15, P3-T16 |
+| P3-T18 | Supervisor inspection screen: Pass / Fail (no AI) | frontend-engineer | M | P3-T20, P3-T09 |
+| P3-T19 | Manager room screen: all rooms, counts by state, "Guest checked out" demo button | frontend-engineer | M | P3-T20 |
+| P3-T20 | Small API for the POC screens; agent #3 as code only; task statuses cleaning and inspecting (new migration) | backend-engineer | M | P2-T18 |
 
 ## Phase 4 — AI phase
 
 Add AI where it helps: reading room photos (#3), damage reports and voice notes (#5), and repairs (#6). People approve the sensitive steps. A 50-photo test shows how often the AI agrees with a person.
 
 Phase file: [docs/phases/phase-4.md](phases/phase-4.md)
+
+**LATER (D-025): whole phase postponed until after the POC.**
 
 Sub-phases: 4.1 AI gateway · 4.2 Room Inspection · 4.3 Damage and approvals · 4.4 Maintenance · 4.5 Staff intake · 4.6 Proof and close
 
@@ -144,6 +151,8 @@ Track linen (#7), cleaning supplies (#8) and laundry (#9). Laundry owns the batc
 
 Phase file: [docs/phases/phase-5.md](phases/phase-5.md)
 
+**LATER (D-025): whole phase postponed until after the POC.**
+
 Sub-phases: 5.1 Stock base · 5.2 Linen and laundry · 5.3 Supplies, alerts and purchase drafts · 5.4 Screens · 5.5 Proof and close
 
 | Task ID | Title | Owner agent | Size | Depends on |
@@ -168,6 +177,8 @@ Add fair, explained staff numbers (#10), lost-item matching (#11) and reports (#
 
 Phase file: [docs/phases/phase-6.md](phases/phase-6.md)
 
+**LATER (D-025): whole phase postponed until after the POC.**
+
 Sub-phases: 6.1 Staff Performance · 6.2 Lost & Found · 6.3 Analytics and manager dashboard · 6.4 Proof and close
 
 | Task ID | Title | Owner agent | Size | Depends on |
@@ -188,6 +199,8 @@ Make it solid and ready to show: second language, time zones, data clean-up jobs
 
 Phase file: [docs/phases/phase-7.md](phases/phase-7.md)
 
+**POC scope (D-025):** only the demo script (P7-T08), the final report (P7-T10), one light review (P7-T12) and the close (P7-T14). The rest is LATER.
+
 Sub-phases: 7.1 Language and time zones · 7.2 Data clean-up and rate limits · 7.3 Full checks · 7.4 Demo and guides · 7.5 Proof and close
 
 | Task ID | Title | Owner agent | Size | Depends on |
@@ -199,10 +212,10 @@ Sub-phases: 7.1 Language and time zones · 7.2 Data clean-up and rate limits · 
 | P7-T05 | Full security review | security-reviewer | L | P7-T01 … P7-T04 |
 | P7-T06 | Quality targets from plan §8 | qa-engineer | M | P7-T01 … P7-T04 |
 | P7-T07 | Full Playwright regression on desktop and phone | qa-engineer | L | P7-T01 … P7-T04 |
-| P7-T08 | docs/DEMO_SCRIPT.md (15-minute story) | docs-writer | S | P7-T07 |
+| P7-T08 | docs/DEMO_SCRIPT.md (15-minute story + how to run it) | docs-writer | S | P7-T07 |
 | P7-T09 | One-page guide per role | docs-writer | M | P7-T07 |
 | P7-T10 | Final report: result for every success measure + list of what is POC-only | project-manager | M | P7-T05 … P7-T09 |
 | P7-T11 | Test report in docs/evidence/phase-7/TEST_REPORT.md | qa-engineer | S | P7-T01 … P7-T10 |
-| P7-T12 | Code review | lead-reviewer | S | P7-T11 |
+| P7-T12 | One light combined review: code + security (D-025) | lead-reviewer | S | P7-T11 |
 | P7-T13 | Security review | security-reviewer | S | P7-T11 |
 | P7-T14 | Update PROGRESS, ISSUES, DECISIONS, session log; Simple Report; STOP for owner's "go" | project-manager | S | P7-T11, P7-T12, P7-T13 |

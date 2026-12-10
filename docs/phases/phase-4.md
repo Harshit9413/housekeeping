@@ -6,18 +6,20 @@ Plan: [docs/PHASES.md](../PHASES.md). Status values: todo / doing / review / don
 
 Add AI where it helps: reading room photos (#3), damage reports and voice notes (#5), and repairs (#6). People approve the sensitive steps. A 50-photo test shows how often the AI agrees with a person.
 
+**LATER (D-025, 2026-12-10): whole phase postponed until after the POC.** Task IDs stay so links still work. Tasks stay todo now and become skipped when the phase before closes.
+
 ## Sub-phases
 
 Each sub-phase is a small step inside the phase. The grouping is **Proposal — to decide** (not in the plan). A sub-phase is done when all its tasks are done and its exit check is true. Write one line in the session log when a sub-phase finishes. The owner's "go" is still needed only at the end of the whole phase.
 
 | Sub-phase | Name | Tasks | Exit check |
 |---|---|---|---|
-| 4.1 | AI gateway | P4-T01, P4-T11 | Gateway logs model, tokens and cost in ai_calls; CI runs in fake AI mode only. |
-| 4.2 | Room Inspection | P4-T02, P4-T07, P4-T09, P4-T10 | #3 gives Pass / Fail / Needs review (X6); review screen works; 50-photo result reported (the check runs only after the owner's explicit approval — PI-23). |
-| 4.3 | Damage and approvals | P4-T03, P4-T04 | #5 turns photo/voice into a report; guest-charge drafts wait in the approvals inbox. |
-| 4.4 | Maintenance | P4-T05, P4-T06 | #6 makes repair jobs and room blocks; test_repair_close_approver_not_requester passes. |
-| 4.5 | Staff intake | P4-T08 | Optional intake works and only routes; it never sets a status. |
-| 4.6 | Proof and close | P4-T12, P4-T13, P4-T14, P4-T15 | TEST_REPORT, reviews done; Simple Report; STOP. |
+| 4.1 | AI gateway — LATER | P4-T01, P4-T11 | LATER (D-025). Gateway logs model, tokens and cost in ai_calls; CI runs in fake AI mode only. |
+| 4.2 | Room Inspection — LATER | P4-T02, P4-T07, P4-T09, P4-T10 | LATER (D-025). The simple Pass / Fail of P4-T07 moved to P3-T18. #3 gives Pass / Fail / Needs review (X6); review screen works; 50-photo result reported (the check runs only after the owner's explicit approval — PI-23). |
+| 4.3 | Damage and approvals — LATER | P4-T03, P4-T04 | LATER (D-025). #5 turns photo/voice into a report; guest-charge drafts wait in the approvals inbox. |
+| 4.4 | Maintenance — LATER | P4-T05, P4-T06 | LATER (D-025). #6 makes repair jobs and room blocks; test_repair_close_approver_not_requester passes. |
+| 4.5 | Staff intake — LATER | P4-T08 | LATER (D-025). Optional intake works and only routes; it never sets a status. |
+| 4.6 | Proof and close — LATER | P4-T12, P4-T13, P4-T14, P4-T15 | LATER (D-025). TEST_REPORT, reviews done; Simple Report; STOP. |
 
 ## Tasks
 

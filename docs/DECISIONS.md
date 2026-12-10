@@ -241,3 +241,33 @@ Small decisions made by the team. Big ones go to the owner first.
 - **Not built:** gathering the facts, setting Ready, PMS write-back (P2-T13); a screen or API to change rules (PI-26); trusted-staff skips.
 - **Plan:** docs/research/P2-T09-readiness-rules.md
 - **Date:** 2026-12-10
+
+## D-025 — Simple POC only: the whole plan cut to one demo flow
+- **Choice:** the owner approved all 10 decisions (2026-12-10, "I approve all 10 decisions"):
+  1. Build only agents #1, #2, #3 (code only, no AI) and #4, plus the Orchestrator. Agents #5–#12 are LATER.
+  2. Phases 4, 5 and 6 are LATER (after the POC). Their numbers stay so links still work.
+  3. Phase 7 shrinks to the demo script with "how to run" notes, the final report and one light review.
+  4. R2 (photos) is off for both demo hotels through a new rule-set version 2. Version 1 stays unchanged (the table is add-only, D-024).
+  5. Inspection = the supervisor taps Pass or Fail. No AI. Fail sends the room back to the same cleaner.
+  6. A manager "Guest checked out" button stands in for the PMS (booking system) in the demo (PI-29 stays open).
+  7. Screens refresh every 10 seconds. No live stream (SSE).
+  8. P2-T15–T17 become one short test report plus one combined review (P2-T17 merged into P2-T16).
+  9. P2-T09 committed on its own (ea38950). Not pushed.
+  10. The room guard is added by a new migration 0009 on the existing rooms table. Migrations 0001–0008 are not changed. This closes ISS-028.
+- **The demo flow:** manager taps "Guest checked out" → #2 gives a priority and a reason → #1 picks a cleaner and records a reason → cleaner taps Start, ticks the checklist, taps Finish → #4: "Not ready: waiting for inspection (R3)" → supervisor taps Pass (Fail = back to the same cleaner) → #4: Ready → screens show Ready; every step is logged.
+- **R3 (inspection) stays on**, because the supervisor inspects by hand.
+- **R4 and R5 without repair or block screens (owner question 1).** #4 reads real data only. Nothing is faked:
+  - R5 (room blocked): #4 reads the real `rooms.condition` column (P2-T08). `out_of_order` or `out_of_service` = not ready. No POC screen sets these, so in the demo R5 passes because the room really is not blocked. A test sets `out_of_order` through `change_room()` and proves "Not ready (R5)".
+  - R4 (open repair): #4 looks in the existing `events_outbox` table. A `repair_requested` event for the room with no later `repair_done` event = not ready. No POC screen makes these events, so in the demo R4 passes because there really is no open repair. A test adds a `repair_requested` event with `add_event()` and proves "Not ready (R4)".
+  - Guard: the checkout route sets the room vacant, and sets it dirty only if it is not out_of_order or out_of_service. A checkout never hides a block.
+  - No new tables, screens or services for R4 or R5.
+- **Failed inspection (owner question 2), kept simple:**
+  - New fixed route: `inspection_failed` → room back to dirty → #1 sends the same task back to the same cleaner (status `assigned`, reason "rework after failed inspection"). If that cleaner is no longer on shift or is absent, #1 makes its normal choice and says so in the reason.
+  - #4 counts only the newest `cleaning_done` and the newest inspection event of the task. An inspection older than the newest `cleaning_done` does not count. So after a Fail, the cleaner must Finish again and the supervisor must inspect again.
+  - Test: `test_rework_goes_to_same_cleaner`. Built in P2-T10 (route) and P2-T12 (#1 rework).
+- **Kept as is:** the hotel wall (row-level security) on every table, login, roles and the existing safety tests.
+- **Not built (LATER):** agents #5–#12, AI, photos, damage, DND, supplies, offline mode, drag to reassign, delayed tasks, Front Desk board, PMS link, second language, time zones, retention jobs, rate limits. No new services, no extra tables beyond the `tasks` table already in the P2-T10 plan.
+- **How LATER tasks are tracked:** they keep their IDs and stay `todo` with "LATER (D-025)" in PROGRESS notes. Each becomes `skipped` (D-021) when the phase before it closes, because scripts/check_phases.py treats `skipped` as started and the phase gate forbids starting a phase early.
+- **Phase gate unchanged:** Phase 3 starts only after Phase 2 is done and the owner says "go".
+- **Plan success measures this POC will not meet:** PI-30.
+- **Date:** 2026-12-10

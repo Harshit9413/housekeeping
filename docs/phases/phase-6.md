@@ -6,16 +6,18 @@ Plan: [docs/PHASES.md](../PHASES.md). Status values: todo / doing / review / don
 
 Add fair, explained staff numbers (#10), lost-item matching (#11) and reports (#12). Finish the manager dashboard.
 
+**LATER (D-025, 2026-12-10): whole phase postponed until after the POC.** Task IDs stay so links still work. Tasks stay todo now and become skipped when the phase before closes.
+
 ## Sub-phases
 
 Each sub-phase is a small step inside the phase. The grouping is **Proposal — to decide** (not in the plan). A sub-phase is done when all its tasks are done and its exit check is true. Write one line in the session log when a sub-phase finishes. The owner's "go" is still needed only at the end of the whole phase.
 
 | Sub-phase | Name | Tasks | Exit check |
 |---|---|---|---|
-| 6.1 | Staff Performance | P6-T01 | #10 shows the formula for every measure. |
-| 6.2 | Lost & Found | P6-T02, P6-T03 | #11 matches with pgvector inside one hotel only; ID check logged, never stored; return needs approval. |
-| 6.3 | Analytics and manager dashboard | P6-T04, P6-T05 | Every number comes from SQL (test_ai_summary_numbers_all_come_from_sql); dashboard shows every plan §7.1 item. |
-| 6.4 | Proof and close | P6-T06, P6-T07, P6-T08, P6-T09 | TEST_REPORT, reviews done; Simple Report; STOP. |
+| 6.1 | Staff Performance — LATER | P6-T01 | LATER (D-025). #10 shows the formula for every measure. |
+| 6.2 | Lost & Found — LATER | P6-T02, P6-T03 | LATER (D-025). #11 matches with pgvector inside one hotel only; ID check logged, never stored; return needs approval. |
+| 6.3 | Analytics and manager dashboard — LATER | P6-T04, P6-T05 | LATER (D-025). Every number comes from SQL (test_ai_summary_numbers_all_come_from_sql); dashboard shows every plan §7.1 item. |
+| 6.4 | Proof and close — LATER | P6-T06, P6-T07, P6-T08, P6-T09 | LATER (D-025). TEST_REPORT, reviews done; Simple Report; STOP. |
 
 ## Tasks
 

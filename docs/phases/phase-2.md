@@ -6,6 +6,8 @@ Plan: [docs/PHASES.md](../PHASES.md). Status values: todo / doing / review / don
 
 Events flow in, the Orchestrator routes them, rooms get an order (#2) and a cleaner (#1), and only #4 marks a room Ready. The PMS link (mock PMS, sub-phase 2.1) was removed by the owner (D-020), so events come from our own code and tests for now, and nothing is sent back to a PMS. Keep every task simple.
 
+**POC scope (D-025, 2026-12-10).** Only the one demo flow. P2-T10 adds the `inspection_failed` route (room back to dirty, task back to the same cleaner). P2-T10 also adds migration 0009: `tasks` table, room guard (closes ISS-028) and Ready guard; 0001–0008 are not changed. P2-T12 adds the rework choice (same cleaner if still on shift). P2-T13: #4 reads R4 from `repair_requested` / `repair_done` events and R5 from `rooms.condition` (real data, nothing faked); it counts only the newest cleaning and inspection of the task; the seed adds rule-set version 2 with R2 off for both demo hotels (version 1 unchanged). P2-T14 proves the full flow, Fail → rework → Pass included. P2-T17 is merged into P2-T16 (one combined review).
+
 ## Sub-phases
 
 Sub-phase 2.1 (mock PMS and adapter: P2-T01, P2-T02, P2-T03) was removed by the owner on 2026-12-10 (D-020). The other numbers stay the same so links still work. Each sub-phase is a small step inside the phase. The grouping is **Proposal — to decide** (not in the plan). A sub-phase is done when all its tasks are done and its exit check is true. Write one line in the session log when a sub-phase finishes. The owner's "go" is still needed only at the end of the whole phase.
@@ -14,8 +16,8 @@ Sub-phase 2.1 (mock PMS and adapter: P2-T01, P2-T02, P2-T03) was removed by the 
 |---|---|---|---|
 | 2.2 | Events backbone | P2-T04, P2-T05, P2-T06, P2-T07 | Outbox, queue and agent_runs work; test_webhook_same_event_once passes. |
 | 2.3 | Room states and rules | P2-T08, P2-T09 | Occupancy, condition, flags and history stored; test_ready_blocked_when_R1_fails … R6 pass. |
-| 2.4 | Orchestrator and agents #2, #1, #4 | P2-T10, P2-T11, P2-T12, P2-T13 | Orchestrator routes events; #2 ranks, #1 assigns with a reason; test_only_agent_4_can_set_ready passes. |
-| 2.5 | Proof and close | P2-T14, P2-T15, P2-T16, P2-T17, P2-T18 | Checkout → Ready (proof test); reviews done; Simple Report; STOP. |
+| 2.4 | Orchestrator and agents #2, #1, #4 | P2-T10, P2-T11, P2-T12, P2-T13 | Orchestrator routes events; #2 ranks, #1 assigns with a reason; a failed inspection goes back to the same cleaner; test_only_agent_4_can_set_ready passes. |
+| 2.5 | Proof and close | P2-T14, P2-T15, P2-T16, P2-T17, P2-T18 | Checkout → Ready proof test (Fail → rework → Pass included); short test report; one combined review; Simple Report; STOP. |
 
 ## Tasks
 
@@ -33,8 +35,8 @@ Sub-phase 2.1 (mock PMS and adapter: P2-T01, P2-T02, P2-T03) was removed by the 
 | P2-T13 | Agent #4 Room Readiness (the only one that sets Ready) + its "must never" test | backend-engineer | todo | — |
 | P2-T14 | Proof test: checkout → prioritised → assigned with reason → clean + inspection pass → Ready | qa-engineer | todo | — |
 | P2-T15 | Test report in docs/evidence/phase-2/TEST_REPORT.md | qa-engineer | todo | — |
-| P2-T16 | Code review | lead-reviewer | todo | — |
-| P2-T17 | Security review | security-reviewer | todo | — |
+| P2-T16 | One combined review: code + security (D-025) | lead-reviewer | todo | — |
+| P2-T17 | Security review | security-reviewer | skipped | — |
 | P2-T18 | Update PROGRESS, ISSUES, DECISIONS, session log; Simple Report; STOP for owner's "go" | project-manager | todo | — |
 
 ## What is finished
