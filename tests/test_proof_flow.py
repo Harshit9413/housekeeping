@@ -36,7 +36,8 @@ def test_checkout_to_ready_with_fail_and_rework():
     assert t.assign_reason == "rework after failed inspection"
 
     ev(h, r, "inspection_passed", "p0")  # a Pass with no new cleaning does not count
-    assert look(h, r).status == "not_ready"
+    t = look(h, r)
+    assert (t.status, t.condition) == ("not_ready", "dirty")  # ISS-037 MAJOR-1: a dirty room is never shown Inspected
 
     ev(h, r, "cleaning_done", "d2", **OK)
     ev(h, r, "inspection_passed", "p1")

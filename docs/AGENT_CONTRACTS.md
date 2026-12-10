@@ -313,7 +313,7 @@ From docs/EVENTS.md ("What the Orchestrator does next"). Shown here so each agen
 | `cleaning_started`, `cleaning_paused` | no agent — board update |
 | `inspection_failed` | rework: same task back to the same cleaner (PI-21), then #1 |
 | `cleaning_done` | room → Clean (PI-18); #3 (or #4 if inspection is skipped by a hotel rule) |
-| `inspection_passed` | room → Inspected (PI-18); #4 |
+| `inspection_passed` | room → Inspected only from Clean (PI-18, ISS-037); #4 |
 | `inspection_needs_review` | no agent — ask the supervisor |
 | `damage_reported` | #5 |
 | `repair_requested` | #6. **POC (D-026):** #4 only, so R4 takes Ready away |

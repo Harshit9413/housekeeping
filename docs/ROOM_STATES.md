@@ -122,7 +122,7 @@ Notes:
 | Cleaning | Dirty (or Pickup) |
 | Paused | Dirty (or Pickup) |
 | Cleaning finished (Inspecting) | Clean |
-| Inspection passed | Inspected |
+| Inspection passed | Inspected, only from Clean (a Pass during rework keeps Dirty, ISS-037) |
 | Rework | Dirty |
 | Blocked | Out of order, or Out of service for a short block (if #6 asks for a block; **PI-22, D-007**) |
 | DND/Refused | No change |
@@ -136,7 +136,7 @@ Notes:
 |---|---|---|
 | → Dirty | Orchestrator | pms.checkout, inspection_failed (rework), repair_done |
 | → Clean | Orchestrator (**PI-18, D-007**) | cleaning_done |
-| → Inspected | Orchestrator (**PI-18, D-007**) | inspection_passed |
+| → Inspected | Orchestrator (**PI-18, D-007**) | inspection_passed, only when the room is Clean (ISS-037) |
 | → Out of order or Out of service | Orchestrator | room_blocked (asked for by #6). Repair that stops sale → OOO; short block → OOS (**PI-22, D-007**) |
 | → Ready (final Clean/Inspected to PMS) | **Only #4 Room Readiness** | room_ready |
 

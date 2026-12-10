@@ -178,6 +178,21 @@ def test_only_agent_4_can_set_ready():
         c.execute(text("UPDATE tasks SET priority = 1 WHERE id = :t"), {"t": t})
 
 
+def test_app_cannot_move_a_task_to_another_room():
+    """ISS-037 M-1: the app login may change only the task columns the agents use, never room_id."""
+    h, r = new_room("vacant", "dirty")
+    with hotel_tx(h) as c:
+        t = c.execute(text("INSERT INTO tasks (hotel_id, room_id, created_by, updated_by) "
+                           "VALUES (:h, :r, 'test', 'test') RETURNING id"), {"h": h, "r": r}).scalar_one()
+    for col in ("room_id", "hotel_id", "created_at", "created_by"):
+        with pytest.raises(DBAPIError, match="permission denied"), hotel_tx(h) as c:
+            c.execute(text(f"UPDATE tasks SET {col} = {col} WHERE id = :t"), {"t": t})
+    with owner().connect() as c:  # exactly these 7, so a later migration that gives back full UPDATE fails here
+        cols = set(c.execute(text("SELECT column_name FROM information_schema.column_privileges WHERE "
+                                  "table_name = 'tasks' AND grantee = 'hk_app' AND privilege_type = 'UPDATE'")).scalars())
+    assert cols == {"status", "priority", "priority_reason", "staff_id", "assign_reason", "updated_at", "updated_by"}
+
+
 def test_plain_update_after_change_room_is_refused():
     """ISS-028 gap closed (P2-T10 fix): each room change must add 1 to version, as change_room does."""
     h, r = new_room("vacant", "dirty")
