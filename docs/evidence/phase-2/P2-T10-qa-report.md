@@ -97,3 +97,61 @@ Branch phase-2. Not committed, not pushed (D-012). `git diff --check` clean. Not
 - **WHY:** rooms change only through traceable steps (rule 4); only agent #4 can ever make a task ready (rule 3); one bad job cannot stop the queue.
 - **HOW:** plain Python table + Postgres triggers; no new dependency.
 - **RESULT:** all 4 demo events work and are tested; nothing extra built.
+
+---
+
+# Fix round after commit 97cca47 (migration 0010)
+
+Owner: "commit first, then fix 2 and 3". P2-T10 was committed as **97cca47** (15 files, not pushed). Items 1 (separate database login for agent #4) and 4 (earlier-state check) were **not** done, as asked.
+
+## A. Summary
+1. **Fix 2 (ISS-028 gap):** the room guard now also needs each room change to add exactly 1 to `version`. A plain UPDATE after `change_room()` in the same step is refused. Ponytail limit: a plain UPDATE that also adds 1 to `version` still gets through (stops mistakes, not attacks).
+2. **Fix 3 (ISS-032 item 2, DM-P2):** one open task per room. A partial unique index (a database rule that covers only some rows) on `tasks (hotel_id, room_id) WHERE status <> 'ready'`. Built per room, not "per day" (the POC table has no date column). Owner: "per room is fine".
+
+## B. Files
+| File | Change |
+|---|---|
+| db/migrations/versions/0010_tighter_guards.py | new: version rule in `rooms_need_history()`, index `uq_tasks_one_open_per_room`; downgrade puts 0009 back |
+| db/models.py | `Task`: the same index (0 drift) |
+| tests/test_orchestrator.py | 2 new tests: `test_plain_update_after_change_room_is_refused`, `test_one_open_task_per_room` |
+| docs | ISSUES (ISS-028, ISS-032), DATA_MODEL (tasks note, DM-P2), PROGRESS, phase-2, session log, WORK_DIARY |
+
+## C. Protection
+Nothing removed. 0009 not changed (a new migration instead). The trigger is kept; only the function body changes.
+
+## D. QA Army
+| Team | Agent | Result |
+|---|---|---|
+| 1 Functional, 2 Regression, 8 Integration | qa-verifier | PASS: 159 → 161; up / down / up to 0009 and to base; drift 0 |
+| 3 Security | security-reviewer | PASS: hotel wall holds, the index leaks nothing about other hotels, no new grants, no guest data in errors |
+| 4 Exploratory / 6 Performance | senior-qa-tester | GO: 12 extra cases pass; both new tests fail on 0009 (real guards). API: N/A |
+| 5 Database | database-reviewer | PASS: 7 probes, drift 0, NULL-safe, downgrade loses no data |
+| 7 Code quality | lead-reviewer | PASS with fixes: docs (done); DM-P2 written down (done; owner confirmed "per room") |
+| UI, Errors | — | N/A (no screens; every failure was a planned red test) |
+
+**Applied after QA:** a `not_ready` task still counts as open (test step added; lead, senior); clearer error text "(or version not +1)" (database, senior).
+
+## E. Tests
+| Command | Result |
+|---|---|
+| red run of the 2 new tests | both failed "DID NOT RAISE" (expected) |
+| `sg docker -c "uv run pytest -q tests/test_orchestrator.py"` | 22 passed |
+| `sg docker -c "make check"` | ALL RUN CHECKS PASSED; **161 passed** (lint, format, typecheck NOT AVAILABLE) |
+
+## F. Security
+Hotel wall unchanged; the unique key starts with `hotel_id`, so hotels cannot block or probe each other (tested by security and senior QA).
+
+## G. Regression
+159 → 161 passed. No old test changed or removed.
+
+## H. Git
+Branch phase-2. Fix round committed on the owner's "commit it" (D-012), not pushed. `git diff --check` clean. `docs/agentic/` not touched.
+
+## I. Open items (none block), in ISS-032
+- P2-T11/T12 must reuse the open task or use `INSERT … ON CONFLICT DO NOTHING`; otherwise a second checkout of a room fails the whole job.
+- No `cancelled` status, and only #4 sets ready, so a task no longer needed stays open. P2-T11..T13 must plan for it.
+- 0010 cannot be applied to a database that already has 2 open tasks for one room (none today).
+- Later: a duplicate-task error → 409 without database details; optional `SET search_path` on guard functions.
+
+## J. Recommendation
+**READY FOR APPROVAL.** Two database rules, 2 tests, no new dependency.

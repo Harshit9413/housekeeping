@@ -257,7 +257,7 @@ class ReadinessRuleSet(HotelOwned, Base):
 
 
 class Task(HotelOwned, Base):
-    """P2-T10 (simple POC): one cleaning task per room. Only agent #4 may set status 'ready' (database trigger, 0009)."""
+    """P2-T10 (simple POC): one open cleaning task per room. Only agent #4 may set status 'ready' (database trigger, 0009)."""
 
     __tablename__ = "tasks"
 
@@ -273,6 +273,8 @@ class Task(HotelOwned, Base):
         ForeignKeyConstraint(["hotel_id", "room_id"], ["rooms.hotel_id", "rooms.id"]),
         ForeignKeyConstraint(["hotel_id", "staff_id"], ["staff.hotel_id", "staff.id"]),
         CheckConstraint(one_of("status", ("pending", "assigned", "ready", "not_ready")), name="status"),
+        # One open task per room (migration 0010).
+        Index("uq_tasks_one_open_per_room", "hotel_id", "room_id", unique=True, postgresql_where=text("status <> 'ready'")),
     )
 
 

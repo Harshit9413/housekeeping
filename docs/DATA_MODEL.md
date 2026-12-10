@@ -106,7 +106,7 @@ Every table also has `id`, `hotel_id` (except `hotels`) and the 4 audit columns.
 
 | Table | Main columns | Source / notes |
 |---|---|---|
-| **tasks** | room_id, task_date, cleaning_type (`departure`, `stayover`, `pickup`, `deep_clean`), status, priority_rank, priority_reason, credits, started_at, done_at, rework_of_task_id, client_action_id | plan §4, §5 #1–#2. **One open task per room per day** with a partial unique index (research C, own recommendation — **Proposal — to decide DM-P2**). **P2-T10 (simple POC, 0009_tasks_and_guards.py) built** a small `tasks` table: room_id, status (`pending`, `assigned`, `ready`, `not_ready`), priority, priority_reason, staff_id, assign_reason; only agent #4 may set `ready` (database trigger). The one-task rule is not built yet (ISS-032). |
+| **tasks** | room_id, task_date, cleaning_type (`departure`, `stayover`, `pickup`, `deep_clean`), status, priority_rank, priority_reason, credits, started_at, done_at, rework_of_task_id, client_action_id | plan §4, §5 #1–#2. **One open task per room per day** with a partial unique index (research C, own recommendation — **Proposal — to decide DM-P2**). **P2-T10 (simple POC, 0009_tasks_and_guards.py) built** a small `tasks` table: room_id, status (`pending`, `assigned`, `ready`, `not_ready`), priority, priority_reason, staff_id, assign_reason; only agent #4 may set `ready` (database trigger). **Migration 0010** adds the one-task rule as **one open task per room** (not per day: the POC table has no task_date), `uq_tasks_one_open_per_room ON tasks (hotel_id, room_id) WHERE status <> 'ready'`; built on the owner's "fix 2 and 3" (2026-12-10). |
 | **assignments** | task_id, staff_id, shift_id, reason, assigned_by_type (`agent` / `user`), assigned_by, is_current, replaced_at | plan §5 #1 ("with a reason"). A reassignment adds a new row and sets the old one `is_current = false`, so history is kept. |
 | **checklists** | task_id (empty = template), template_id, cleaning_type, name | plan §4 R1. Template rows and per-task copies in one table → **Proposal — to decide DM-P3**. |
 | **checklist_items** | checklist_id, label, section (`normal` / `restock`), is_must_do, needs_photo, is_ticked, ticked_by, ticked_at, client_action_id | plan §4 R1, R2, R6; PI-17 (restock = a checklist section — Proposal). |
@@ -246,7 +246,7 @@ All names, emails and PINs are made up. No real guest or staff data. (MASTER_PRO
 | PI-16 | maintenance_teams + staff skills | Proposal — to decide |
 | PI-13 | vector size 512 or 768; embeddings first | Proposal — to decide |
 | DM-P1 | `hotels.ai_daily_limit` (per-hotel AI limit, E §8, M4) | Proposal — to decide |
-| DM-P2 | one open task per room per day (partial unique index) | Proposal — to decide |
+| DM-P2 | one open task per room per day (partial unique index) | Built in the simple POC as one open task per room (migration 0010, owner: "fix 2 and 3", 2026-12-10); "per day" left out (no task_date); owner confirmed "per room is fine" (2026-12-10) |
 | DM-P3 | templates and per-task checklists in one table | Proposal — to decide |
 | DM-P4 | `stock_levels` view = sum of movements | Proposal — to decide |
 | DM-P5 | pms_events table | Proposal — to decide |

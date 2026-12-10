@@ -12,6 +12,7 @@ from sqlalchemy.exc import DBAPIError
 from db import hotel_tx
 from db.events import add_event
 from db.jobs import run_one
+from db.rooms import change_room
 from tests.conftest import owner
 from worker import orchestrator
 from worker.orchestrator import route
@@ -175,3 +176,35 @@ def test_only_agent_4_can_set_ready():
         assert c.execute(text("SELECT status FROM tasks WHERE id = :t"), {"t": t}).scalar_one() == "ready"
     with hotel_tx(h) as c:  # other agents may still edit a task that is already ready
         c.execute(text("UPDATE tasks SET priority = 1 WHERE id = :t"), {"t": t})
+
+
+def test_plain_update_after_change_room_is_refused():
+    """ISS-028 gap closed (P2-T10 fix): each room change must add 1 to version, as change_room does."""
+    h, r = new_room("vacant", "dirty")
+    with pytest.raises(DBAPIError, match="room_status_history"), hotel_tx(h) as c:
+        change_room(c, h, r, "orchestrator", "test", "fake change", condition="clean")
+        c.execute(text("UPDATE rooms SET dnd = true WHERE id = :r"), {"r": r})
+    assert state(h, r)[:2] == (("vacant", "dirty"), [])
+    with hotel_tx(h) as c:  # two proper changes in one step are fine
+        change_room(c, h, r, "orchestrator", "test", "fake change", condition="clean")
+        change_room(c, h, r, "orchestrator", "test", "fake change", dnd=True)
+    assert len(state(h, r)[1]) == 2
+
+
+def test_one_open_task_per_room():
+    """ISS-032 (2): a room has at most one task that is not ready yet."""
+    h, r = new_room("vacant", "dirty")
+    task = text("INSERT INTO tasks (hotel_id, room_id, created_by, updated_by) VALUES (:h, :r, 'test', 'test') RETURNING id")
+    with hotel_tx(h) as c:
+        t = c.execute(task, {"h": h, "r": r}).scalar_one()
+    with pytest.raises(DBAPIError, match="uq_tasks_one_open_per_room"), hotel_tx(h) as c:
+        c.execute(task, {"h": h, "r": r})
+    with hotel_tx(h) as c:  # a not-ready task (rework, D-025) is still open
+        c.execute(text("UPDATE tasks SET status = 'not_ready' WHERE id = :t"), {"t": t})
+    with pytest.raises(DBAPIError, match="uq_tasks_one_open_per_room"), hotel_tx(h) as c:
+        c.execute(task, {"h": h, "r": r})
+    with hotel_tx(h) as c:  # once the task is ready, the room may get a new one
+        c.execute(text("SELECT set_config('app.agent', 'agent:#4', true)"))
+        c.execute(text("UPDATE tasks SET status = 'ready' WHERE id = :t"), {"t": t})
+    with hotel_tx(h) as c:
+        c.execute(task, {"h": h, "r": r})
