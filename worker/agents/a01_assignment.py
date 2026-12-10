@@ -1,0 +1,61 @@
+"""Agent #1 Room Assignment (P2-T12). Code only, no AI. Emits no events.
+
+Gives each waiting (pending) task to a free cleaner, with a reason. Never moves a task already given out.
+Free = a cleaner with a shift today (hotel's own date) that is not absent, and under their limit.
+1 task = 1 credit until PI-15. A cleaner with no limit set gets no work.
+Rework (inspection_failed, D-025): the same cleaner gets the task back if still on shift.
+ponytail: no home-floor preference and no task_assigned event (removed from scope in the approved plan).
+"""
+
+from sqlalchemy import text
+
+TODAY = "(SELECT (now() AT TIME ZONE time_zone)::date FROM hotels WHERE id = :h)"
+ON_SHIFT = (f"s.is_active AND EXISTS (SELECT 1 FROM shifts sh WHERE sh.hotel_id = :h AND sh.staff_id = s.id "
+            f"AND sh.shift_date = {TODAY} AND sh.status <> 'absent')")  # fmt: skip
+FREEST = text(
+    "SELECT id, n, lim FROM ("
+    # n = the cleaner's open tasks (even ones left from yesterday) + tasks they finished today.
+    "  SELECT s.id, s.max_credits_per_shift AS lim, (SELECT count(*) FROM tasks t WHERE t.hotel_id = :h AND t.staff_id = s.id "
+    f"   AND (t.status <> 'ready' OR (t.updated_at AT TIME ZONE (SELECT time_zone FROM hotels WHERE id = :h))::date = {TODAY})) AS n"
+    f"  FROM staff s WHERE s.hotel_id = :h AND s.staff_kind = 'cleaner' AND {ON_SHIFT}) x "
+    "WHERE n < lim ORDER BY n, id LIMIT 1"
+)
+
+
+def give(c, h, task_id, staff_id, why):
+    c.execute(text("UPDATE tasks SET status = 'assigned', staff_id = :s, assign_reason = :why, "
+                   "updated_at = now(), updated_by = 'agent:#1' WHERE hotel_id = :h AND id = :t"),
+              h | {"t": task_id, "s": staff_id, "why": why})  # fmt: skip
+    return {"task_id": str(task_id), "staff_id": str(staff_id), "reason": why}
+
+
+def run(c, hotel_id, ev):
+    h = {"h": hotel_id}
+    # One #1 run per hotel at a time, so two workers can never push one cleaner over their limit.
+    c.execute(text("SELECT pg_advisory_xact_lock(hashtext(:k))"), {"k": f"agent:#1:{hotel_id}"})
+    rework, note, extra = None, "", {}
+    if ev.event_name == "inspection_failed":
+        t = c.execute(text("SELECT id, staff_id FROM tasks WHERE hotel_id = :h AND room_id = :r AND status <> 'ready' FOR UPDATE"),
+                      h | {"r": ev.payload["room_id"]}).one_or_none()  # fmt: skip
+        if t is None:
+            return "needs_review", {"reason": "no open task"}
+        same = t.staff_id and c.execute(text(f"SELECT 1 FROM staff s WHERE s.hotel_id = :h AND s.id = :s AND {ON_SHIFT}"),
+                                        h | {"s": t.staff_id}).first()  # fmt: skip
+        if same:
+            return "ok", {"assigned": [give(c, h, t.id, t.staff_id, "rework after failed inspection")]}
+        rework, note = t.id, ("rework, first cleaner off shift; " if t.staff_id else "rework; ")
+        extra = {"unassigned": {"task_id": str(t.id), "from_staff_id": t.staff_id and str(t.staff_id)}}
+        c.execute(text("UPDATE tasks SET status = 'pending', staff_id = NULL, assign_reason = :why, updated_at = now(), "
+                       "updated_by = 'agent:#1' WHERE hotel_id = :h AND id = :t"),
+                  h | {"t": t.id, "why": note + "waiting for a free cleaner"})  # fmt: skip
+    waiting = c.execute(text("SELECT t.id FROM tasks t JOIN rooms r ON r.hotel_id = t.hotel_id AND r.id = t.room_id "
+                             "WHERE t.hotel_id = :h AND t.status = 'pending' "
+                             "ORDER BY t.priority NULLS LAST, r.floor, length(r.number), r.number FOR UPDATE OF t"),
+                        h).scalars().all()  # fmt: skip
+    done = []
+    for task_id in waiting:
+        s = c.execute(FREEST, h).one_or_none()
+        if s is None:
+            return "needs_review", {"reason": "no cleaner free", "assigned": done, "waiting": len(waiting) - len(done)} | extra
+        done.append(give(c, h, task_id, s.id, (note if task_id == rework else "") + f"fewest tasks today: {s.n} of {s.lim}"))
+    return "ok", {"assigned": done} | extra

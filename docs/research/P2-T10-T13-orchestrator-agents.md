@@ -1,6 +1,6 @@
 # P2-T10 – P2-T13: the Orchestrator and agents #2, #1, #4 (simplified POC plan)
 
-Status: **simplified plan waiting for owner approval** (2026-12-10). No code has been written yet.
+Status: **approved** (D-025). P2-T10, P2-T11, P2-T12 and P2-T13 built (2026-12-10).
 
 - Owner, first: "2.4 Orchestrator and agents #2, #1, #4 (T10–T13) ready to thid plan".
 - Owner, second: review and simplify. "a working demonstration with simple logic and minimum complexity".

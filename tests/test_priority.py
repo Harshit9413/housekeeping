@@ -28,7 +28,7 @@ def test_priority_order_and_reason(flags, expected):
 def tasks(h):
     with hotel_tx(h) as c:
         t = c.execute(text("SELECT id, status, priority, priority_reason FROM tasks")).all()
-        runs = c.execute(text("SELECT agent_name, status, output FROM agent_runs")).all()
+        runs = c.execute(text("SELECT agent_name, status, output FROM agent_runs WHERE agent_name = 'agent:#2' ORDER BY started_at")).all()
     return t, runs
 
 

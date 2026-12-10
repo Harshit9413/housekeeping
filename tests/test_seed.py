@@ -65,12 +65,14 @@ def test_rooms_are_numbered_by_floor(logins):
 
 
 def test_each_hotel_gets_rule_set_version_1_with_all_six_rules_on(logins):
-    """P2-T09, owner's answer 3: seed default is R1–R6 all on."""
+    """P2-T09, owner's answer 3: seed default is R1–R6 all on.
+    P2-T13 (D-025 item 6): version 2 adds R2 (photos) off for the demo; version 1 stays as it was (add-only)."""
+    all_on = {f"R{i}": True for i in range(1, 7)}
     with owner().connect() as c:
         for name in ("Demo Hotel A", "Demo Hotel B"):
-            rows = c.execute(text("SELECT version, rules FROM readiness_rule_sets WHERE hotel_id = :h"),
+            rows = c.execute(text("SELECT version, rules FROM readiness_rule_sets WHERE hotel_id = :h ORDER BY version"),
                              {"h": hotel_id(name)}).all()  # fmt: skip
-            assert [tuple(r) for r in rows] == [(1, {f"R{i}": True for i in range(1, 7)})], name
+            assert [tuple(r) for r in rows] == [(1, all_on), (2, all_on | {"R2": False})], name
 
 
 def test_second_run_changes_nothing(logins):

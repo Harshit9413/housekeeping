@@ -3,6 +3,7 @@ P2-T06: a new event also adds one `event.route` job in the same step; a duplicat
 """
 
 import json
+import uuid
 
 from sqlalchemy import Connection, text
 
@@ -15,7 +16,10 @@ def add_event(c: Connection, hotel_id, name: str, key: str, payload: dict, by: s
     The same key twice in one hotel is skipped quietly (returns False), so the change is not undone.
     A new event also gets one `event.route` job (handler: Orchestrator, P2-T10), so it is routed once.
     payload: IDs only, never a guest name or other personal data.
+    A room_id is saved in one text form (P2-T13 QA F-1: agent #4 matches it as text); a bad one is refused.
     """
+    if "room_id" in payload:
+        payload = payload | {"room_id": str(uuid.UUID(str(payload["room_id"])))}
     row = c.execute(
         text("INSERT INTO events_outbox (hotel_id, event_name, idempotency_key, payload, created_by, updated_by) "
              "VALUES (:h, :n, :k, CAST(:p AS jsonb), :by, :by) "

@@ -1,0 +1,56 @@
+"""Agent #4 Room Readiness (P2-T13). The ONLY code that sets a task to Ready (safety rule 3). Code only, no AI.
+
+Facts come from events (D-025): only events after the room's newest checkout count, only the newest
+cleaning_done, and only an inspection newer than that cleaning_done. R2 (photos) is not gathered in
+Phase 2, so a hotel with R2 on is never ready (safe). Must run LAST in a route: app.agent stays set.
+ponytail: R4 is one open/closed switch per room; per-issue repairs come with agent #6.
+"""
+
+from sqlalchemy import text
+from sqlalchemy.exc import NoResultFound
+
+from db.events import add_event
+from worker.agents.a04_readiness.rules import active_rules, check_ready
+
+NAMES = ("pms.checkout", "cleaning_done", "inspection_passed", "inspection_failed", "repair_requested", "repair_done")
+
+
+def run(c, hotel_id, ev):
+    h = {"h": hotel_id, "r": ev.payload["room_id"]}
+    task = c.execute(text("SELECT id FROM tasks WHERE hotel_id = :h AND room_id = :r AND status <> 'ready' FOR UPDATE"),
+                     h).scalar_one_or_none()  # fmt: skip
+    if task is None:
+        return "needs_review", {"reason": "no open task"}
+    try:
+        rule_set = active_rules(c, hotel_id)
+    except NoResultFound:
+        return "needs_review", {"reason": "no readiness rules"}  # never ready; keep the room change
+
+    done, inspection, repair_open = None, None, False
+    for e in c.execute(text("SELECT event_name, payload FROM events_outbox WHERE hotel_id = :h AND payload->>'room_id' = :r "
+                            "AND event_name = ANY(:n) ORDER BY created_at, id"), h | {"n": list(NAMES)}):  # fmt: skip
+        if e.event_name in ("pms.checkout", "inspection_failed"):
+            done, inspection = None, None  # dirty again: earlier work does not count (ISS-033); a Fail needs a new Finish (D-025)
+        elif e.event_name == "cleaning_done":
+            done, inspection = e.payload, None  # an older inspection does not count
+        elif e.event_name.startswith("inspection_"):
+            inspection = e.event_name
+        else:
+            repair_open = e.event_name == "repair_requested"
+    cond = c.execute(text("SELECT condition FROM rooms WHERE hotel_id = :h AND id = :r"), h).scalar_one()
+    facts = {
+        "R1": (done or {}).get("checklist_ok"),
+        "R3": inspection == "inspection_passed",
+        "R4": not repair_open,
+        "R5": cond not in ("out_of_order", "out_of_service"),
+        "R6": (done or {}).get("restock_ok"),
+    }
+    result = check_ready(rule_set, facts)
+    if result["ready"]:
+        c.execute(text("SELECT set_config('app.agent', 'agent:#4', true)"))  # the Ready guard (migration 0009) checks this
+    c.execute(text("UPDATE tasks SET status = :s, updated_at = now(), updated_by = 'agent:#4' WHERE hotel_id = :h AND id = :t"),
+              {"s": "ready" if result["ready"] else "not_ready", "h": hotel_id, "t": task})  # fmt: skip
+    if result["ready"]:
+        add_event(c, hotel_id, "room_ready", f"room_ready:{task}:{result['version']}",
+                  {"room_id": h["r"], "task_id": str(task), "rule_set_version": result["version"]}, by="agent:#4")  # fmt: skip
+    return "ok", {"task_id": str(task)} | result

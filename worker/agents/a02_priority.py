@@ -29,6 +29,9 @@ def run(c, hotel_id, ev):
              "VALUES (:h, :r, :p, :why, 'agent:#2', 'agent:#2') "
              "ON CONFLICT (hotel_id, room_id) WHERE status <> 'ready' DO UPDATE "
              "SET priority = EXCLUDED.priority, priority_reason = EXCLUDED.priority_reason, "
+             # ISS-033: a task #4 found not ready waits for a cleaner again (#1 takes only pending).
+             "status = CASE WHEN tasks.status = 'not_ready' THEN 'pending' ELSE tasks.status END, "
+             "staff_id = CASE WHEN tasks.status = 'not_ready' THEN NULL ELSE tasks.staff_id END, "
              "updated_at = now(), updated_by = 'agent:#2' RETURNING id"),
         {"h": hotel_id, "r": room_id, "p": n, "why": why},
     ).scalar_one()

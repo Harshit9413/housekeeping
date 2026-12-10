@@ -45,6 +45,10 @@ Template for a new day:
 | P2-T10 QA fixes: one bad job could freeze the queue (now it fails alone); the two guards were too strict (now only check what they must) | One broken agent cannot stop background work; normal edits are not blocked | 4 red tests → green; ISSUES.md ISS-028 fixed, ISS-032 |
 | P2-T10 committed (97cca47, not pushed). Fix round, migration 0010: a sneaky second room change in the same step is now refused; a room can have only one open task | Room history cannot be skipped by mistake; no room gets two cleaning jobs at once | 2 red tests → green; 161 passed; `make check` passed; QA Army 4 × PASS |
 | P2-T11 built (tests first): agent #2 gives each checked-out room one cleaning task with a priority (1 = first) and a reason (early arrival, VIP, departure, late checkout) | Cleaners will get the most urgent rooms first, and everyone can see why | 169 passed; docs/evidence/phase-2/P2-T11-qa-report.md; committed on owner's "commit P2-T11" (not pushed) |
+| P2-T12 built (tests first): agent #1 gives each waiting room to the free cleaner with the fewest tasks (on shift today, under their limit), best room first, with a reason; failed inspection goes back to the same cleaner | The supervisor no longer hands out rooms by hand, and can see why each cleaner got each room | 181 passed; docs/evidence/phase-2/P2-T12-qa-report.md; not committed |
+| P2-T12 QA fix: tasks left from yesterday did not count, so one cleaner could get too many rooms | No cleaner gets more rooms than their limit | 1 red test → green; ISSUES.md ISS-034 |
+| P2-T13 built (tests first): agent #4 Room Readiness. After a cleaning or an inspection it checks the hotel's fixed rules; only then is the room Ready, and the front desk gets one "room ready" message. If not, it lists which rules failed | A room is never called Ready by guesswork; everyone sees exactly what is missing | 194 passed; `make check` passed; docs/evidence/phase-2/P2-T13-qa-report.md; not committed |
+| P2-T13 QA fixes: a Pass after a Fail no longer counts without a new cleaning; a room id written in capitals is no longer missed | A rejected room cannot slip through as Ready | 2 red tests → green; ISSUES.md ISS-035 |
 
 **Problems:** without the PMS link, plan lines 6, 35, 62 and 188 are not met (PI-29). Commit 26bdda0 had 1 failing test; fixed in commit 076e7b6. If migration 0006 already ran on the local database, downgrade to 0005 and upgrade again (ISS-026). Notes for P2-T10 in ISS-027.
 **Waiting on the owner:** P2-T05 approved (2026-12-10); P2-T06 and P2-T07 approved and committed (not pushed); OK to restart the app (`make up`) to see the new worker start; push approval; when to add the PMS link back (PI-29).
@@ -52,6 +56,7 @@ Template for a new day:
 **Next (D-025):** owner reviews the D-025 doc changes. After approval: P2-T10 to P2-T13 built to D-025. No code before that.
 **Next (P2-T10):** owner reviews P2-T10 and says if it may be committed. Then P2-T11 (agent #2, cleaning order) on the owner's go.
 **Next (0010 fixes):** done. Owner: "commit it, per room is fine"; fix round committed. Then P2-T11 on the owner's go.
+**Next (P2-T13):** owner reviews P2-T12 and P2-T13, answers the open questions (ISS-035) and says if they may be committed. Then P2-T14 on the owner's go.
 
 ---
 

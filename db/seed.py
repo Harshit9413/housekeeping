@@ -70,6 +70,7 @@ def seed(db: Session) -> list[tuple[str, str, str, str]]:
                     db.add(Staff(user_id=user.id, display_name=person, staff_kind=kind, **h))
                 logins.append((name, person, login, secret))
         db.add(ReadinessRuleSet(version=1, rules=dict.fromkeys(("R1", "R2", "R3", "R4", "R5", "R6"), True), **h))  # P2-T09
+        db.add(ReadinessRuleSet(version=2, rules=dict.fromkeys(("R1", "R2", "R3", "R4", "R5", "R6"), True) | {"R2": False}, **h))  # P2-T13: no photos yet (D-025)
         db.add(AuditLog(actor_type="system", actor_id="seed", action="seeded", reason="make seed (P1-T07)", **h))
     return logins
 
