@@ -27,7 +27,7 @@
 | P1-T15 | 1 | Code review | lead-reviewer | skipped | — | — | 2026-12-10 | Owner skipped it (D-019) |
 | P1-T16 | 1 | Security review | security-reviewer | skipped | — | — | 2026-12-10 | Owner skipped it (D-019) |
 | P1-T17 | 1 | Update PROGRESS, ISSUES, DECISIONS, session log; Simple Report; STOP for owner's "go" | project-manager | skipped | — | — | 2026-12-10 | Owner skipped it (D-019) |
-| P2-T04 | 2 | Standard events + outbox table | database-engineer | todo | — | — | 2026-12-08 | |
+| P2-T04 | 2 | Standard events + outbox table | database-engineer | done | db/models.py, db/events.py, db/migrations/versions/0004_events_outbox.py, tests/test_events_outbox.py | make test 65 passed; make check passed; QA Army GO (docs/evidence/phase-2/P2-T04-qa-report.md) | 2026-12-10 | Simple POC, five features only (D-022); waiting for owner review and commit approval |
 | P2-T05 | 2 | Job queue and workers (tool depends on X1) | backend-engineer | todo | — | — | 2026-12-08 | |
 | P2-T06 | 2 | Idempotency (same event twice is ignored); catch-up poll removed with 2.1 (D-020) | backend-engineer | todo | — | — | 2026-12-08 | |
 | P2-T07 | 2 | agent_runs log table (X7) | database-engineer | todo | — | — | 2026-12-08 | |

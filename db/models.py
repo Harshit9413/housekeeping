@@ -188,3 +188,20 @@ class Room(HotelOwned, Base):
         CheckConstraint("number <> '' AND number = btrim(number)", name="number"),  # no blank, no edge spaces
         CheckConstraint("version >= 1", name="version"),
     )
+
+
+class EventOutbox(HotelOwned, Base):
+    """P2-T04 (simple POC, D-022): an event saved in the same step as its change. Payload holds IDs only."""
+
+    __tablename__ = "events_outbox"
+
+    event_name: Mapped[str]  # for example pms.checkout, room_ready (docs/EVENTS.md)
+    payload: Mapped[dict] = mapped_column(JSONB, server_default=text("'{}'::jsonb"))
+    idempotency_key: Mapped[str]  # same key twice in one hotel = saved once
+    status: Mapped[str] = mapped_column(server_default="pending")
+
+    __table_args__ = (
+        UniqueConstraint("hotel_id", "idempotency_key"),
+        CheckConstraint(one_of("status", ("pending", "sent", "failed")), name="status"),
+        CheckConstraint("event_name <> '' AND idempotency_key <> ''", name="not_empty"),
+    )

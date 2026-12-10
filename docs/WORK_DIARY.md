@@ -27,10 +27,13 @@ Template for a new day:
 |---|---|---|
 | Phase 1 committed (6e22689) on branch phase-1, with the ISS-021 fix | All Phase 1 work is saved in git | `git log` |
 | Removed sub-phase 2.1 (mock PMS) from Phase 2, as the owner chose | Phase 2 is smaller and simpler | docs/DECISIONS.md D-020 |
+| Phase 1 approved (D-021); Phase 2 started | Phase 2 tasks may now begin | `python3 scripts/check_phases.py` OK |
+| P2-T04 plan (v2, five features only): events table, same-step save, no duplicates, hotel wall, status | Every "something happened" message is saved safely, once, with no guest data | docs/research/P2-T04-events-outbox.md |
+| P2-T04 built (tests first): events_outbox table, add_event helper, hotel wall, status pending/sent/failed | An event is saved in the same step as the change, only once, and each hotel sees only its own | `make test` 65 passed; docs/evidence/phase-2/P2-T04-qa-report.md |
 
-**Problems:** without the PMS link, plan lines 6, 35, 62 and 188 are not met (PI-29). Phase 2 tasks cannot start until Phase 1 is approved (phase gate).
-**Waiting on the owner:** Phase 1 gate approval; push approval; when to add the PMS link back (PI-29).
-**Next:** P2-T04 (events + outbox table): research and plan first, then STOP for "go".
+**Problems:** without the PMS link, plan lines 6, 35, 62 and 188 are not met (PI-29).
+**Waiting on the owner:** review of P2-T04; commit approval; push approval; when to add the PMS link back (PI-29).
+**Next:** P2-T05 (job queue and workers) after the owner's "go".
 
 ---
 

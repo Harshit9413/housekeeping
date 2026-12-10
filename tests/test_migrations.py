@@ -11,7 +11,7 @@ from sqlalchemy.exc import IntegrityError
 
 from tests.conftest import APP_PASSWORD, owner
 
-TABLES = {"hotels", "roles", "users", "staff", "shifts", "audit_log", "rooms"}
+TABLES = {"hotels", "roles", "users", "staff", "shifts", "audit_log", "rooms", "events_outbox"}
 
 
 def add(c, table, **cols):

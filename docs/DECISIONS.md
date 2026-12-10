@@ -206,3 +206,15 @@ Small decisions made by the team. Big ones go to the owner first.
 - **Gate rule:** a task the owner skipped (P1-T15 to P1-T17, D-019) no longer blocks the next phase. scripts/check_phases.py now treats "skipped" like "done" for the gate, with a self-test.
 - **Still open:** CI (P1-T11) has not run on GitHub, because nothing is pushed.
 - **Date:** 2026-12-10
+
+## D-022 — P2-T04 outbox is a simple POC (five features only)
+- **Choice:** the owner asked for a simple POC with only five features and approved the plan ("approved, go ahead", 2026-12-10):
+  1. events table (`events_outbox`);
+  2. outbox: the event is saved in the same database step as the change (`db/events.py` `add_event`);
+  3. no duplicates: UNIQUE(hotel_id, idempotency_key), a repeat is skipped quietly;
+  4. hotel wall (row-level security, as in 0002);
+  5. status only `pending`, `sent`, `failed`.
+- **Not built (differs from DATA_MODEL §3.7):** causation_id, correlation_id, hop_count, attempts, sent_at, last_error; no list of allowed event names; no payload check. No sender, retries, Kafka or PMS link.
+- **Risk kept:** "payload holds IDs only" is a rule in code comments and reviews, not a database check.
+- **Add later if needed:** each missing column is one small migration.
+- **Date:** 2026-12-10
