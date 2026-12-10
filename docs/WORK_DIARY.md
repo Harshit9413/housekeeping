@@ -41,11 +41,14 @@ Template for a new day:
 | P2-T09 built (tests first): readiness rules R1–R6 per hotel, versioned, add-only; only R2 (photos) and R3 (inspection) can be off; seed v1 all on; `check_ready` gives Ready or Not ready + failed rules | A room can be Ready only when every rule of its hotel passes; the rule version is kept (safety rules 3 and 4) | 139 passed; `make check` passed; docs/evidence/phase-2/P2-T09-qa-report.md |
 | P2-T09 QA fix: a rule set missing R2 or R3 was accepted by the database; now refused | A broken rule set can never be saved | 2 red tests → green; ISSUES.md lesson |
 | D-025: the plan cut to one simple demo flow (owner approved all 10 decisions); phases 4–6 LATER; new P3-T18–T20; P2-T17 merged into P2-T16 | The project stays a small POC; every LATER task keeps its number so nothing is lost | docs/DECISIONS.md D-025, PLAN_ISSUES.md PI-30; `python3 scripts/check_phases.py` OK |
+| P2-T10 built (tests first): the Orchestrator. 4 events (checkout, cleaning done, inspection passed, inspection failed) change the room, each with a history row; tasks table; only agent #4 may set Ready; a room change without history is refused | Every room change follows one fixed path and is written down; no event can hide an Out of order room | 159 passed; `make check` passed; docs/evidence/phase-2/P2-T10-qa-report.md |
+| P2-T10 QA fixes: one bad job could freeze the queue (now it fails alone); the two guards were too strict (now only check what they must) | One broken agent cannot stop background work; normal edits are not blocked | 4 red tests → green; ISSUES.md ISS-028 fixed, ISS-032 |
 
 **Problems:** without the PMS link, plan lines 6, 35, 62 and 188 are not met (PI-29). Commit 26bdda0 had 1 failing test; fixed in commit 076e7b6. If migration 0006 already ran on the local database, downgrade to 0005 and upgrade again (ISS-026). Notes for P2-T10 in ISS-027.
 **Waiting on the owner:** P2-T05 approved (2026-12-10); P2-T06 and P2-T07 approved and committed (not pushed); OK to restart the app (`make up`) to see the new worker start; push approval; when to add the PMS link back (PI-29).
 **Next:** P2-T09 approved and committed (not pushed). Local demo DB reset (ISS-030); owner runs `make seed`. Then P2-T10 (Orchestrator) on the approved simple plan. P2-T08 approved and committed (a824ad8, not pushed).
 **Next (D-025):** owner reviews the D-025 doc changes. After approval: P2-T10 to P2-T13 built to D-025. No code before that.
+**Next (P2-T10):** owner reviews P2-T10 and says if it may be committed. Then P2-T11 (agent #2, cleaning order) on the owner's go.
 
 ---
 

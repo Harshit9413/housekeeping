@@ -256,6 +256,26 @@ class ReadinessRuleSet(HotelOwned, Base):
     )
 
 
+class Task(HotelOwned, Base):
+    """P2-T10 (simple POC): one cleaning task per room. Only agent #4 may set status 'ready' (database trigger, 0009)."""
+
+    __tablename__ = "tasks"
+
+    room_id: Mapped[uuid.UUID]
+    status: Mapped[str] = mapped_column(server_default="pending")
+    priority: Mapped[int | None]  # set by agent #2 (P2-T11)
+    priority_reason: Mapped[str | None]
+    staff_id: Mapped[uuid.UUID | None]  # set by agent #1 (P2-T12)
+    assign_reason: Mapped[str | None]
+
+    __table_args__ = (
+        # Same-hotel rule: a task can only point at a room and a staff member of its own hotel.
+        ForeignKeyConstraint(["hotel_id", "room_id"], ["rooms.hotel_id", "rooms.id"]),
+        ForeignKeyConstraint(["hotel_id", "staff_id"], ["staff.hotel_id", "staff.id"]),
+        CheckConstraint(one_of("status", ("pending", "assigned", "ready", "not_ready")), name="status"),
+    )
+
+
 class EventOutbox(HotelOwned, Base):
     """P2-T04 (simple POC, D-022): an event saved in the same step as its change. Payload holds IDs only."""
 

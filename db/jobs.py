@@ -40,6 +40,7 @@ def run_one(handlers: dict) -> bool:
             c.execute(text("SAVEPOINT job"))  # undo point: only the handler's changes are undone on error
             try:
                 handlers[kind](c, hotel_id, payload)
+                c.execute(text("SET CONSTRAINTS ALL IMMEDIATE"))  # run commit-time checks (room history) inside the undo point
                 c.execute(text("RELEASE SAVEPOINT job"))  # fails if the handler hid a DB error
                 status = "done"
             except Exception as e:
