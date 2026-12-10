@@ -37,14 +37,13 @@ def run_one(handlers: dict) -> bool:
         kind, payload = c.execute(text("SELECT kind, payload FROM jobs WHERE id = :id"), {"id": job_id}).one()
         status = "failed"
         if kind in handlers:
-            sp = c.begin_nested()  # undo point: only the handler's changes are undone on error
+            c.execute(text("SAVEPOINT job"))  # undo point: only the handler's changes are undone on error
             try:
                 handlers[kind](c, hotel_id, payload)
-                sp.commit()
+                c.execute(text("RELEASE SAVEPOINT job"))  # fails if the handler hid a DB error
                 status = "done"
             except Exception as e:
-                if sp.is_active:
-                    sp.rollback()  # also clears a DB error the handler swallowed, so the queue is not blocked
+                c.execute(text("ROLLBACK TO SAVEPOINT job"))  # clears that error too, so the queue is not blocked
                 structlog.get_logger().warning("job_failed", job_id=str(job_id), kind=kind, error=type(e).__name__)
         else:
             structlog.get_logger().warning("job_failed", job_id=str(job_id), kind=kind, error="unknown kind")

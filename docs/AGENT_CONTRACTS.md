@@ -340,6 +340,6 @@ From docs/EVENTS.md ("What the Orchestrator does next"). Shown here so each agen
 | AC-P5 | webhook timestamp tolerance (research D suggests 5 minutes) | Proposal — to decide |
 | PI-02, PI-04, PI-07, PI-08, PI-11, PI-12, PI-13, PI-15, PI-16 | see docs/PLAN_ISSUES.md | Proposal — to decide |
 | DM-P1, DM-P5, DM-P6, DM-P10 | AI limit column, pms_events, processed_events, failed write-backs (docs/DATA_MODEL.md) | Proposal — to decide |
-| X1 | Redis or Postgres queue — contracts here work with either | Owner decides |
+| X1 | Redis or Postgres queue — contracts here work with either | Decided: Postgres jobs table (D-023) |
 | X2 | AI provider — sets the cost of AI agents | Owner decides |
 | P7 | Apaleo as first real PMS test system | Proposal — to decide |

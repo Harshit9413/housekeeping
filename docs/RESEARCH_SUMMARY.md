@@ -97,7 +97,7 @@ Research files:
 
 | # | Conflict | Side A | Side B | Proposal — to decide |
 |---|---|---|---|---|
-| X1 | Redis | Plan §6 and devops-engineer file | D, P3: drop it, use Postgres | Owner decides. |
+| X1 | Redis | Plan §6 and devops-engineer file | D, P3: drop it, use Postgres | Decided: Postgres jobs table (D-023). |
 | X2 | AI provider | MASTER_PROMPT §9: Anthropic adapter first (paid). Plan §10 decision 4 is open and names no provider. | E, P5: local model (free) | Owner decides. Note: P5 needs a local model tool, which is on hold by D-005. |
 | X3 | Seed data | database-engineer: 1 hotel | G: 2 hotels (to test that hotels can't see each other) | 2 hotels. |
 | X4 | Test folder | Playwright default `tests/` | Master prompt `tests/e2e/` | Keep `tests/e2e/`, set it in the Playwright config. |

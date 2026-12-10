@@ -54,12 +54,18 @@ Only the empty worker stub was replaced, as the approved plan says. No endpoint,
 3. TECH_STACK.md row "Procrastinate or PgQueuer — to decide" → "Not chosen (D-023)".
 4. PROGRESS.md row updated.
 
+**Second QA round (after approval, 2026-12-10):** qa-verifier PASS (77 passed), database PASS (0 drift; 4 minor notes), security PASS (4 minor notes), lead pass with doc fixes, senior-qa-tester GO with one MAJOR. Fixed, tests first (both failed first):
+5. **MAJOR — one buggy handler could freeze the queue for every hotel.** If a handler hid a database error, the undo point was never undone, so marking the job failed also broke and the job stayed `pending` forever. `run_one` now uses plain `SAVEPOINT` / `RELEASE` / `ROLLBACK TO SAVEPOINT`, so the job ends as `failed`. Test: `test_handler_that_hides_a_db_error_is_failed_and_does_not_block_the_queue`.
+6. A handler that switched hotel left its job `pending` (re-run forever). `run_one` sets the job's hotel again before marking it. Test: `test_handler_that_switches_hotel_still_gets_its_job_marked`.
+7. Stale "X1 open" lines fixed in DATA_MODEL, API_SPEC, AGENT_CONTRACTS, RESEARCH_SUMMARY, TRACEABILITY, TEST_PLAN and the research doc header.
+
 ## E. Automated tests
 
 | Command | Result |
 |---|---|
 | `sg docker -c "make check"` (after fixes) | ALL RUN CHECKS PASSED (lint, format, typecheck: NOT AVAILABLE; docker build: SKIPPED) |
 | `sg docker -c "uv run pytest -q"` (after fixes) | 77 passed, 0 failed, 0 skipped |
+| Re-check after the second QA round, 2026-12-10 (shared tree, also holds the other session's P2-T06/T07 work) | `make check` ALL RUN CHECKS PASSED; `pytest -q` 87 passed, 0 failed, 0 skipped; `tests/test_jobs.py` 14 passed (the 2 new tests were already in commit 26bdda0) |
 | migration up → down 0004 → up (qa-verifier, throwaway db) | table, policy and `next_job()` gone at 0004, back at head |
 | `python3 scripts/check_phases.py` | OK |
 | `git diff --check` | clean |
@@ -85,7 +91,7 @@ Branch phase-2. Not committed, not pushed (D-012). `git diff --check` clean. `do
 
 1. `make up` with the new worker settings not yet run (the owner's app is running; a rebuild restarts it). Check: `make up`, then the worker log shows `worker_started`.
 2. A job that keeps crashing the worker is picked again forever (no attempts count) — D-023 risk kept.
-3. `run_one` does not check that the final status update changed 1 row; a handler that switches hotel would leave its job pending forever. Rule for handlers: never call `set_hotel`.
+3. ~~A handler that switches hotel leaves its job pending~~ — fixed in the second round (item 5–6 in D). Handlers that call `commit()` or `rollback()` themselves are still not guarded: rule for handlers, never do that.
 4. No status index and no clean-up of finished jobs (`ponytail:` comment in 0005).
 5. Each agent must ship its handler in the same change as its first `add_job`, or its jobs end as `failed`.
 6. Not in repo tests: worker crash mid-job leaves the job pending (reviewers checked by reading the code).

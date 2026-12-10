@@ -125,7 +125,7 @@ Planned code folders (TR-P1): `api/routers/<group>.py`, `worker/orchestrator/`, 
 | 190 | PostgreSQL, hotel_id on every row, pgvector | DM §1–6 | — | — | P1-T04, P1-T06 (1.2, 1.3) | db/migrations/ | test_rls_raw_sql_hides_other_hotel |
 | 191 | Photo files outside the DB; DB keeps only a link | DM §1, UI §1.5 | F2, F3 | E-03, T-03 | P3-T04 (3.2) | api/ (file storage) | test_no_bytea_or_image_columns; test_stored_photo_has_no_gps_exif; offline-photo.spec.ts ("photos pending" is a Proposal, UI §1) |
 | 192 | AI gateway: model, limits, cost, fake mode | ARCH §1, TS | F2, F3 | M-11 | P4-T01, P4-T11 (4.1) | worker/ai_gateway/ | test_agent_run_logged_with_cost |
-| 193 | Redis: queue, cache, live updates (queue store is X1 — open) | TS, API §6 | — | S-02 | P1-T02 (1.1); P2-T05 (2.2) | docker-compose, worker/ | live-board.spec.ts |
+| 193 | Redis: queue, cache, live updates (queue store: Postgres jobs table, D-023) | TS, API §6 | — | S-02 | P1-T02 (1.1); P2-T05 (2.2) | docker-compose, worker/, db/jobs.py, db/migrations/versions/0005_jobs.py | live-board.spec.ts; tests/test_jobs.py |
 | 194 | Notifications: live updates; optional web push | API §6, UI §1.3 | — | S-02, F-01 | P3-T09 (3.4) | api/ (SSE) | live-board.spec.ts; live-reconnect.spec.ts |
 | 195 | Monitoring: logs, errors, timings, AI cost per hotel | ARCH §5 | — | M-11 | P1-T08 (1.2); P4-T01 (4.1) | api/logs.py, api/main.py, worker/__main__.py (P1-T08 built) | tests/test_logs.py: test_logs_have_no_guest_names, test_each_request_has_one_id_in_header_and_logs |
 | 196 | Times in UTC, shown in hotel time zone; text in translation files | UI §1.4, DM §3.1 | — | A-01 | P7-T01, P7-T02 (7.1) | web/src/i18n/ | i18n.spec.ts |

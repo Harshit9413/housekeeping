@@ -1,6 +1,6 @@
 # P2-T05 — Job queue and workers: plan (simple POC)
 
-Date: 2026-12-10 · Risk: Major (database, worker, X1 decision) · Status: waiting for owner approval
+Date: 2026-12-10 · Risk: Major (database, worker, X1 decision) · Status: approved by owner ("a+go", X1 = A); built in P2-T05 (D-023)
 
 Sources: docs/research/D-backend.md §4 (queue options, fetched 2026-12-07), plan §6 line 189/193, D-008, D-022.
 No new web research: D §4 already compares the options.

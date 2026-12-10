@@ -256,4 +256,4 @@ All names, emails and PINs are made up. No real guest or staff data. (MASTER_PRO
 | DM-P9 | admin per hotel vs cross-hotel admin | Proposal — to decide |
 | DM-P10 | `events_outbox.status` + `last_error` hold failed PMS write-backs (`pms_writeback_failed`) | Proposal — to decide |
 | PI-11 | photos with a person are deleted, not stored (no flag column) | Proposal — to decide |
-| X1, X2 | queue and AI provider | Owner decides |
+| X1, X2 | queue and AI provider | X1 decided: Postgres jobs table (D-023). X2: owner decides |

@@ -309,7 +309,7 @@ Supervisor screen for failed writes: `GET /api/v1/pms/writeback-failures` (M, S)
 |---|---|
 | Login by cookie (EventSource cannot send headers). | research F, MDN |
 | Each message has an `id`. On reconnect the browser sends `Last-Event-ID` to resume. | research F (FastAPI SSE) |
-| **Proposal — to decide (depends on X1, open):** the server uses Postgres NOTIFY only as a **"wake up" signal**. NOTIFY is sent only after commit, must be under 8,000 bytes, and is lost if nobody listens. So the message says *what changed* (for example `room 304`), and the screen **re-reads** the data. | research F |
+| **Proposal — to decide (X1 now decided: Postgres, D-023):** the server uses Postgres NOTIFY only as a **"wake up" signal**. NOTIFY is sent only after commit, must be under 8,000 bytes, and is lost if nobody listens. So the message says *what changed* (for example `room 304`), and the screen **re-reads** the data. | research F |
 | Only the user's own hotel. Staff get only their own tasks. | §2.3, plan §3 |
 | HTTP/1.1 allows 6 connections per site. Use HTTP/2, or one stream per tab. | research F |
 | Cloudflare Quick Tunnels do not support SSE; a named tunnel is needed for the demo. | research F; hosting is plan §10 decision 9 (open) |
@@ -347,4 +347,4 @@ Message types (**Proposal — to decide (API-P6)**): `room.changed`, `task.chang
 | API-P11 | AI route paths (staff intake, voice note) |
 | PI-03, PI-04, PI-06, PI-07, PI-08, PI-09, PI-13 | See PLAN_ISSUES.md |
 | B-Q11 | Apaleo webhook signing |
-| X1 | Redis or Postgres queue (affects the worker, not the paths) |
+| X1 | Decided: Postgres jobs table, no Redis (D-023). Affects the worker, not the paths |
