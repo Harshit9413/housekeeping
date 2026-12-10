@@ -36,9 +36,10 @@ Template for a new day:
 | ISS-042 fixed: the manager card's "Ready" change was missed in the copy; copied again | The manager sees "Ready · Cleaner A1" when agent #4 decides | `make test`: 210 passed; `make e2e`: 20 passed; P3-T13-7-manager-ready-phone.png |
 | Phase 3 test report (P3-T14) and combined review with the QA Army (P3-T15) | One place to see what passed and what is still open | docs/evidence/phase-3/TEST_REPORT.md, P3-T15-qa-report.md |
 | ISS-044 fixed: Pass refused while restock is open (D-031). ISS-045 fixed: the success message gets keyboard focus | No room gets stuck; keyboard and screen-reader users hear the result | `make test`: 211 passed; `make e2e`: 20 passed; QA Army re-run |
+| Saved on branch phase-3-main (7cc14e7). Compared the other session's fix in the old phase-3 worktree, saved its useful parts, then deleted the nextjs and phase-3 worktrees and the phase-3 branch | One main folder; nothing useful lost | docs/investigations/ISS-046.md and its patches; `git worktree list` |
 
-**Problems:** one flaky Log out step in an old browser test (ISS-038, fixed in the test). The evidence run in the worktree rewrote 6 Phase 1 screenshots; those were not copied to the main folder. Open: ISS-043 (one Phase 1 browser test failed once, then passed). ISS-044 and ISS-045 fixed.
-**Waiting on the owner:** the owner's own Chrome test; which branch name to save on (phase-3 is in use by the worktree); approval to commit; when to delete the extra worktrees.
+**Problems:** one flaky Log out step in an old browser test (ISS-038, fixed in the test). The evidence run in the worktree rewrote 6 Phase 1 screenshots; those were not copied to the main folder. Open: ISS-043 (one Phase 1 browser test failed once, then passed). ISS-044 and ISS-045 fixed. New: ISS-046 (Fail after Ready is refused, against D-026 F-2).
+**Waiting on the owner:** the owner's own Chrome test; whether to fix ISS-046; whether to delete the agentic worktree (other session); approval to commit today's doc changes.
 **Next:** owner's Chrome test, then the Phase 3 gate.
 
 ## 2026-12-10 — Phase 2

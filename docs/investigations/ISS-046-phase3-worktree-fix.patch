@@ -1,0 +1,359 @@
+# ISS-046: the other session's ISS-039 fix from the phase-3 worktree (uncommitted, 17:35-18:07, 2026-12-10).
+# Saved before the worktree was deleted. NOT applied. Old side = main folder (phase-3-main), new side = worktree.
+# Its frontend was still the Vite version: only the parts below matter.
+--- a/api/tasks.py
++++ b/api/tasks.py
+@@ -102,33 +102,40 @@
+                    "checklist_ok": True, "restock_ok": body.restocked}, by=str(me.user_id))  # fmt: skip
+ 
+ 
++# The room's newest task only: an older task of the same room can never be inspected again.
++NEWEST = "NOT EXISTS (SELECT 1 FROM tasks n WHERE n.hotel_id = t.hotel_id AND n.room_id = t.room_id AND n.id > t.id)"
++LAST_DONE = ("SELECT e.id, (e.payload->>'restock_ok')::boolean AS restock_ok FROM events_outbox e "
++             "WHERE e.event_name = 'cleaning_done' AND e.payload->>'task_id' = t.id::text "
++             "ORDER BY e.created_at DESC, e.id DESC LIMIT 1")
++
++
+ @router.get("/inspections")
+ def to_inspect(me: Me = Depends(require(*INSPECTORS))) -> list[dict]:
+-    """S-03: rooms cleaned (condition Clean) whose task is still open = waiting for a Pass or a Fail."""
++    """S-03: rooms waiting for a Pass or a Fail (condition Clean, task open), and rooms passed but still Not ready
++    (condition Inspected, e.g. restock not ticked): those can only be failed, so they go back to the cleaner (ISS-039)."""
+     with hotel_tx(me.hotel_id) as c:
+-        rows = c.execute(text(f"SELECT t.id, t.priority_reason, {ROOM}, s.display_name AS cleaner FROM tasks t {JOIN}"
+-                              f"WHERE t.status <> 'ready' AND r.condition = 'clean' {ORDER}")).mappings()  # fmt: skip
++        rows = c.execute(text(f"SELECT t.id, t.priority_reason, {ROOM}, s.display_name AS cleaner, d.restock_ok, "
++                              f"r.condition = 'inspected' AS passed FROM tasks t {JOIN} CROSS JOIN LATERAL ({LAST_DONE}) d "
++                              f"WHERE {NEWEST} AND ((r.condition = 'clean' AND t.status <> 'ready') "
++                              f"OR (r.condition = 'inspected' AND t.status = 'not_ready')) {ORDER}")).mappings()  # fmt: skip
+         return [dict(r) for r in rows]
+ 
+ 
+ def inspect(task_id, me: Me, passed: bool) -> None:
++    """Pass: a Clean room whose task is open. Fail: also a passed room (Inspected), Not ready or Ready, so a person
++    can always send a room back (ISS-039). Only the room's newest task, and only after this task's Finish."""
++    rule = "r.condition = 'clean' AND t.status <> 'ready'" if passed else "r.condition IN ('clean', 'inspected')"
+     with hotel_tx(me.hotel_id) as c:
+-        t = c.execute(text("SELECT t.id, t.room_id FROM tasks t JOIN rooms r ON r.hotel_id = t.hotel_id AND r.id = t.room_id "
+-                           "WHERE t.id = :t AND t.status <> 'ready' AND r.condition = 'clean' FOR UPDATE OF t, r"),
+-                      {"t": task_id}).first()  # fmt: skip
+-        if t is None:
+-            raise fail(404, "NOT_FOUND", "No room waiting for inspection.")
+-        done = c.execute(text("SELECT id, payload->>'restock_ok' AS restock FROM events_outbox WHERE event_name = 'cleaning_done' "
+-                              "AND payload->>'task_id' = :t ORDER BY created_at DESC, id DESC LIMIT 1"), {"t": str(t.id)}).first()  # fmt: skip
+-        if done is None:  # the room is Clean, but not through this task's Finish
++        t = c.execute(text(f"SELECT t.id, t.room_id, r.condition, d.id AS done_id FROM tasks t "
++                           f"JOIN rooms r ON r.hotel_id = t.hotel_id AND r.id = t.room_id CROSS JOIN LATERAL ({LAST_DONE}) d "
++                           f"WHERE t.id = :t AND {rule} AND {NEWEST} FOR UPDATE OF t, r"), {"t": task_id}).first()  # fmt: skip
++        if t is None:  # no such task, another hotel's, an old one, or the room is not Clean through this task's Finish
+             raise fail(404, "NOT_FOUND", "No room waiting for inspection.")
+-        done_id = done.id
+-        # ISS-044 (owner): no Pass while restocking is open, or agent #4 (R6) would leave the room stuck at Not ready.
+-        if passed and done.restock != "true":
+-            raise fail(409, "RESTOCK_OPEN", "Restocking is not done. Fail the room so the cleaner can restock.")
+-        # One inspection per cleaning: a second Pass or Fail on the same cleaning is refused.
++        # One inspection per cleaning while the room is Clean: Pass and Fail share the key, so only one counts even
++        # before the worker runs. A Fail after a Pass (room Inspected) has its own key: one per cleaning.
+         name = "inspection_passed" if passed else "inspection_failed"
+-        if not add_event(c, me.hotel_id, name, f"inspection:{done_id}", {"room_id": t.room_id, "task_id": str(t.id)},
++        key = "fail" if t.condition == "inspected" else "inspection"
++        if not add_event(c, me.hotel_id, name, f"{key}:{t.done_id}", {"room_id": t.room_id, "task_id": str(t.id)},
+                          by=str(me.user_id)):  # fmt: skip
+             raise fail(409, "ALREADY_INSPECTED", "This cleaning was already inspected.")
+ 
+--- a/web/src/Supervisor.tsx
++++ b/web/src/Supervisor.tsx
+@@ -3,13 +3,17 @@
+ import { api, errorKey } from './api'
+ import { Alert, big, Done, Flags, useLoad, usePending, type RoomFlags } from './ui'
+ 
+-type Waiting = RoomFlags & { id: string; number: string; floor: number; cleaner: string; priority_reason: string | null }
++type Waiting = RoomFlags & {
++  id: string; number: string; floor: number; cleaner: string; priority_reason: string | null
++  restock_ok: boolean | null; passed: boolean // passed = Pass given, but not Ready: only Fail is left (ISS-039)
++}
++const key = (r: Waiting) => `${r.id}:${r.passed}` // a passed room comes back as a new card
+ 
+ /** P3-T09 + P3-T18: rooms waiting for inspection (refreshes every 10 s), and Pass / Fail. A person decides, no AI. */
+ export default function Supervisor() {
+   const { t } = useTranslation()
+   const { data, error, load } = useLoad<Waiting[]>('/inspections')
+-  const { pending, add } = usePending(data?.map((r) => r.id))
++  const { pending, add } = usePending(data?.map(key))
+   const [msg, setMsg] = useState('')
+   const [err, setErr] = useState('')
+   const [busy, setBusy] = useState(false)
+@@ -21,7 +25,7 @@
+     setMsg('')
+     try {
+       await api(`/tasks/${r.id}/${passed ? 'pass' : 'fail'}`, {})
+-      add(r.id)
++      add(key(r))
+       setMsg(t(passed ? 'inspect.passed' : 'inspect.failed', { number: r.number, cleaner: r.cleaner }))
+       setTimeout(load, 2000) // the worker needs about a second to move the room
+     } catch (e) {
+@@ -31,7 +35,7 @@
+     }
+   }
+ 
+-  const rows = data?.filter((r) => !pending.includes(r.id))
++  const rows = data?.filter((r) => !pending.includes(key(r)))
+   return (
+     <section className="space-y-3">
+       <h2 className="text-xl font-bold">{t('inspect.title')}</h2>
+@@ -41,13 +45,15 @@
+       {rows?.length === 0 && <p className="rounded-lg bg-slate-100 p-3">{t('inspect.none')}</p>}
+       <ul className="grid gap-3 md:grid-cols-2">
+         {rows?.map((r) => (
+-          <li key={r.id} className="space-y-2 rounded-lg border-2 border-slate-500 p-3">
++          <li key={key(r)} className="space-y-2 rounded-lg border-2 border-slate-500 p-3">
+             <p className="text-2xl font-bold">{t('room', { number: r.number })}</p>
+             <p>{t('inspect.cleanedBy', { name: r.cleaner })}</p>
+             <Flags room={r} />
++            {!r.restock_ok && <p className="rounded border border-red-700 bg-red-50 px-2 font-semibold text-red-800">{t('inspect.notRestocked')}</p>}
++            {r.passed && <p className="font-semibold">{t('inspect.notReady')}</p>}
+             <div className="grid grid-cols-2 gap-3">
+-              <button className={`${big} bg-green-800 text-white`} aria-disabled={busy} onClick={() => decide(r, true)}
+-                      aria-label={t('inspect.passRoom', { number: r.number })}>✓ {t('inspect.pass')}</button>
++              {!r.passed && <button className={`${big} bg-green-800 text-white`} aria-disabled={busy} onClick={() => decide(r, true)}
++                      aria-label={t('inspect.passRoom', { number: r.number })}>✓ {t('inspect.pass')}</button>}
+               <button className={`${big} bg-red-700 text-white`} aria-disabled={busy} onClick={() => decide(r, false)}
+                       aria-label={t('inspect.failRoom', { number: r.number })}>✗ {t('inspect.fail')}</button>
+             </div>
+--- a/web/src/locales/en.json
++++ b/web/src/locales/en.json
+@@ -55,7 +55,6 @@
+     "CHECKLIST_OPEN": "Tick every Must do item before you press Finish.",
+     "ALREADY_INSPECTED": "Someone already inspected this room.",
+     "ALREADY_VACANT": "This room is already empty.",
+-    "RESTOCK_OPEN": "Restocking is not done. Press Fail so the cleaner can restock.",
+     "UNKNOWN": "Something went wrong. Try again."
+   },
+   "room": "Room {{number}}",
+@@ -125,7 +124,9 @@
+     "passRoom": "Pass room {{number}}",
+     "failRoom": "Fail room {{number}}",
+     "passed": "Room {{number}} passed.",
+-    "failed": "Room {{number}} failed. It goes back to {{cleaner}}."
++    "failed": "Room {{number}} failed. It goes back to {{cleaner}}.",
++    "notRestocked": "Not restocked",
++    "notReady": "Passed, but not Ready. Press Fail to send it back to the cleaner."
+   },
+   "rooms": {
+     "title": "All rooms",
+--- a/tests/test_tasks_api.py
++++ b/tests/test_tasks_api.py
+@@ -10,6 +10,7 @@
+ from api import auth
+ from db import hotel_tx
+ from db.jobs import run_one
++from db.rooms import change_room
+ from tests.conftest import owner
+ from tests.test_auth import PASSWORD, add, client, hotel, login, pin_login  # noqa: F401 (fixture)
+ from tests.test_orchestrator import empty_queue  # noqa: F401 (fixture)
+@@ -115,36 +116,9 @@
+     me.post(f"{API}/tasks/{tid}/start")
+     me.post(f"{API}/tasks/{tid}/finish", json={"done": MUST})
+     work()
+-    sup = login(h["supervisor"])
+-    r = sup.post(f"{API}/tasks/{tid}/pass")  # ISS-044: Pass is refused, so the room cannot get stuck
+-    assert (r.status_code, r.json()["code"]) == (409, "RESTOCK_OPEN")
+-    assert [t["id"] for t in sup.get(f"{API}/inspections").json()] == [tid]  # still waiting
+-    assert sup.post(f"{API}/tasks/{tid}/fail").status_code == 204  # back to the cleaner to restock
+-    work()
+-    me.post(f"{API}/tasks/{tid}/start")
+-    assert me.post(f"{API}/tasks/{tid}/finish", json={"done": MUST, "restocked": True}).status_code == 204
++    login(h["supervisor"]).post(f"{API}/tasks/{tid}/pass")
+     work()
+-    assert sup.post(f"{API}/tasks/{tid}/pass").status_code == 204
+-    work()
+-    assert task_status(h, "102") == "ready"
+-
+-
+-def test_newest_finish_decides_restock(h):
+-    checkout(h, "102")
+-    me = cleaner(h)
+-    tid = me.get(f"{API}/tasks/mine").json()[0]["id"]
+-    me.post(f"{API}/tasks/{tid}/start")
+-    me.post(f"{API}/tasks/{tid}/finish", json={"done": MUST, "restocked": True})
+-    work()
+-    sup = login(h["supervisor"])
+-    assert sup.post(f"{API}/tasks/{tid}/fail").status_code == 204
+-    work()
+-    me.post(f"{API}/tasks/{tid}/start")
+-    me.post(f"{API}/tasks/{tid}/finish", json={"done": MUST})  # second Finish: restock left unticked
+-    work()
+-    r = sup.post(f"{API}/tasks/{tid}/pass")  # the old ticked Finish must not count
+-    assert (r.status_code, r.json()["code"]) == (409, "RESTOCK_OPEN")
+-    assert sup.post(f"{API}/tasks/{tid}/fail").status_code == 204
++    assert task_status(h, "102") == "not_ready"  # R6 failed
+ 
+ 
+ def test_checkout_twice_and_bad_input(h):
+@@ -177,7 +151,6 @@
+     assert login(h["front_desk"]).get(f"{API}/rooms").status_code == 403
+     assert login(h["supervisor"]).post(f"{API}/rooms/{h['101']}/checkout").status_code == 403
+     assert login(h["manager"]).post(f"{API}/tasks/{tid}/start").status_code == 403
+-    assert cleaner(h).post(f"{API}/tasks/{tid}/pass").status_code == 403  # a cleaner cannot pass own work
+     assert client().get(f"{API}/tasks/mine").status_code == 401
+     # another hotel's manager and supervisor see nothing of this hotel
+     other = other_hotel()
+@@ -197,3 +170,76 @@
+     assert cl.get(f"{API}/tasks/mine").json() == []
+     assert cl.get(f"{API}/tasks/{tid}").status_code == 404
+     assert cl.post(f"{API}/tasks/{tid}/start").status_code == 404
++
++
++def clean_once(h, room, restocked):
++    """Checkout, then the cleaner does Start and Finish. Returns the task id."""
++    checkout(h, room)
++    me = cleaner(h)
++    tid = me.get(f"{API}/tasks/mine").json()[0]["id"]
++    me.post(f"{API}/tasks/{tid}/start")
++    assert me.post(f"{API}/tasks/{tid}/finish", json={"done": MUST, "restocked": restocked}).status_code == 204
++    work()
++    return tid
++
++
++def waiting(sup):
++    return [(w["number"], w["restock_ok"], w["passed"]) for w in sup.get(f"{API}/inspections").json()]
++
++
++def test_fail_is_the_way_out_after_not_ready_and_after_ready(h):
++    """ISS-039: a passed room that stays Not ready (restock unticked) or is Ready can still be failed."""
++    tid = clean_once(h, "102", restocked=False)
++    sup, me = login(h["supervisor"]), cleaner(h)
++    assert waiting(sup) == [("102", False, False)]  # the card shows "Not restocked"
++    assert sup.post(f"{API}/tasks/{tid}/pass").status_code == 204
++    work()
++    assert task_status(h, "102") == "not_ready"  # R6 failed
++    assert waiting(sup) == [("102", False, True)]  # still listed: passed, but not Ready
++    assert sup.post(f"{API}/tasks/{tid}/pass").status_code == 404  # only Fail is left
++    assert sup.post(f"{API}/tasks/{tid}/fail").status_code == 204
++    assert sup.post(f"{API}/tasks/{tid}/fail").json()["code"] == "ALREADY_INSPECTED"  # one Fail per cleaning
++    work()
++    assert [(t["id"], t["status"]) for t in me.get(f"{API}/tasks/mine").json()] == [(tid, "assigned")]  # same cleaner
++    me.post(f"{API}/tasks/{tid}/start")
++    me.post(f"{API}/tasks/{tid}/finish", json={"done": MUST, "restocked": True})
++    work()
++    assert waiting(sup) == [("102", True, False)]
++    assert sup.post(f"{API}/tasks/{tid}/pass").status_code == 204
++    work()
++    assert task_status(h, "102") == "ready"
++    assert waiting(sup) == []
++    # A Fail after Ready takes Ready away and sends the room back.
++    assert sup.post(f"{API}/tasks/{tid}/fail").status_code == 204
++    work()
++    assert task_status(h, "102") == "assigned"
++    assert [t["id"] for t in me.get(f"{API}/tasks/mine").json()] == [tid]
++
++
++def test_fail_refused_on_an_old_task(h):
++    old = clean_once(h, "101", restocked=True)
++    sup = login(h["supervisor"])
++    sup.post(f"{API}/tasks/{old}/pass")
++    work()
++    assert task_status(h, "101") == "ready"
++    with owner().begin() as c:  # a new guest stays, then checks out: a new task for the same room
++        change_room(c, h["id"], h["101"], "user", "test", "fake: new guest", occupancy="occupied")
++    new = clean_once(h, "101", restocked=True)
++    assert new != old
++    assert sup.post(f"{API}/tasks/{old}/fail").status_code == 404  # only the room's newest task
++    assert sup.post(f"{API}/tasks/{new}/fail").status_code == 204
++
++
++def test_pass_and_fail_on_the_same_cleaning_before_the_worker(h):
++    """Only one of Pass and Fail counts while the room is still Clean; else agent #4 could take the reworked task away."""
++    tid = clean_once(h, "102", restocked=True)
++    sup = login(h["supervisor"])
++    assert sup.post(f"{API}/tasks/{tid}/fail").status_code == 204
++    assert sup.post(f"{API}/tasks/{tid}/pass").json()["code"] == "ALREADY_INSPECTED"
++    work()
++    assert task_status(h, "102") == "assigned"  # back to the cleaner, not taken away
++    tid = clean_once(h, "101", restocked=True)
++    assert sup.post(f"{API}/tasks/{tid}/pass").status_code == 204
++    assert sup.post(f"{API}/tasks/{tid}/fail").json()["code"] == "ALREADY_INSPECTED"
++    work()
++    assert task_status(h, "101") == "ready"
+--- a/tests/e2e/cleaning.spec.ts
++++ b/tests/e2e/cleaning.spec.ts
+@@ -4,6 +4,8 @@
+ // P3-T13: the whole cleaning loop on the real app, real database and real worker, at desktop and phone size.
+ // Manager presses "Guest checked out" → the agents give the room to a cleaner → the cleaner does E-01 and E-02 →
+ // the supervisor fails it once (back to the same cleaner), then passes it → the manager sees it Ready (Vacant · Inspected).
++// ISS-039: the second cleaning leaves "restocked" unticked, so after the Pass the room stays Not ready; the supervisor
++// still sees it ("Not restocked", only Fail) and fails it; the third cleaning restocks, and the Pass makes it Ready.
+ // Each screen size uses its own room, so the two runs never touch the same room.
+ const ROOM = { desktop: { number: '101', flag: 'VIP', reason: 'VIP' }, phone: { number: '102', flag: 'Early arrival', reason: 'early arrival' } }
+ 
+@@ -24,7 +26,7 @@
+   await page.evaluate(() => localStorage.clear())
+ }
+ 
+-async function cleanRoom(page: Page, info: TestInfo, cleaner: string, room: (typeof ROOM)['desktop'], round: string) {
++async function cleanRoom(page: Page, info: TestInfo, cleaner: string, room: (typeof ROOM)['desktop'], round: string, restock = true) {
+   await logIn(page, cleaner)
+   await expect(page.getByRole('heading', { name: `Hello, ${cleaner}` })).toBeFocused()
+   // E-01 My rooms: the room, its cleaning type, its flag and why it comes first.
+@@ -47,12 +49,11 @@
+   await page.getByLabel('Change the bed').check()
+   await page.getByLabel('Clean the bathroom').check()
+   await page.getByRole('button', { name: 'Finish' }).click()
+-  // filter: Next.js adds its own empty role="alert" (the route announcer), so pick ours by its text.
+-  await expect(page.getByRole('alert').filter({ hasText: 'Tick every Must do item' })).toBeVisible()
++  await expect(page.getByRole('alert')).toHaveText(/Tick every Must do item/)
+   await shot(page, info, `${round}-E02-finish-refused`)
+ 
+   for (const item of ['New towels', 'Clean the floor', 'Empty the bin']) await page.getByLabel(item).check()
+-  await page.getByLabel('Minibar and supplies restocked').check()
++  if (restock) await page.getByLabel('Minibar and supplies restocked').check()
+   await page.getByRole('button', { name: 'Finish' }).click()
+   await expect(said(page)).toHaveText(`✓ Room ${room.number} sent for inspection.`)
+   await expect(page.getByRole('heading', { name: 'My rooms' })).toBeFocused()
+@@ -60,20 +61,22 @@
+   await logOut(page)
+ }
+ 
+-async function inspect(page: Page, info: TestInfo, room: (typeof ROOM)['desktop'], pass: boolean, round: string) {
++async function inspect(page: Page, info: TestInfo, room: (typeof ROOM)['desktop'], pass: boolean, round: string, notes: string[] = []) {
+   await logIn(page, 'Supervisor A')
+   const button = page.getByRole('button', { name: `${pass ? 'Pass' : 'Fail'} room ${room.number}` })
+   await expect(button).toBeVisible({ timeout: 15_000 })
++  const card = page.getByRole('listitem').filter({ has: button })
++  for (const note of notes) await expect(card).toContainText(note)
++  if (notes.length) await expect(card.getByRole('button', { name: /^Pass room/ })).toHaveCount(0) // passed: only Fail is left
+   await shot(page, info, `${round}-supervisor-list`)
+   await button.click()
+   await expect(said(page)).toContainText(`Room ${room.number} ${pass ? 'passed' : 'failed'}`)
+-  await expect(said(page)).toBeFocused() // ISS-045: focus goes to the result, not lost
+   await expect(button).toHaveCount(0)
+   await logOut(page)
+ }
+ 
+ test('checkout → clean → fail → clean again → pass → ready', async ({ page }, info) => {
+-  test.setTimeout(180_000)
++  test.setTimeout(300_000)
+   const room = ROOM[info.project.name as keyof typeof ROOM]
+   const card = page.getByRole('listitem').filter({ has: page.getByText(`Room ${room.number}`, { exact: true }) })
+ 
+@@ -84,7 +87,6 @@
+   await shot(page, info, '1-manager-before')
+   await card.getByRole('button', { name: `Guest checked out, room ${room.number}` }).click()
+   await expect(said(page)).toContainText(`Room ${room.number}: checkout sent`)
+-  await expect(said(page)).toBeFocused() // ISS-045: focus goes to the result, not lost
+   // The worker runs agent #2 (priority) then agent #1 (gives it to a cleaner).
+   await expect(card).toContainText(/Vacant · Dirty/, { timeout: 15_000 })
+   await expect(card).toContainText(/Given to a cleaner · Cleaner A\d+/, { timeout: 15_000 })
+@@ -95,8 +97,11 @@
+   // 2. The cleaner cleans; the supervisor fails it; it comes back to the same cleaner; clean again; pass.
+   await cleanRoom(page, info, cleaner, room, '3')
+   await inspect(page, info, room, false, '4')
+-  await cleanRoom(page, info, cleaner, room, '5')
++  await cleanRoom(page, info, cleaner, room, '5', false) // restock not ticked: R6 keeps the room Not ready
+   await inspect(page, info, room, true, '6')
++  await inspect(page, info, room, false, '6b', ['Not restocked', 'Passed, but not Ready'])
++  await cleanRoom(page, info, cleaner, room, '6c')
++  await inspect(page, info, room, true, '6d')
+ 
+   // 3. Manager: the room is Ready (agent #4 decided; nobody pressed a "ready" button).
+   await logIn(page, 'Manager A')

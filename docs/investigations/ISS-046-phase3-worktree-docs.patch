@@ -1,0 +1,215 @@
+# ISS-046: the worktree's doc notes (its own ISS-039..042 numbering clashes with main's). Old side = main folder, new side = worktree. Not applied.
+--- a/docs/DECISIONS.md
++++ b/docs/DECISIONS.md
+@@ -301,35 +301,3 @@
+ - **Why:** the owner wants to test the whole loop in their own Chrome, and wants to see Ready on the manager screen.
+ - **Safety:** only agent #4 sets Ready (rule 3); the screens and the API only read it.
+ - **Date:** 2026-12-10
+-
+-## D-029 — Web app moves from React + Vite to Next.js (all pages)
+-- **Choice:** the owner asked for Next.js and approved it (2026-12-10, "you convert this on next.js", "and also change all pages", "go head"). This replaces "Vite" in MASTER_PROMPT (lines 25, 109 and 117), TECH_STACK §2, and the Vite lines of D-018. PROJECT_PLAN.md is not changed.
+-- **Rule (owner, 2026-12-10): every page uses Next.js.** Every new screen or page is built inside the Next.js app in `web/src/app/` (App Router). No second frontend tool (no Vite, no Create React App, no plain HTML pages).
+-  - A second screen is a Next.js route (a folder in `web/src/app/`), not React Router. This replaces D-018's line "Add React Router (declarative) when a role gets a second screen".
+-- **How it works:**
+-  - `next dev` on port 5173 in Docker. It passes `/api` on to the API, so the browser still sees one address and the login cookie still works (D-018).
+-  - `npm run build` = `next build` (static files in `web/out/`, no Node server needed) + `sw-build.mjs` (writes the offline helper `out/sw.js`).
+-  - The app runs only in the browser (`dynamic(..., { ssr: false })`), because it reads the address bar and the phone's saved hotel. Login, PIN login, role home and the update bar are the same React screens as before.
+-  - Offline helper (service worker): hand-written, about 20 lines (`web/sw.js`), not a package. It never stores `/api` answers. A new version waits until the user taps Reload.
+-- **Packages:** removed vite, @vitejs/plugin-react, @tailwindcss/vite, vite-plugin-pwa, workbox-window. Added next 16.5.1, @tailwindcss/postcss 4.3.5, postcss 8.5.34, @types/node 26.6.11 (Next adds it for type checks). `npm audit`: 0 findings, so ISS-004 is closed.
+-- **Research:** docs/research/nextjs-migration.md.
+-- **Not done yet:** nothing serves `web/out/` in production (the API does not serve it yet). Today Docker runs the dev server, as before.
+-- **Joined with Phase 3 in the main folder (2026-12-10):** the Phase 3 screens (Manager, Cleaner, Supervisor) run on Next.js too. Two small fixes came with it:
+-  - Next.js adds its own empty `role="alert"` box (it reads page changes aloud). The cleaning test now picks our warning by its text.
+-  - The setup link `/?hotel=<id>` is now cleaned from the address bar after the first screen draw, not during it. Next.js counts an address change during a draw as an error (the "1 Issue" badge). The hotel is still saved the same way.
+-  - The small Next.js "N" badge is turned off in dev (`devIndicators: false`): on a phone it covered the Finish button. Error pop-ups still show.
+-- **Date:** 2026-12-10
+-
+-## D-030 — One main folder: Phase 3 and Next.js joined in the main folder
+-- **Choice:** the owner wants one complete project in the main folder, with Next.js as the frontend (2026-12-10). The owner said "skip the rule add this", so Phase 3 was built before the Phase 2 gate and copied in.
+-- **How:** the Phase 3 code and paperwork were copied from the Phase 3 folder (worktree). The Next.js change was applied from the `nextjs-web` branch. Its decision D-027 there is D-029 here, because D-027 is the Phase 2 gate.
+-- **Not copied:** the Phase 3 folder's changed Phase 1 screenshots (P1-T12-*.png). The main folder keeps the approved ones.
+-- **Still waiting for the owner:** which branch to save this on (a `phase-3` branch already exists in the Phase 3 folder), the commit, and deleting the extra folders. Nothing is committed (D-012).
+-- **Date:** 2026-12-10
+-
+-## D-031 — Supervisor cannot Pass a room while restock is not done (ISS-044)
+-
+-- **Choice:** the owner chose to refuse Pass when the cleaner's newest Finish had Restocked unticked (2026-12-10). The supervisor sees "Restocking is not done. Press Fail so the cleaner can restock." and presses Fail; the room goes back to the cleaner.
+-- **Why:** before, Pass left the room Not ready (rule R6) with no screen able to move it.
+-- **Not chosen:** showing restock on S-03, or making Restocked a must-tick at Finish.
+-- **Date:** 2026-12-10
+--- a/docs/ISSUES.md
++++ b/docs/ISSUES.md
+@@ -9,7 +9,7 @@
+ | ISS-001 | live proof run (axe) | web/src/PinLogin.tsx (PIN dots) | The PIN dots used `aria-label` on a plain `<p>`. Axe counts this as a serious finding (aria-prohibited-attr). Fixed: dots hidden from screen readers; a hidden text line says how many digits were typed. | medium | fixed | not committed yet (D-012) |
+ | ISS-002 | live proof run (screenshot + colour check) | web/src/PinLogin.tsx (Log in key) | The PIN pad's Log in key was white text on white. Cause: two Tailwind background classes (bg-white, bg-blue-700) on one button; white won in the built CSS. Axe missed it because it skips disabled buttons. Fixed: shape and colour classes split; the proof script now checks the real background colour. | high | fixed | not committed yet (D-012) |
+ | ISS-003 | live proof run (docker compose) | web/Dockerfile | Web container crashed with EACCES (no permission): /app belonged to root, but the container runs as user node. Fixed: `chown` /app to node in the Dockerfile. | high | fixed | not committed yet (D-012) |
+-| ISS-004 | npm audit | web/package-lock.json (glob, minimatch via workbox-build) | 4 moderate findings in build-time-only packages. They never reach the phone or browser. The forced fix downgrades vite-plugin-pwa to 1.1.0, so it is not applied. Re-check when vite-plugin-pwa ships a fixed release. | low | closed | D-029: vite-plugin-pwa removed; `npm audit` 0 findings (2026-12-10) |
++| ISS-004 | npm audit | web/package-lock.json (glob, minimatch via workbox-build) | 4 moderate findings in build-time-only packages. They never reach the phone or browser. The forced fix downgrades vite-plugin-pwa to 1.1.0, so it is not applied. Re-check when vite-plugin-pwa ships a fixed release. | low | won't fix (for now) | — |
+ | ISS-005 | senior-qa-tester (P1-T09) | web/src/RoleHome.tsx | Log out showed the login screen even when the server did not end the login (no signal), so the next person on a shared phone could still be logged in. Fixed: the app stays and shows an error unless the server agrees (or says the login had already ended). | high | fixed | not committed yet (D-012) |
+ | ISS-006 | senior-qa-tester (P1-T09) | web/src/App.tsx, PinLogin.tsx, api.ts | Smaller login-screen faults: no way back from email login to the names list; no "Try again" when the names list failed; a hotel Wi-Fi page answering with a web page was taken as success; blocked phone storage crashed the page; Back worked while a PIN was being checked. All fixed. | medium | fixed | not committed yet (D-012) |
+ | ISS-007 | security-reviewer (P1-T09) | web/.dockerignore | `.env` files were not excluded from the web image build context, so a secret file in web/ could end up inside the image. Fixed: `.env` and `.env.*` added. | medium | fixed | not committed yet (D-012) |
+@@ -44,22 +44,17 @@
+ | ISS-036 | senior-qa-tester, lead-reviewer, security-reviewer, database-reviewer (D-026 fixes) | worker/agents/a01_assignment.py, worker/agents/a04_readiness/agent.py, worker/orchestrator.py | QA notes on the D-026 fixes; none block the POC. Fixed now (tests first): R4 honours `blocks_room` (`test_repair_that_does_not_block_keeps_ready`); #1 logs `from_status` (`test_fail_after_ready_takes_ready_away`). **Owner questions:** Q1 add a `repair_done` route (room back to dirty, new cleaning, as the plan says)? Today nothing restarts the room after a repair; with R3 off it can stay not_ready, and R1/R6 use the cleaning from before the repair. Q2 should a room that becomes out of order also take away a task already given to a cleaner? Today (a) only stops new assignments. Q3 send a "no longer ready" message (room_not_ready, EVENTS.md says "to decide")? Today the front desk and PMS are not told when Ready is taken away. **Later:** an unblocked room never gets a cleaner by itself (needs an unblock event, D-026); the first `repair_done` closes all open repairs (old); a bad `repair_requested` (other hotel's room or no room_id) now fails its job loudly instead of being ignored; the Ready guard (0009) guards only moving into Ready; 2-worker deadlock as in ISS-034 (2); long lines and an unused `note` when the room is blocked. | low | open (carried into Phase 3, D-027) | — |
+ | ISS-037 | lead-reviewer, security-reviewer (P2-T16 combined review) | worker/orchestrator.py, db/migrations/versions/0009_tasks_and_guards.py, tests/test_readiness.py, docs/AGENT_CONTRACTS.md | End-of-phase review; no blockers, both GO. **Fixed 2026-12-10 (owner: "go head"), tests first:** MAJOR-1 `inspection_passed` now changes the condition only when it is `clean` (orchestrator.py route; test_proof_flow checks a Pass with no new cleaning leaves the room dirty; ROOM_STATES.md, AGENT_CONTRACTS.md, EVENTS.md updated). M-1 migration 0011: hk_app may UPDATE only status, priority, priority_reason, staff_id, assign_reason, updated_at, updated_by on `tasks` (`test_app_cannot_move_a_task_to_another_room` also checks the list is exactly these 7). Report: docs/evidence/phase-2/P2-ISS-037-fix-qa-report.md. **Minor/later:** hk_app can still take a Ready task out of Ready, or change its staff_id or priority, without #4 (no Rule 3 break, but it muddies the audit trail; Phase 3); the `ON CONFLICT … SET room_id` path has no test of its own (refused, checked by the reviewers); a failed agent run leaves no agent_runs row (rule 5 says result or error; today only `jobs.status = failed` + a worker log line); `ev()` in tests/test_readiness.py ignores failed jobs, so `test_other_hotel_event_naming_my_room_does_not_count` passes because both jobs fail (wall holds, #4 never runs); `next_job()` (owner rights) shows the oldest pending job id/hotel_id to any hk_app session; hk_app may INSERT `events_outbox.created_at`, which #4 sorts by; stale "comes in P2-T10/T13" comments; the blocked-conditions list written 3 times; no test for the INSERT branch of the Ready guard; `events_outbox.status` never updated. | medium | open (MAJOR-1 + M-1 fixed; minor/later items carried into Phase 3, D-027) | 957559c (MAJOR-1, M-1) |
+ | ISS-038 | make e2e (P3-T13 run) | tests/e2e/seed.spec.ts ("a hotel B manager cannot reset a hotel A PIN") | The desktop run failed once, then passed. Cause: the test clicked Log out and at once started the next log in, so the log out could land after it. Test-only fix: wait until the "Who are you? / Log in" heading has focus (the app is logged out) before logging in again. App code unchanged. After the fix the full browser run passed 20 of 20 twice. | low | fixed | not committed yet (D-012) |
+-| ISS-039 | senior-qa-tester, lead-reviewer (D-029 Next.js move) | web/sw-build.mjs, web/sw.js | (1) **Fixed:** the offline helper filled its store with `addAll`, which may take old files from the browser's normal cache, so a new version could mix old and new files. Now every file is fetched fresh (`cache: 'reload'`); proved with a test that gives the files a date 30 days old (v1 → v2: one store, all files from v2). (2) **Accepted, low:** Next.js picks a new random build name on every build, so the version code changes even with no code change and phones show "New version" after every redeploy. Fix later if it annoys: `generateBuildId` in next.config.mjs. | low | fixed (1); open (2) | not committed yet (D-012) |
+-| ISS-040 | security-reviewer (D-029 Next.js move) | web, api (production serving) | Notes for when the built app (`web/out/`) is served in production, none block today: (F7) add host checking in the API (TrustedHostMiddleware) against DNS rebinding; (F8) whatever serves `web/out/` must add security headers (CSP and others) and turn off `/docs`; (F9) "Later" on the update bar can delay updates for a long time (option: check for an update every hour); (F10) the `node:22-alpine` image is not pinned to an exact digest (was so before). | low | open | — |
+-| ISS-041 | Phase 3 + Next.js screenshots (D-030) | web/src/App.tsx, web/src/PinLogin.tsx, tests/e2e/cleaning.spec.ts | (1) The cleaning test found 2 `role="alert"` boxes: Next.js adds an empty one (it reads page changes aloud). Fixed: the test picks our warning by its text. (2) The Next.js "N 1 Issue" badge showed in the cleaner flow and covered part of the Finish button on a phone. Root cause: `phoneHotel()` ran `history.replaceState` during the first screen draw; Next.js turns that into a router update, and React warns "Cannot update a component (Router) while rendering App". Fixed: the address-bar cleanup moved into a `useEffect` in App.tsx (after the draw); the badge is off in dev (`devIndicators: false`). Proof: `make e2e` 20 passed; browser console shows only the expected 401 (not logged in) and 409 (Finish refused). | low | fixed | not committed (D-012) |
+-| ISS-042 | lead-reviewer (P3-T15) | api/tasks.py rooms(), tests/test_tasks_api.py, tests/e2e/cleaning.spec.ts, docs/evidence/phase-3/P3-T13-qa-report.md | When Phase 3 was copied into the main folder (D-030), the last worktree change (D-028: manager card shows the newest task, so "Ready · cleaner" shows) and its tests and QA report were missed. The manager card showed "Vacant · Inspected" with no "Ready". Fixed: the 4 files copied from the worktree (the e2e keeps the Next.js alert filter); every other worktree file was compared, and only expected differences are left. Proof: `make test` 210 passed; `make e2e` 20 passed; new screenshot P3-T13-7-manager-ready-phone.png shows "Ready · Cleaner A1". | medium | fixed | not committed (D-012) |
+-| ISS-043 | `make e2e` (P3-T14 rerun) | tests/e2e/seed.spec.ts:71 (Phase 1 email login, wrong password) | 1 of 20 failed once: "Wrong email or password" not seen in time. The run straight after passed 20 of 20, and the QA verifier's run passed 20 of 20. Root cause not found yet (looks like a timing flake, maybe the first page load after `make up`). | low | open | — |
+-| ISS-044 | senior-qa-tester (P3-T15) | api/tasks.py (E-01 lists only assigned/cleaning; S-03 lists only Clean rooms), worker/agents/a04_readiness/rules.py R6 | A room can get stuck: cleaner leaves Restock unticked and Finishes, supervisor presses Pass, agent #4 says Not ready (R6 restock). After that no screen can move the room: the cleaner list, the supervisor list and "Guest checked out" (409 ALREADY_VACANT) all skip it. The supervisor cannot see restock on S-03. Owner to choose: show restock on S-03, refuse Pass while restock is open, or make restock a must-do at Finish. Owner chose: refuse Pass (D-031). Fixed: Pass now answers 409 RESTOCK_OPEN ("Restocking is not done. Press Fail so the cleaner can restock.") when the newest Finish had restock unticked; Fail still works, so the room goes back to the cleaner. Proof: tests test_unticked_restock_keeps_room_not_ready and test_newest_finish_decides_restock; `make test` 211 passed. Left as minor: the message has no room number; S-03 still does not show restock. | medium | fixed | not committed (D-012) |
+-| ISS-045 | ui-accessibility-reviewer (P3-T15) | web/src/Supervisor.tsx:34,49; web/src/Manager.tsx:66-69; web/src/ui.tsx:27 | After Pass or "Guest checked out" the pressed button disappears, so keyboard focus falls to the page body, and the success box is added with its text, so a screen reader may not read it. A blind user is not told the result. Small fix: keep the success box always on the page (empty), or move focus to it. Owner approved. Fixed: the success box (`Done` in ui.tsx) is always on the page and takes focus when its text changes; on the cleaner screen it sits above both pages (Cleaner.tsx). Proof: tests/e2e/cleaning.spec.ts checks the box has focus after Pass/Fail and after "Guest checked out"; `make e2e` 20 passed. Left as minor: a screen reader may read it twice (needs a manual NVDA check). | medium | fixed | not committed (D-012) |
+-| ISS-046 | phase-3 worktree compare (2026-12-10) | api/tasks.py inspect() | Main refuses Fail after Pass or Ready (404), but D-026 F-2 says a Fail after Ready sends the task back as rework. Also no guard that only the newest task of a room can be inspected. The other session's uncommitted fix in the deleted phase-3 worktree had both; saved as a patch in docs/investigations/ISS-046.md. Waiting for the owner to approve porting it. | medium | open | — |
++| ISS-039 | senior-qa-tester (P3-T13 QA) | api/tasks.py `inspect()` (line 114) | **BUG-1 (high):** cleaner taps Finish without the restock tick → supervisor taps Pass → agent #4 says not ready → the room is stuck: Fail gives 404, the room is not on the inspection list, Start gives 409, "Guest checked out" gives 409 ALREADY_VACANT. With rule R3 off the room is wrongly shown Inspected. **BUG-2 (medium):** Fail after Ready gives 404, so a supervisor cannot take Ready away (D-026 F-2). Root cause: `inspect()` only accepts a room whose condition is `clean`, and only one inspection per cleaning (key `inspection:{done_id}`). Proposed fix (owner must approve): (a) allow Fail on a room that was passed (inspected / not ready / ready) with its own key; (b) show "Not restocked" on the supervisor card. Tests first. **Fixed 2026-12-10 (owner: "go ahead, fix the bug"), tests first:** (a) `inspect()` accepts Fail on a clean or inspected room; while the room is clean Pass and Fail share `inspection:{done_id}` (no Pass/Fail race), once inspected Fail uses `fail:{done_id}` (one Fail per cleaning). The inspection list also shows passed-but-Not-ready rooms. (b) card shows "Not restocked" and "Passed, but not Ready…"; Pass hidden once passed. Tests: test_tasks_api.py 3 new (9 pass), `make check` 213 passed, e2e 20/20 (story now: Finish without restock → Pass → Fail → clean again → Pass → Ready). **QA notes after the fix (none block; owner decides):** DB minor — lock order: inspect locks task then room, the Orchestrator locks room then #4 locks task (deadlock risk with 2 workers; fix: lock room first); no index for the LAST_DONE lookup; nit `e.hotel_id = t.hotel_id`. Accessibility N-1 spoken "Room N passed" misleads when not restocked; L-8 Fail moves into Pass's spot (`col-start-2`); L-9 null restock_ok shows "Not restocked" (`=== false`). Gaps — no Fail button on S-03 for Ready rooms (API only; S-03 spec lists no Ready rooms; front desk/PMS not told, ISS-036 Q3); no test for null restock_ok, other-hotel Fail on a passed room, Fail while Inspected before #4 runs; e2e title at cleaning.spec.ts:78 out of date. Senior QA and security re-review BLOCKED (cannot read the worktree folder). **Merge clash:** the main folder uses ISS-039 for a different bug and calls this bug ISS-044 with another fix (refuse Pass while restock is open, `RESTOCK_OPEN`); the owner must pick one before the folders join. | high | fixed (QA notes open) | not committed yet (D-012) |
++| ISS-040 | ui-accessibility-reviewer (P3-T13 QA) | web/src/Supervisor.tsx, Manager.tsx, Cleaner.tsx, ui.tsx | **M-1** focus is lost after Pass / Fail and after "Guest checked out" (fix: focus the heading after the action). **M-2** the Done message region (ui.tsx:27) exists only when it has text, so screen readers may miss it (fix: always render the region). **M-3** the Finish error shows at the top, far from the button (Cleaner.tsx:91; fix: show it above Finish). Lows: L-1 heading focused while it says "Loading…"; L-2 Start gives no spoken message; L-3 "Press Start first" is wrong advice on a repeated Start; L-4 the 10 s refresh is silent and rows can move; L-5 "Room N" should be h3; L-6 aria-describedby missing; L-7 see ISS-017. | medium | open (owner decides) | — |
++| ISS-041 | security-reviewer (P3-T13 QA) | api/main.py, api/tasks.py | GO. **S1 (medium):** start / pass / fail / checkout accept a plain form post, so another website could send them (CSRF; accepted risk D-010). Fix: refuse POST/PUT/PATCH/DELETE that is not JSON (optionally check Sec-Fetch-Site). **S2:** a task can leave Ready without #4 (ISS-037 minor). Notes: N1 add `AND hotel_id=:h` in set_status; N2 add `source: manager` to the checkout event (PERMISSIONS row 3 not updated); N3 no audit_log row and no Fail reason; N4 /rooms is manager-only (spec also lists supervisor and front desk); N5 no cross-hotel cleaner / supervisor test; N7 no length limit on checklist ids. | medium | open (owner decides S1) | — |
++| ISS-042 | lead-reviewer, database-reviewer, senior-qa-tester (P3-T13 QA) | docs/API_SPEC.md, EVENTS.md, AGENT_CONTRACTS.md, DATA_MODEL.md, api/tasks.py, web/src/* | None block. SF-2 the `inspecting` status is replaced by #4 within about 1 s; SF-3 E-01 has no arrival time or "Not sent yet" badge, E-02 has no Pause (record as exceptions in D-028); SF-4 P3-T20 names agent #3, none exists; SF-6 API_SPEC, EVENTS, AGENT_CONTRACTS, DATA_MODEL out of date (LOW-1 routes, LOW-2 CHECKLIST_OPEN should be 422, LOW-3 OpenAPI says 422 but app gives 400); SF-7 no audit_log rows; DB M1 no index on tasks(hotel_id, room_id, id) (8.7 ms at 50 rooms / 3000 tasks), L1 0012 downgrade leaves updated_by / updated_at, L2 payload task_id scan; shifts has no unique (staff_id, shift_date); LOW-4 "yes" read as true; LOW-5 Pass before the worker runs gives 404; LOW-6 checkout works once per room per seed; nits N-1..N-11 (loose 404/409 assert, FOR UPDATE on a GET, timer not cleared, no time limit on busy state, expired session shows "Something went wrong", "Why first" line is extra). | low | open (LATER unless owner says) | — |
+ 
+ ## Lessons learned
+ 
+ Short lessons from fixed errors, newest first. One line each, with the issue ID.
+ 
++- ISS-039: when two actions (Pass, Fail) can follow one cleaning, give them one shared key while they race and a separate key after; and every "not ready" state needs a way back to the cleaner.
+ - ISS-038: after a click that changes the whole screen (Log out), wait for the new screen before the next step; a test that races the app fails only some of the time.
+-- ISS-039: a service worker's `addAll` can store stale files from the browser's HTTP cache; fetch with `new Request(f, { cache: 'reload' })`, and test updates with old file dates.
+-- ISS-041: with Next.js, never change the address bar (history.replaceState/pushState) while React draws a screen; do it in a useEffect.
+ - P2-T10 (queue freeze): a deferred (end-of-step) database check runs only at COMMIT, after the job's undo point is gone; run `SET CONSTRAINTS ALL IMMEDIATE` inside the undo point so a bad job fails alone.
+ - P2-T09 (QA F-1): in a PostgreSQL CHECK, a missing JSON key gives NULL and NULL passes; check the key is there (`?&`) as well as its type.
+ - ISS-025: in PostgreSQL `now()` is the start of the step, not the current time; use `clock_timestamp()` for a finish time, and test with a real clock, not a time in the past.
+--- a/docs/PROGRESS.md
++++ b/docs/PROGRESS.md
+@@ -49,16 +49,16 @@
+ | P3-T05 | 3 | Damage report | frontend-engineer | skipped | — | — | 2026-12-10 | LATER (D-025): skipped when Phase 2 closed (D-027) |
+ | P3-T06 | 3 | DND and refused-service buttons | frontend-engineer | skipped | — | — | 2026-12-10 | LATER (D-025): skipped when Phase 2 closed (D-027) |
+ | P3-T07 | 3 | Supply requests | frontend-engineer | skipped | — | — | 2026-12-10 | LATER (D-025): skipped when Phase 2 closed (D-027) |
+-| P3-T08 | 3 | Offline queue (service worker + Dexie) + one offline clash rule (O5) | frontend-engineer | skipped | — | — | 2026-12-10 | LATER (D-025): skipped when Phase 2 closed (D-027) |
++| P3-T08 | 3 | Offline queue (vite-plugin-pwa + Dexie) + one offline clash rule (O5) | frontend-engineer | skipped | — | — | 2026-12-10 | LATER (D-025): skipped when Phase 2 closed (D-027) |
+ | P3-T09 | 3 | Supervisor board: plain list, refreshes every 10 seconds (D-025) | frontend-engineer | review | web/src/Supervisor.tsx, web/src/ui.tsx | tests/test_tasks_api.py; `make check` passed; tests/e2e/cleaning.spec.ts | 2026-12-10 | |
+ | P3-T10 | 3 | Drag to reassign, with an over-limit warning | frontend-engineer | skipped | — | — | 2026-12-10 | LATER (D-025): skipped when Phase 2 closed (D-027) |
+ | P3-T11 | 3 | Show delayed tasks by arrival time | backend-engineer | skipped | — | — | 2026-12-10 | LATER (D-025): skipped when Phase 2 closed (D-027) |
+ | P3-T12 | 3 | Front Desk board + "rush this room" | frontend-engineer | skipped | — | — | 2026-12-10 | LATER (D-025): skipped when Phase 2 closed (D-027) |
+-| P3-T13 | 3 | One end-to-end Playwright test at phone and desktop size (D-025) | qa-engineer | review | tests/e2e/cleaning.spec.ts, tests/e2e/helpers.ts, docs/evidence/phase-3/P3-T13-*.png (26) | `HK_E2E_EVIDENCE=1 make e2e`: 20 passed (desktop + phone) | 2026-12-10 | |
+-| P3-T14 | 3 | Test report in docs/evidence/phase-3/TEST_REPORT.md | qa-engineer | review | docs/evidence/phase-3/TEST_REPORT.md | make test 211, make e2e 20 | 2026-12-08 | |
+-| P3-T15 | 3 | One combined review: code + security (D-025) | lead-reviewer | review | docs/evidence/phase-3/P3-T15-qa-report.md | ISS-044, ISS-045 fixed; make test 211, make e2e 20 | 2026-12-10 | D-025: P3-T16 merged into this one review |
++| P3-T13 | 3 | One end-to-end Playwright test at phone and desktop size (D-025) | qa-engineer | review | tests/e2e/cleaning.spec.ts, tests/e2e/helpers.ts, docs/evidence/phase-3/P3-T13-*.png (26) | `HK_E2E_EVIDENCE=1 make e2e`: 20 passed (desktop + phone); ISS-039 fixed, `make check` 213 passed | 2026-12-10 | |
++| P3-T14 | 3 | Test report in docs/evidence/phase-3/TEST_REPORT.md | qa-engineer | todo | — | — | 2026-12-08 | |
++| P3-T15 | 3 | One combined review: code + security (D-025) | lead-reviewer | todo | — | — | 2026-12-10 | D-025: P3-T16 merged into this one review |
+ | P3-T16 | 3 | Security review | security-reviewer | skipped | — | — | 2026-12-10 | LATER (D-025): skipped when Phase 2 closed (D-027) |
+-| P3-T17 | 3 | Update PROGRESS, ISSUES, DECISIONS, session log; Simple Report; STOP for owner's "go" | project-manager | review | logs/phase-3/2026-12-10-session.md | waiting for owner | 2026-12-08 | |
++| P3-T17 | 3 | Update PROGRESS, ISSUES, DECISIONS, session log; Simple Report; STOP for owner's "go" | project-manager | todo | — | — | 2026-12-08 | |
+ | P3-T18 | 3 | Supervisor inspection screen: Pass / Fail (no AI) | frontend-engineer | review | web/src/Supervisor.tsx, api/tasks.py | tests/test_tasks_api.py; `make check` passed; tests/e2e/cleaning.spec.ts | 2026-12-10 | D-025: replaces P4-T07 for the POC; no AI |
+ | P3-T19 | 3 | Manager room screen: all rooms, counts by state, "Guest checked out" demo button | frontend-engineer | review | web/src/Manager.tsx, api/tasks.py | tests/test_tasks_api.py; `make check` passed; tests/e2e/cleaning.spec.ts | 2026-12-10 | D-025: the button stands in for the PMS (PI-29); card shows the newest task, so Ready (set by #4) shows (D-028) |
+ | P3-T20 | 3 | Small API for the POC screens; agent #3 as code only; task statuses cleaning and inspecting (new migration) | backend-engineer | review | api/tasks.py, api/main.py, db/migrations/versions/0012_task_steps.py, db/models.py, db/seed.py | tests/test_tasks_api.py; `make check` passed | 2026-12-10 | D-025: new task; any new migration adds only, 0001–0009 unchanged; server sets checklist ticks itself (ISS-035 M1) |
+--- a/docs/WORK_DIARY.md
++++ b/docs/WORK_DIARY.md
+@@ -30,16 +30,12 @@
+ | Manager screen with counts and "Guest checked out" | The manager starts the whole loop and sees "Ready" when agent #4 decides | P3-T13-1/2/7-*.png |
+ | One browser test for the whole loop, phone and desktop | Proves it works on the real app, database and worker | `HK_E2E_EVIDENCE=1 make e2e`: 20 passed |
+ 
+-| Phase 3 joined into the main folder (D-030) | One folder to open and test; no more copies to keep in step | `git status` in the main folder; D-030 |
+-| Next.js joined too (D-029): every web page is now Next.js | Matches the owner's rule; same screens, same tests | `npm run build` OK; `make e2e`: 20 passed |
+-| Two fixes after the join (ISS-041): no "1 Issue" badge and no badge over the Finish button | The cleaner's Finish button is fully visible on a phone | console check: only the expected 401 and 409; new screenshots P3-T13-*.png (26) |
+-| ISS-042 fixed: the manager card's "Ready" change was missed in the copy; copied again | The manager sees "Ready · Cleaner A1" when agent #4 decides | `make test`: 210 passed; `make e2e`: 20 passed; P3-T13-7-manager-ready-phone.png |
+-| Phase 3 test report (P3-T14) and combined review with the QA Army (P3-T15) | One place to see what passed and what is still open | docs/evidence/phase-3/TEST_REPORT.md, P3-T15-qa-report.md |
+-| ISS-044 fixed: Pass refused while restock is open (D-031). ISS-045 fixed: the success message gets keyboard focus | No room gets stuck; keyboard and screen-reader users hear the result | `make test`: 211 passed; `make e2e`: 20 passed; QA Army re-run |
+-
+-**Problems:** one flaky Log out step in an old browser test (ISS-038, fixed in the test). The evidence run in the worktree rewrote 6 Phase 1 screenshots; those were not copied to the main folder. Open: ISS-043 (one Phase 1 browser test failed once, then passed). ISS-044 and ISS-045 fixed.
+-**Waiting on the owner:** the owner's own Chrome test; which branch name to save on (phase-3 is in use by the worktree); approval to commit; when to delete the extra worktrees.
+-**Next:** owner's Chrome test, then the Phase 3 gate.
++**Problems:** one flaky Log out step in an old browser test (ISS-038, fixed in the test). The evidence run rewrote 6 Phase 1 screenshots.
++**Waiting on the owner:** keep or restore the Phase 1 screenshots; when to sync this work into the main folder.
++**QA Army:** 5 of 6 teams say GO (some with fixes). Senior QA found one real bug (ISS-039): if the restock tick is missed, a passed room can get stuck with no button to fix it. Report: docs/evidence/phase-3/P3-T13-qa-report.md (BLOCKED — ACTION REQUIRED).
++**Next:** owner approves the ISS-039 fix → fix with tests first → QA again → test report (P3-T14) and combined review (P3-T15).
++**ISS-039 fixed (owner: "go ahead, fix the bug"):** a supervisor can now Fail a room that was already passed (also a Ready room, through the API), so a room left Not ready by a missed restock tick goes back to the cleaner. The supervisor card says "Not restocked". Proof: `make check` 213 passed, `make e2e` 20 passed, new screenshots P3-T13-6b/6c/6d. QA: 4 teams PASS; senior QA and security could not read the worktree folder. Report: docs/evidence/phase-3/P3-ISS-039-fix-qa-report.md.
++**Next:** owner answers the open questions → test report (P3-T14) and combined review (P3-T15).
+ 
+ ## 2026-12-10 — Phase 2
+ 
+--- a/docs/phases/phase-3.md
++++ b/docs/phases/phase-3.md
+@@ -32,16 +32,16 @@
+ | P3-T05 | Damage report | frontend-engineer | skipped | — |
+ | P3-T06 | DND and refused-service buttons | frontend-engineer | skipped | — |
+ | P3-T07 | Supply requests | frontend-engineer | skipped | — |
+-| P3-T08 | Offline queue (service worker + Dexie) + one offline clash rule (O5) | frontend-engineer | skipped | — |
++| P3-T08 | Offline queue (vite-plugin-pwa + Dexie) + one offline clash rule (O5) | frontend-engineer | skipped | — |
+ | P3-T09 | Supervisor board: plain list, refreshes every 10 seconds (D-025) | frontend-engineer | review | — |
+ | P3-T10 | Drag to reassign, with an over-limit warning | frontend-engineer | skipped | — |
+ | P3-T11 | Show delayed tasks by arrival time | backend-engineer | skipped | — |
+ | P3-T12 | Front Desk board + "rush this room" | frontend-engineer | skipped | — |
+-| P3-T13 | One end-to-end Playwright test at phone and desktop size (D-025) | qa-engineer | review | — |
+-| P3-T14 | Test report in docs/evidence/phase-3/TEST_REPORT.md | qa-engineer | review | docs/evidence/phase-3/TEST_REPORT.md |
+-| P3-T15 | One combined review: code + security (D-025) | lead-reviewer | review | docs/evidence/phase-3/P3-T15-qa-report.md |
++| P3-T13 | One end-to-end Playwright test at phone and desktop size (D-025) | qa-engineer | review | QA: docs/evidence/phase-3/P3-T13-qa-report.md; ISS-039 fixed (docs/evidence/phase-3/P3-ISS-039-fix-qa-report.md) |
++| P3-T14 | Test report in docs/evidence/phase-3/TEST_REPORT.md | qa-engineer | todo | — |
++| P3-T15 | One combined review: code + security (D-025) | lead-reviewer | todo | — |
+ | P3-T16 | Security review | security-reviewer | skipped | — |
+-| P3-T17 | Update PROGRESS, ISSUES, DECISIONS, session log; Simple Report; STOP for owner's "go" | project-manager | review | logs/phase-3/2026-12-10-session.md |
++| P3-T17 | Update PROGRESS, ISSUES, DECISIONS, session log; Simple Report; STOP for owner's "go" | project-manager | todo | — |
+ | P3-T18 | Supervisor inspection screen: Pass / Fail (no AI) | frontend-engineer | review | — |
+ | P3-T19 | Manager room screen: all rooms, counts by state, "Guest checked out" demo button | frontend-engineer | review | — |
+ | P3-T20 | Small API for the POC screens; agent #3 as code only; task statuses cleaning and inspecting (new migration) | backend-engineer | review | — |
+--- a/logs/phase-3/2026-12-10-session.md
++++ b/logs/phase-3/2026-12-10-session.md
+@@ -19,34 +19,20 @@
+ - Note: the evidence run also rewrote 6 Phase 1 screenshots (docs/evidence/phase-1/P1-T12-*.png). The owner decides whether to keep them or put the old ones back.
+ - Note: work is in the phase-3 worktree. The main folder has an older copy of these files (before the Ready change). It is not synced yet, because another session is editing the main folder's web app.
+ 
+-## Join into the main folder (owner: "go, save on new phase-3 branch")
++## QA Army (P3-T13)
+ 
+-- Phase 3 code, tests, screenshots and docs copied from the phase-3 worktree into the main folder (D-030). The worktree's rewritten Phase 1 screenshots were not copied.
+-- Next.js docs copied from the nextjs-web branch. Its D-027 became D-029 and its ISS-037/038 became ISS-039/040, because those numbers were already used here.
+-- ISS-041 fixed: the `?hotel=` address-bar tidy-up moved from PinLogin.phoneHotel() (ran during render) into a useEffect in App.tsx; Next.js dev badge off (devIndicators: false). The e2e alert check now filters by text (Next.js adds its own empty alert box).
+-- Checks: `npx tsc --noEmit` OK; `npm run build` OK; `make e2e` 20 passed; evidence rerun (cleaning.spec.ts only) 2 passed, 26 new P3-T13 screenshots; `make up` rebuilt, 5173 and 8000 answer 200.
+-- Not committed (D-012). Branch name still to agree with the owner: `phase-3` is checked out in the worktree.
+-
+-## After the join: fix, proof and review (P3-T14, P3-T15)
+-
+-- ISS-042 fixed: the manager card's "Ready" change (D-028, LATERAL join in api/tasks.py rooms()) was missed when copying. Copied api/tasks.py, tests/test_tasks_api.py and the P3-T13 QA report from the worktree again.
+-- Checks: `make test` 210 passed (was 203). `make up` rebuilt. `make e2e` run 1: 19 passed, 1 failed (seed.spec.ts:71, ISS-043); run 2: 20 passed. Evidence rerun (cleaning.spec.ts only): 2 passed, 26 screenshots; P3-T13-7-manager-ready-phone.png shows "Ready · Cleaner A1".
+-- P3-T14: docs/evidence/phase-3/TEST_REPORT.md written.
+-- P3-T15: QA Army (qa-verifier, senior-qa-tester, security-reviewer, database-reviewer, lead-reviewer, ui-accessibility-reviewer). Report: docs/evidence/phase-3/P3-T15-qa-report.md. Verdict: BLOCKED — ACTION REQUIRED (owner decides ISS-044 and ISS-045, tests in Chrome).
+-- New issues: ISS-043 (flaky test, low), ISS-044 (restock dead end, medium), ISS-045 (focus lost after Pass / "Guest checked out", medium).
+-- `git diff --check` clean. Nothing committed (D-012).
+-
+-## ISS-044 and ISS-045 fixes (owner: "go, fix ISS-045 and block Pass for ISS-044")
+-
+-- ISS-044 (D-031): api/tasks.py inspect() refuses Pass with 409 RESTOCK_OPEN when the newest cleaning_done event has restock_ok not true. Message added to api.ts KNOWN list and en.json. Tests: test_unticked_restock_keeps_room_not_ready (updated), test_newest_finish_decides_restock (new), cleaner-cannot-Pass check in test_roles_and_hotel_walls.
+-- ISS-045: ui.tsx `Done` box always on the page and focuses itself when its text changes; Cleaner.tsx shows it above both pages. e2e checks the focus after Pass/Fail and "Guest checked out".
+-- Checks: `make test` 211 passed; `make e2e` 20 passed; evidence rerun 2 passed; tsc OK; build OK; `make up` rebuilt, health ok.
+-- QA Army re-run: verifier PASS, senior QA GO, security cleared, accessibility MAJOR-1 fixed (2 minors left), lead pass with doc fixes. P3-T15 verdict now READY FOR REVIEW.
+-- Nothing committed (D-012).
+-
+-## Save and clean-up (owner: "go, save on phase-3-main branch and commit", then "delete the extra worktrees and old phase-3 branch")
+-
+-- Committed 7cc14e7 on new branch phase-3-main (from 6efda06). Left out the other session's files: logs/phase-2/2026-12-10-session.md, docs/agentic/.
+-- Removed the nextjs-web worktree (clean; branch nextjs-web kept).
+-- NOT removed: the phase-3 worktree and branch. Another session worked there after the copy (17:35-18:07: ISS-039 fix, P3-ISS-039-fix-qa-report.md, 6b/6c/6d screenshots, all uncommitted) and a shell is still open in it. Deleting would lose that work. Owner to decide.
+-- NOT removed: the agentic worktree (the other session's audit, D-030 rules). Owner to confirm.
++- qa-verifier GO: `make check` 210 passed (was 203), `make e2e` 20 passed (was 18), migration up/down checked, diff --check clean.
++- senior-qa-tester NO-GO: BUG-1 high (room stuck after Finish without the restock tick), BUG-2 medium (Fail after Ready gives 404). ISS-039. Root cause found; no code changed (bug-fix rule). Fix waits for the owner.
++- ui-accessibility CONDITIONAL (ISS-040), security GO (ISS-041), database GO and lead GO with fixes (ISS-042).
++- Report: docs/evidence/phase-3/P3-T13-qa-report.md. Verdict: BLOCKED — ACTION REQUIRED. Tasks stay at review.
++
++## ISS-039 fix (owner: "go ahead, fix the bug")
++
++- Tests first: 3 new tests in tests/test_tasks_api.py failed, then passed.
++- api/tasks.py `inspect()`: Fail now works on a passed room (inspected / not ready / ready). Key `inspection:{done_id}` while clean (no Pass/Fail race), `fail:{done_id}` after. The inspection list also shows passed-but-Not-ready rooms.
++- web/src/Supervisor.tsx + en.json: "Not restocked" badge and "Passed, but not Ready…" line; Pass hidden once passed.
++- tests/e2e/cleaning.spec.ts: the story now finishes without restock, passes, fails, cleans again and passes to Ready. New screenshots 6b, 6c, 6d.
++- Checks: `make check` 213 passed (was 210). `make e2e` 20 passed. diff --check clean.
++- QA Army: qa-verifier PASS, database PASS (minor: lock order, index), accessibility PASS (N-1, L-8, L-9), lead PASS with fixes. Senior QA and security BLOCKED: they cannot read the worktree folder (owner can run `/add-dir`).
++- Lead found a clash: the main folder calls this bug ISS-044 and fixes it another way (RESTOCK_OPEN). Owner must choose before the folders join.
++- Report: docs/evidence/phase-3/P3-ISS-039-fix-qa-report.md.
+--- a/docs/evidence/phase-3/P3-T13-qa-report.md
++++ b/docs/evidence/phase-3/P3-T13-qa-report.md
+@@ -123,7 +123,7 @@
+ 
+ ## J. Final recommendation
+ 
+-**BLOCKED — ACTION REQUIRED**
++**BLOCKED — ACTION REQUIRED** (update 2026-12-10: ISS-039 fixed, see P3-ISS-039-fix-qa-report.md)
+ 
+ ## Simple summary
+ 
