@@ -11,6 +11,7 @@ from sqlalchemy import text
 
 from db.agent_runs import log_run
 from db.rooms import change_room
+from worker.agents import a02_priority
 
 BLOCKED = ("out_of_order", "out_of_service")
 
@@ -18,7 +19,7 @@ BLOCKED = ("out_of_order", "out_of_service")
 # Agents are added in P2-T11..T13. Event names: docs/EVENTS.md.
 # Agent #4 (Room Readiness) must be the LAST agent in a route: app.agent stays set until the job step ends.
 ROUTES = {
-    "pms.checkout": ({"occupancy": "vacant", "condition": "dirty"}, ()),
+    "pms.checkout": ({"occupancy": "vacant", "condition": "dirty"}, (("agent:#2", a02_priority.run),)),
     "cleaning_done": ({"condition": "clean"}, ()),
     "inspection_passed": ({"condition": "inspected"}, ()),
     "inspection_failed": ({"condition": "dirty"}, ()),
