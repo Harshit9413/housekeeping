@@ -93,7 +93,7 @@ Key ones (plan §9 measure 2): `test_ready_blocked_when_R1_fails` … `test_read
 | Every change is traced | `test_every_status_change_has_audit_row` | plan §1 rule 4 |
 | Every route has a role check | `test_every_route_has_permission_check` | PERMISSIONS.md |
 | Role matrix | One test per "No" cell, e.g. `test_front_desk_cannot_change_status` | PERMISSIONS.md |
-| Same event twice = once | `test_webhook_same_event_once`, `test_ready_twice_same_event_once` | research B, AGENT_CONTRACTS |
+| Same event twice = once | `test_webhook_same_event_once` (built in P2-T06, tests/test_events_outbox.py), `test_ready_twice_same_event_once` | research B, AGENT_CONTRACTS |
 | Offline action sent twice = once | `test_same_client_action_id_once` | research F |
 
 ### 4.3 Optional extra tools (research G — **Proposal — to decide, TP-P3**)

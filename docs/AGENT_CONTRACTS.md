@@ -16,7 +16,7 @@ Words used: *contract* = the fixed promise of what an agent takes in and gives b
 2. **One input, one output.** The output is a result, or an error with a reason.
 3. **Agents return events.** They do not send them. The Orchestrator saves them in the outbox and decides what runs next.
 4. **Each agent changes only its own data.** Only #4 Room Readiness sets Ready. Other room conditions are set by the Orchestrator from events (**Proposal — to decide PI-02**; Clean and Inspected: PI-18 accepted, D-007; docs/ROOM_STATES.md §3.2).
-5. **Every run is logged** in `agent_runs`: input ID, result or error, time, model, tokens, cost. Personal data is masked.
+5. **Every run is logged** in `agent_runs`: input ID, result or error, time, model, tokens, cost. Personal data is masked. (P2-T07 built a simple POC: input ID, status, output, short error reason, start and finish time; model, tokens and cost come later in `ai_calls`, P4-T01.)
 6. **Idempotent.** The same event twice does no double work (UNIQUE on `agent_runs (hotel_id, agent_name, input_event_id)`; `processed_events`, DM-P6).
 7. **"Needs review" instead of a guess.** See §3.
 8. **No AI provider calls from an agent.** All AI goes through the **AI gateway** (one module that calls the provider, writes `ai_calls`, caches answers and checks the hotel's AI limit). (MASTER_PROMPT §14; research E §8.)

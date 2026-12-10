@@ -1,4 +1,5 @@
 """P2-T04: events table (outbox). Five features only: table, same step, no duplicates, hotel wall, status.
+P2-T06: a new event adds one `event.route` job in the same step; the same event twice adds no second job.
 
 Fake data only. owner() adds hotels; app code runs as hk_app inside hotel_tx(), so the hotel wall is in force.
 """
@@ -11,6 +12,7 @@ from sqlalchemy.exc import DBAPIError
 
 from db import hotel_tx
 from db.events import add_event
+from db.jobs import run_one
 from tests.conftest import owner
 
 
@@ -52,6 +54,7 @@ def test_event_and_change_are_saved_together_or_not_at_all(hotels):
     with hotel_tx(a) as c:
         assert events(c) == []
         assert c.execute(text("SELECT count(*) FROM rooms")).scalar_one() == 0
+        assert c.execute(text("SELECT count(*) FROM jobs")).scalar_one() == 0  # P2-T06: no job either
 
 
 def test_same_event_twice_is_saved_once_and_does_not_undo_the_change(hotels):
@@ -122,3 +125,25 @@ def test_empty_event_name_or_key_is_refused(hotels):
     for name, key in (("", "k"), ("room_ready", "")):
         with pytest.raises(DBAPIError, match="ck_events_outbox_not_empty"), hotel_tx(a) as c:
             add_event(c, a, name, key, {}, by="test")
+
+
+def jobs(c):
+    return c.execute(text("SELECT kind, payload->>'event_id' FROM jobs")).all()
+
+
+def test_webhook_same_event_once(hotels):
+    """P2-T06 (name kept from TEST_PLAN; no webhook yet): same event twice → 1 event, 1 job, handler runs once."""
+    a, _ = hotels
+    while run_one({}):  # empty queue: run_one takes the oldest pending job of any hotel
+        pass
+    with hotel_tx(a) as c:
+        assert checkout(c, a) is True
+    with hotel_tx(a) as c:
+        assert checkout(c, a) is False
+    with hotel_tx(a) as c:
+        event_id = str(c.execute(text("SELECT id FROM events_outbox")).scalar_one())
+        assert jobs(c) == [("event.route", event_id)]
+    seen = []
+    while run_one({"event.route": lambda c, h, p: seen.append(p["event_id"])}):
+        pass
+    assert seen == [event_id]

@@ -202,6 +202,7 @@ class EventOutbox(HotelOwned, Base):
 
     __table_args__ = (
         UniqueConstraint("hotel_id", "idempotency_key"),
+        UniqueConstraint("hotel_id", "id"),  # P2-T07: target for same-hotel foreign keys
         CheckConstraint(one_of("status", ("pending", "sent", "failed")), name="status"),
         CheckConstraint("event_name <> '' AND idempotency_key <> ''", name="not_empty"),
     )
@@ -219,4 +220,26 @@ class Job(HotelOwned, Base):
     __table_args__ = (
         CheckConstraint(one_of("status", ("pending", "done", "failed")), name="status"),
         CheckConstraint("kind <> ''", name="not_empty"),
+    )
+
+
+class AgentRun(HotelOwned, Base):
+    """P2-T07 (simple POC): one add-only log row per finished agent run. Output holds IDs and numbers only."""
+
+    __tablename__ = "agent_runs"
+
+    agent_name: Mapped[str]  # for example agent:#4
+    input_event_id: Mapped[uuid.UUID]
+    status: Mapped[str]
+    output: Mapped[dict] = mapped_column(JSONB, server_default=text("'{}'::jsonb"))
+    error_reason: Mapped[str | None]
+    started_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    finished_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=UTC_NOW)
+
+    __table_args__ = (
+        # Same-hotel rule: a run can only point at an event of its own hotel.
+        ForeignKeyConstraint(["hotel_id", "input_event_id"], ["events_outbox.hotel_id", "events_outbox.id"]),
+        UniqueConstraint("hotel_id", "agent_name", "input_event_id"),  # the same agent never runs twice on one event
+        CheckConstraint(one_of("status", ("ok", "needs_review", "error")), name="status"),
+        CheckConstraint("agent_name <> ''", name="not_empty"),
     )

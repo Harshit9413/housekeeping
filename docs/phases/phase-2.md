@@ -23,9 +23,9 @@ Sub-phase 2.1 (mock PMS and adapter: P2-T01, P2-T02, P2-T03) was removed by the 
 |---|---|---|---|---|
 | P2-T04 | Standard events + outbox table | database-engineer | done | 2026-12-10 |
 | P2-T05 | Job queue and workers (tool depends on X1) | backend-engineer | done | 2026-12-10 |
-| P2-T06 | Idempotency (same event twice is ignored); catch-up poll removed with 2.1 (D-020) | backend-engineer | todo | — |
-| P2-T07 | agent_runs log table (X7) | database-engineer | todo | — |
-| P2-T08 | Room states: occupancy, condition, flags, history | database-engineer | todo | — |
+| P2-T06 | Idempotency (same event twice is ignored); catch-up poll removed with 2.1 (D-020) | backend-engineer | done | 2026-12-10 |
+| P2-T07 | agent_runs log table (X7) | database-engineer | done | 2026-12-10 |
+| P2-T08 | Room states: occupancy, condition, flags, history | database-engineer | doing | — |
 | P2-T09 | Readiness rule engine R1–R6 with per-hotel settings | backend-engineer | todo | — |
 | P2-T10 | Orchestrator (fixed code flow) | backend-engineer | todo | — |
 | P2-T11 | Agent #2 Cleaning Priority | backend-engineer | todo | — |
@@ -39,7 +39,7 @@ Sub-phase 2.1 (mock PMS and adapter: P2-T01, P2-T02, P2-T03) was removed by the 
 
 ## What is finished
 
-Nothing yet.
+- Sub-phase 2.2 (events backbone), 2026-12-10: outbox (P2-T04), job queue (P2-T05), same event only once (P2-T06), agent_runs log (P2-T07). Exit test `test_webhook_same_event_once` passes. Committed on owner approval, not pushed.
 
 ## Checks before the phase is done
 

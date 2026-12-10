@@ -1,14 +1,19 @@
-"""P2-T04: save an event in the outbox (docs/EVENTS.md §1). Simple POC, five features only (D-022)."""
+"""P2-T04: save an event in the outbox (docs/EVENTS.md §1). Simple POC, five features only (D-022).
+P2-T06: a new event also adds one `event.route` job in the same step; a duplicate adds none.
+"""
 
 import json
 
 from sqlalchemy import Connection, text
+
+from db.jobs import add_job
 
 
 def add_event(c: Connection, hotel_id, name: str, key: str, payload: dict, by: str) -> bool:
     """Add the event inside the caller's own transaction, so it is saved only if the change is saved.
 
     The same key twice in one hotel is skipped quietly (returns False), so the change is not undone.
+    A new event also gets one `event.route` job (handler: Orchestrator, P2-T10), so it is routed once.
     payload: IDs only, never a guest name or other personal data.
     """
     row = c.execute(
@@ -17,4 +22,8 @@ def add_event(c: Connection, hotel_id, name: str, key: str, payload: dict, by: s
              "ON CONFLICT (hotel_id, idempotency_key) DO NOTHING RETURNING id"),
         {"h": hotel_id, "n": name, "k": key, "p": json.dumps(payload), "by": by},
     )  # fmt: skip
-    return row.first() is not None
+    event_id = row.scalar()
+    if event_id is None:
+        return False
+    add_job(c, hotel_id, "event.route", {"event_id": str(event_id)}, by)
+    return True

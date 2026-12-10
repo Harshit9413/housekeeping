@@ -32,10 +32,14 @@ Template for a new day:
 | P2-T04 built (tests first): events_outbox table, add_event helper, hotel wall, status pending/sent/failed | An event is saved in the same step as the change, only once, and each hotel sees only its own | `make test` 65 passed; docs/evidence/phase-2/P2-T04-qa-report.md |
 | P2-T05 built (tests first): jobs table in Postgres, add_job, next_job (two workers never take the same job), run_one, worker loop | Background work runs once, in the right hotel, and is never left behind by an undone change | 77 passed; docs/evidence/phase-2/P2-T05-qa-report.md |
 | P2-T05 second QA round: fixed a MAJOR bug (one bad helper could freeze the job queue for every hotel) and a minor one (a job left waiting forever) | One broken agent can no longer stop all background work | `tests/test_jobs.py` 14 passed; full suite 87 passed; QA report §D items 5–7 |
+| P2-T06 built: a new event adds one "route this" job in the same step; the same event twice adds none | The same message from the hotel system never starts the same work twice | `test_webhook_same_event_once` passes; docs/evidence/phase-2/P2-T06-qa-report.md |
+| P2-T07 built: agent_runs table, log_run helper; add-only, hotel wall, a run can only point at its own hotel's event | Every agent run is written down: which agent, which event, result, when (safety rule 4) | 87 passed; `make check` passed; docs/evidence/phase-2/P2-T07-qa-report.md |
+| QA fixes: finish time saved as the real time (ISS-025); constraint name matches the model (ISS-026); duplicate test removed | The log shows true times; the database matches the code | 0 model drift; ISSUES.md |
+| Sub-phase 2.2 (events backbone) finished | Events, queue and run log are ready for the Orchestrator | docs/phases/phase-2.md |
 
-**Problems:** without the PMS link, plan lines 6, 35, 62 and 188 are not met (PI-29).
-**Waiting on the owner:** P2-T05 approved (2026-12-10), commit when the owner asks; OK to restart the app (`make up`) to see the new worker start; push approval; when to add the PMS link back (PI-29).
-**Next:** P2-T06 (same event only once).
+**Problems:** without the PMS link, plan lines 6, 35, 62 and 188 are not met (PI-29). Commit 26bdda0 had 1 failing test; fixed in commit 076e7b6. If migration 0006 already ran on the local database, downgrade to 0005 and upgrade again (ISS-026). Notes for P2-T10 in ISS-027.
+**Waiting on the owner:** P2-T05 approved (2026-12-10); P2-T06 and P2-T07 approved and committed (not pushed); OK to restart the app (`make up`) to see the new worker start; push approval; when to add the PMS link back (PI-29).
+**Next:** P2-T08 (room states; plan waiting for owner approval).
 
 ---
 

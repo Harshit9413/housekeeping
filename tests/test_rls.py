@@ -10,7 +10,7 @@ from sqlalchemy.exc import DBAPIError
 from db import engine, hotel_tx, set_hotel
 from tests.conftest import owner
 
-TABLES = ("hotels", "roles", "users", "staff", "shifts", "audit_log", "rooms", "events_outbox", "jobs")
+TABLES = ("hotels", "roles", "users", "staff", "shifts", "audit_log", "rooms", "events_outbox", "jobs", "agent_runs")
 
 
 def add(c, table, **cols):
@@ -33,8 +33,9 @@ def two_hotels():
                 starts_at="2026-12-08 08:00+05:30", ends_at="2026-12-08 16:00+05:30")  # fmt: skip
             add(c, "audit_log", hotel_id=h, actor_type="system", actor_id="test", action="test")
             add(c, "rooms", hotel_id=h, number="101", floor=1)
-            add(c, "events_outbox", hotel_id=h, event_name="pms.checkout", idempotency_key="k1")
+            e = add(c, "events_outbox", hotel_id=h, event_name="pms.checkout", idempotency_key="k1")
             add(c, "jobs", hotel_id=h, kind="room.check_ready")
+            add(c, "agent_runs", hotel_id=h, agent_name="agent:#4", input_event_id=e, status="ok", started_at="2026-12-10 08:00+00")
             ids.append(h)
     return ids
 
