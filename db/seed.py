@@ -12,7 +12,7 @@ from argon2 import PasswordHasher
 from sqlalchemy import create_engine, select
 from sqlalchemy.orm import Session
 
-from db.models import ROLES, AuditLog, Hotel, Role, Room, Staff, User
+from db.models import ROLES, AuditLog, Hotel, ReadinessRuleSet, Role, Room, Staff, User
 
 BY = "system:seed"
 ph = PasswordHasher(time_cost=2, memory_cost=19456, parallelism=1)  # same settings as api.auth.ph
@@ -69,6 +69,7 @@ def seed(db: Session) -> list[tuple[str, str, str, str]]:
                 if kind:
                     db.add(Staff(user_id=user.id, display_name=person, staff_kind=kind, **h))
                 logins.append((name, person, login, secret))
+        db.add(ReadinessRuleSet(version=1, rules=dict.fromkeys(("R1", "R2", "R3", "R4", "R5", "R6"), True), **h))  # P2-T09
         db.add(AuditLog(actor_type="system", actor_id="seed", action="seeded", reason="make seed (P1-T07)", **h))
     return logins
 

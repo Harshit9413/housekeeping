@@ -231,3 +231,13 @@ Small decisions made by the team. Big ones go to the owner first.
 - **Not built:** retries, timers, priorities, LISTEN/NOTIFY, a `running` status, a dashboard, the outbox sender.
 - **Risk kept:** a job that keeps crashing the worker is picked again forever (no attempt count). Add an `attempts` column when a real agent needs it.
 - **Date:** 2026-12-10
+
+## D-024 — P2-T09 readiness rules are a simple POC
+- **Choice:** the owner answered the 3 plan questions ("1 yes, 2 yes, 3 yes", then "you build", 2026-12-10):
+  1. R1, R4, R5 and R6 are always on; a hotel may switch off only R2 (photos) and R3 (inspection). The database refuses any other rule set;
+  2. the newest version is the active one. No `is_active` or `effective_from` (differs from DATA_MODEL §3);
+  3. the seed gives each demo hotel version 1 with all six rules on.
+- **Built:** `readiness_rule_sets` table (migration 0008: add-only, hotel wall), `worker/agents/a04_readiness/rules.py` (`check_ready`, `active_rules`). Code only, no AI.
+- **Not built:** gathering the facts, setting Ready, PMS write-back (P2-T13); a screen or API to change rules (PI-26); trusted-staff skips.
+- **Plan:** docs/research/P2-T09-readiness-rules.md
+- **Date:** 2026-12-10

@@ -232,6 +232,30 @@ class RoomStatusHistory(HotelOwned, Base):
     )
 
 
+# P2-T09: R1, R4, R5, R6 always true; R2, R3 true or false; no other keys. Same text as migration 0008.
+RULES_SQL = (
+    "jsonb_typeof(rules) = 'object'"
+    " AND rules @> '{\"R1\": true, \"R4\": true, \"R5\": true, \"R6\": true}'"
+    " AND rules ?& ARRAY['R2','R3'] AND jsonb_typeof(rules->'R2') = 'boolean' AND jsonb_typeof(rules->'R3') = 'boolean'"
+    " AND rules - ARRAY['R1','R2','R3','R4','R5','R6'] = '{}'::jsonb"
+)
+
+
+class ReadinessRuleSet(HotelOwned, Base):
+    """P2-T09 (simple POC): add-only, versioned readiness rules per hotel. The newest version is active."""
+
+    __tablename__ = "readiness_rule_sets"
+
+    version: Mapped[int]
+    rules: Mapped[dict] = mapped_column(JSONB)
+
+    __table_args__ = (
+        UniqueConstraint("hotel_id", "version"),
+        CheckConstraint("version >= 1", name="version"),
+        CheckConstraint(RULES_SQL, name="rules"),
+    )
+
+
 class EventOutbox(HotelOwned, Base):
     """P2-T04 (simple POC, D-022): an event saved in the same step as its change. Payload holds IDs only."""
 

@@ -38,10 +38,12 @@ Template for a new day:
 | Sub-phase 2.2 (events backbone) finished | Events, queue and run log are ready for the Orchestrator | docs/phases/phase-2.md |
 | P2-T08 built (tests first): room occupancy, condition and 6 flags (DND, refused, make-up, late checkout, early arrival, VIP); add-only room history; `change_room()` | Every room change is saved with who, when and why, in one step; each hotel sees only its own rooms | 102 passed; `make check` passed; docs/evidence/phase-2/P2-T08-qa-report.md |
 | P2-T08 QA fixes: flag changes named in the history reason; blank "who" refused; another hotel's event refused | The history cannot hide who made a change or what flag changed | tests/test_room_states.py; ISSUES.md ISS-028, ISS-029 |
+| P2-T09 built (tests first): readiness rules R1–R6 per hotel, versioned, add-only; only R2 (photos) and R3 (inspection) can be off; seed v1 all on; `check_ready` gives Ready or Not ready + failed rules | A room can be Ready only when every rule of its hotel passes; the rule version is kept (safety rules 3 and 4) | 139 passed; `make check` passed; docs/evidence/phase-2/P2-T09-qa-report.md |
+| P2-T09 QA fix: a rule set missing R2 or R3 was accepted by the database; now refused | A broken rule set can never be saved | 2 red tests → green; ISSUES.md lesson |
 
 **Problems:** without the PMS link, plan lines 6, 35, 62 and 188 are not met (PI-29). Commit 26bdda0 had 1 failing test; fixed in commit 076e7b6. If migration 0006 already ran on the local database, downgrade to 0005 and upgrade again (ISS-026). Notes for P2-T10 in ISS-027.
 **Waiting on the owner:** P2-T05 approved (2026-12-10); P2-T06 and P2-T07 approved and committed (not pushed); OK to restart the app (`make up`) to see the new worker start; push approval; when to add the PMS link back (PI-29).
-**Next:** P2-T09 (readiness rules R1–R6), after the owner's go. P2-T08 plan approved 2026-12-10; P2-T08 not committed yet (D-012).
+**Next:** P2-T09 done, waiting for owner approval and commit (not committed, D-012). Old local demo DB needs reset + seed to get rules (ISS-030, needs owner yes). P2-T08 approved and committed (a824ad8, not pushed).
 
 ---
 

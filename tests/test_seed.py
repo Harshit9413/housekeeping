@@ -40,6 +40,7 @@ def counts(name):
             "staff": dict(q("SELECT staff_kind, count(*) FROM staff WHERE hotel_id = :h GROUP BY staff_kind")),
             "users": dict(q("""SELECT r.name, count(*) FROM users u JOIN roles r ON r.id = u.role_id
                                WHERE u.hotel_id = :h GROUP BY r.name""")),
+            "rule_sets": q("SELECT version FROM readiness_rule_sets WHERE hotel_id = :h"),  # P2-T09
         }
 
 
@@ -61,6 +62,15 @@ def test_rooms_are_numbered_by_floor(logins):
         numbers = c.execute(text("SELECT number FROM rooms WHERE hotel_id = :h ORDER BY number"),
                             {"h": hotel_id("Demo Hotel A")}).scalars().all()  # fmt: skip
     assert (numbers[0], numbers[16], numbers[17], numbers[34], numbers[-1]) == ("101", "117", "201", "301", "316")
+
+
+def test_each_hotel_gets_rule_set_version_1_with_all_six_rules_on(logins):
+    """P2-T09, owner's answer 3: seed default is R1–R6 all on."""
+    with owner().connect() as c:
+        for name in ("Demo Hotel A", "Demo Hotel B"):
+            rows = c.execute(text("SELECT version, rules FROM readiness_rule_sets WHERE hotel_id = :h"),
+                             {"h": hotel_id(name)}).all()  # fmt: skip
+            assert [tuple(r) for r in rows] == [(1, {f"R{i}": True for i in range(1, 7)})], name
 
 
 def test_second_run_changes_nothing(logins):

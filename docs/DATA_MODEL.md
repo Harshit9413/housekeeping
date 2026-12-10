@@ -100,7 +100,7 @@ Every table also has `id`, `hotel_id` (except `hotels`) and the 4 audit columns.
 |---|---|---|
 | **rooms** | number, floor, room_type (text until PI-15), pms_room_ref, occupancy, condition, board_state, dnd, refused_service, make_up_room, late_checkout, early_arrival, vip, version | plan §4 (4 separate facts). Values: docs/ROOM_STATES.md §1–§2. `version` goes up on every change (research C: `rooms.version` check). **P2-T08 (simple POC, 0007_room_states.py) built** occupancy, condition and the 6 flags; `board_state` waits for P2-T10..T13 (PI-01). |
 | **room_status_history** | room_id, from_condition, to_condition, from_occupancy, to_occupancy, board_state, changed_by_type (`user` / `agent` / `orchestrator` / `pms`), changed_by, reason, event_id | plan §1 rule 4; PI-02. Append-only. **Built in P2-T08** (db/rooms.py `change_room()` writes the room and one history row in one step), without `board_state`. A flag change is named in `reason`, e.g. `DND on [dnd=True]` (no flag columns). |
-| **readiness_rule_sets** | version, rules (JSON: which of R1–R6 are on, photos needed, inspection required or skip rule), is_active, effective_from | plan §4 R1–R6; docs/ROOM_STATES.md §5. A new rule set is a new row (old versions kept for tracing). |
+| **readiness_rule_sets** | version, rules (JSON: which of R1–R6 are on, photos needed, inspection required or skip rule; only R1–R6 true/false built), is_active, effective_from | plan §4 R1–R6; docs/ROOM_STATES.md §5. A new rule set is a new row (old versions kept for tracing). **Built in P2-T09 (simple POC, owner-approved):** no is_active or effective_from; the newest version is active. Add-only (the app can read and add, never change or delete). Only R2 and R3 can be off; the database refuses anything else. |
 
 ### 3.3 Work: tasks, checklists, photos, inspections
 
@@ -230,8 +230,8 @@ All names, emails and PINs are made up. No real guest or staff data. (MASTER_PRO
 - Fake names like "Cleaner A1" … "Cleaner A8". Fake emails end in `@example.test` (a domain kept for tests).
 - Test PINs and passwords are made by the seed script and printed once in the terminal. They are never committed. Only Argon2id hashes are stored.
 - The seed runs once: a second run changes nothing and says so (D-016).
-- As built in P1-T07: `db/seed.py` (`make seed`) adds hotels, rooms, roles, users, staff and one audit row per hotel. The `rooms` table is small for now (migration 0003: number, floor, room_type, pms_room_ref, version; `hk_app` cannot delete rooms). The next two lines wait for their tables (later phases).
-- 1 active `readiness_rule_sets` row per hotel with R1–R6 on.
+- As built in P1-T07: `db/seed.py` (`make seed`) adds hotels, rooms, roles, users, staff and one audit row per hotel. The `rooms` table is small for now (migration 0003: number, floor, room_type, pms_room_ref, version; `hk_app` cannot delete rooms). The last two lines wait for their tables (later phases).
+- 1 `readiness_rule_sets` row per hotel: version 1, R1–R6 all on (built in P2-T09).
 - A few linen and supply items with par levels, and one opening `count` row in `stock_movements` each (so stock starts from a movement too).
 - Room types for credits only if PI-15 is accepted.
 

@@ -181,6 +181,7 @@ The default set below is from plan §4. Using it as the default is a **Proposal 
 
 **Proposal — to decide (PI-17):** restock items are a section of the checklist; R6 checks that section.
 **Proposal — to decide (P11):** R2 (photo per room) is a per-hotel setting.
+**Built in P2-T09 (owner-approved, D-024):** R1, R4, R5 and R6 are always on; a hotel may switch off only R2 and R3. The newest rule-set version is the active one. Details: docs/research/P2-T09-readiness-rules.md.
 
 Result: **Ready** or **Not ready**, plus the list of rules that failed.
 On Ready, the PMS gets **Clean** or **Inspected** (a hotel setting; see PI-04 above).

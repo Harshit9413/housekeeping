@@ -10,7 +10,8 @@ from sqlalchemy.exc import DBAPIError
 from db import engine, hotel_tx, set_hotel
 from tests.conftest import owner
 
-TABLES = ("hotels", "roles", "users", "staff", "shifts", "audit_log", "rooms", "events_outbox", "jobs", "agent_runs", "room_status_history")
+TABLES = ("hotels", "roles", "users", "staff", "shifts", "audit_log", "rooms", "events_outbox", "jobs", "agent_runs", "room_status_history",
+          "readiness_rule_sets")
 
 
 def add(c, table, **cols):
@@ -38,6 +39,8 @@ def two_hotels():
             add(c, "agent_runs", hotel_id=h, agent_name="agent:#4", input_event_id=e, status="ok", started_at="2026-12-10 08:00+00")
             add(c, "room_status_history", hotel_id=h, room_id=rm, from_condition="dirty", to_condition="dirty",
                 from_occupancy="vacant", to_occupancy="vacant", changed_by_type="user", changed_by="test", reason="test")  # fmt: skip
+            add(c, "readiness_rule_sets", hotel_id=h, version=1,
+                rules='{"R1": true, "R2": true, "R3": true, "R4": true, "R5": true, "R6": true}')  # fmt: skip
             ids.append(h)
     return ids
 
@@ -102,6 +105,9 @@ def test_rls_cannot_write_into_or_change_other_hotel(two_hotels):
         add(c, "rooms", hotel_id=b, number="999", floor=9)
     with pytest.raises(DBAPIError, match="row-level security"), hotel_tx(a) as c:
         c.execute(text("UPDATE rooms SET hotel_id = :b"), {"b": b})
+    with pytest.raises(DBAPIError, match="row-level security"), hotel_tx(a) as c:  # P2-T09: A cannot switch off B's rules
+        add(c, "readiness_rule_sets", hotel_id=b, version=2,
+            rules='{"R1": true, "R2": false, "R3": false, "R4": true, "R5": true, "R6": true}')  # fmt: skip
 
 
 def test_audit_log_is_append_only_for_the_app(two_hotels):
