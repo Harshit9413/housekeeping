@@ -57,6 +57,7 @@ Not used: **promptfoo** (bought by OpenAI; terms unclear — RESEARCH_SUMMARY §
 - Test PINs and passwords are made by the seed script and printed once. Never committed. (DATA_MODEL.md)
 - Fixed random seed and fixed dates, so every run is the same. (research G — **Proposal — to decide**)
 - As built in P1-T07: `make seed` runs once (a second run changes nothing). Passwords and PINs are random and printed once, so they are not fixed. Playwright (P1-T12) will need a way to get its logins — decided: D-017 (each `make e2e` run starts its own stack, runs the real seed and keeps the logins in memory only; tests/e2e/stack.ts). Tests: tests/test_seed.py.
+- As built in P2-T08: room states and history use made-up rooms and fake reasons only. Tests: tests/test_room_states.py (15).
 
 ### 3.3 Test layers (research G — **Proposal — to decide, TP-P1**)
 

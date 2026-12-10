@@ -21,7 +21,7 @@ Planned code folders (TR-P1): `api/routers/<group>.py`, `worker/orchestrator/`, 
 |---|---|---|---|---|---|---|---|
 | 6 | Two-way PMS link; "ready" goes back to the PMS | AC §5, EV §2 + §5, RS §6, API §4–5; which changes are written back: PI-18 (D-007) | F1, F11 | — | removed with 2.1 (D-020) | worker/pms/adapters/, worker/pms/mock/ | test_writeback_only_from_status_event; checkout-to-ready.spec.ts |
 | 7 | Front Desk view (read-only) — Proposal; plan §10 decision 2 is open | UI §5, PERM §2; PI-06 (open) | F8 | F-01–F-03 | P3-T12 (3.5) | web/src/screens/F-01…F-03 | front-desk.spec.ts; test_front_desk_cannot_change_status |
-| 8 | Room states and per-hotel readiness rules | RS §1–5 | F1 | A-04 (Proposal, UI-P5) | P2-T08, P2-T09 (2.3) | worker/agents/a04_readiness/, db/migrations/ | test_ready_blocked_when_R1_fails … R6 |
+| 8 | Room states and per-hotel readiness rules | RS §1–5 | F1 | A-04 (Proposal, UI-P5) | P2-T08, P2-T09 (2.3) | worker/agents/a04_readiness/, db/migrations/; P2-T08: db/rooms.py, 0007_room_states.py | test_ready_blocked_when_R1_fails … R6; tests/test_room_states.py (P2-T08) |
 | 9 | Agents never call each other; Orchestrator routes events | ARCH §1, AC §1 + §7, EV §1 | F1 | — | P2-T10 (2.4) | worker/orchestrator/ | test_agents_only_via_orchestrator_and_gateway |
 | 10 | Safety rules rewritten | see §1 lines 26–29 | — | — | — | — | — |
 | 11 | Guest-charge, voice-note, offline-clash, lost-item ID flows | AC #5, RS §7, AC #11, PERM §3 | F3, F7, F6 | E-04, M-10 | P4-T03, P4-T04 (4.3); P3-T08 (3.3); P6-T03 (6.2) | worker/agents/a05_damage/, web/src/ (offline queue), worker/agents/a11_lost_found/ | test_<type>_needs_human_approval (type = guest charge); offline-clash.spec.ts; test_no_id_image_column_or_upload |
@@ -49,7 +49,7 @@ Planned code folders (TR-P1): `api/routers/<group>.py`, `worker/orchestrator/`, 
 |---|---|---|---|---|---|---|---|
 | 32 | Hand-made lists, uneven work → #1, #10 | AC #1 + #10 | F1, F12 | S-01, S-04 | P2-T12 (2.4); P6-T01 (6.1) | worker/agents/a01_assignment/, a10_performance/ | supervisor-assign.spec.ts; supervisor-workload.spec.ts |
 | 33 | No cleaning order → #2, rush | AC #2 | F1, F8 | F-03, E-01 | P2-T11 (2.4); P3-T12 (3.5) | worker/agents/a02_priority/ | front-desk.spec.ts |
-| 34 | Stayover, DND, refused not tracked → §4, #2 | RS §1, AC #2; stayover end state: PI-03 (open) | F1 | E-05 | P2-T08 (2.3); P2-T11 (2.4); P3-T06 (3.1) | db/migrations/ (service flags), worker/agents/a02_priority/, web/src/screens/E-05 | staff-dnd.spec.ts; test_priority_never_schedules_dnd_or_refused |
+| 34 | Stayover, DND, refused not tracked → §4, #2 | RS §1, AC #2; stayover end state: PI-03 (open) | F1 | E-05 | P2-T08 (2.3); P2-T11 (2.4); P3-T06 (3.1) | db/migrations/ (service flags; P2-T08: 0007_room_states.py), worker/agents/a02_priority/, web/src/screens/E-05 | staff-dnd.spec.ts; test_priority_never_schedules_dnd_or_refused |
 | 35 | Front desk can't see progress → write-back, FD view, live | EV §5, UI §5, API §6 | F11, F8 | F-01 | P3-T09, P3-T12 (3.4, 3.5); write-back removed with 2.1 (D-020) | worker/pms/, api/routers/ (SSE) | live-board.spec.ts; live-reconnect.spec.ts; test_sse_only_own_hotel |
 | 36 | Quality checks from memory → #3, checklists | AC #3, UI §6 | F2 | E-02, S-03, A-05 (Proposal, UI-P5) | P3-T02 (3.1); P4-T02 (4.2) | worker/agents/a03_inspection/ | inspection-review.spec.ts; 50-photo test (TP §7; needs the owner's explicit approval first, PI-23) |
 | 37 | Damage told by mouth → #5, #6 | AC #5 + #6 | F3 | E-04, T-01–T-04 | P3-T05 (3.2); P4-T03, P4-T05 (4.3, 4.4) | worker/agents/a05_damage/, a06_maintenance/ | staff-damage.spec.ts; maintenance.spec.ts |
@@ -78,9 +78,9 @@ Planned code folders (TR-P1): `api/routers/<group>.py`, `worker/orchestrator/`, 
 
 | Plan line | What | Design | Flow | Screens | Tasks | Planned code | Test |
 |---|---|---|---|---|---|---|---|
-| 61 | Occupancy from the PMS | RS §1.1 + §6.1 | F1 | F-01 | P2-T08 (2.3) | db/migrations/, worker/pms/adapters/ | checkout-to-ready.spec.ts |
-| 62 | Condition: ours, sent back to the PMS | RS §1.2 + §3 + §6; PI-18 (who sets Clean/Inspected, what is written back — D-007), PI-22 (Out of service vs Out of order — D-007) | F1, F11 | F-01 | P2-T08 (2.3); write-back removed with 2.1 (D-020) | worker/pms/ | test_writeback_only_from_status_event |
-| 64 | Service flags (DND, refused, VIP …) | RS §1.3 + §6.2 | F1 | E-05 | P2-T08 (2.3); P3-T06 (3.1) | db/migrations/ | staff-dnd.spec.ts |
+| 61 | Occupancy from the PMS | RS §1.1 + §6.1 | F1 | F-01 | P2-T08 (2.3) | db/migrations/, worker/pms/adapters/; P2-T08: 0007_room_states.py, db/rooms.py | checkout-to-ready.spec.ts; tests/test_room_states.py |
+| 62 | Condition: ours, sent back to the PMS | RS §1.2 + §3 + §6; PI-18 (who sets Clean/Inspected, what is written back — D-007), PI-22 (Out of service vs Out of order — D-007) | F1, F11 | F-01 | P2-T08 (2.3); write-back removed with 2.1 (D-020) | worker/pms/; P2-T08: 0007_room_states.py, db/rooms.py | test_writeback_only_from_status_event |
+| 64 | Service flags (DND, refused, VIP …) | RS §1.3 + §6.2 | F1 | E-05 | P2-T08 (2.3); P3-T06 (3.1) | db/migrations/; P2-T08: 0007_room_states.py | staff-dnd.spec.ts; tests/test_room_states.py |
 | 66 | Cleaning types, each with its checklist | RS §1.4 + §4, UI §6 | F1 | E-02, A-05 | P3-T02 (3.1) | web/src/screens/E-02 | staff-clean-room.spec.ts |
 | 68 | Board: Pending → Assigned → Cleaning → Inspecting → Ready + side states | RS §2–3 | F1, F2 | S-02 | P3-T09 (3.4) | web/src/screens/S-02 | live-board.spec.ts |
 | 70–76 | Readiness rules R1–R6, per hotel, versioned, code only | RS §5, AC #4 | F1 | A-04 (Proposal, UI-P5) | P2-T09 (2.3) | worker/agents/a04_readiness/ | test_ready_blocked_when_R1_fails … R6 |

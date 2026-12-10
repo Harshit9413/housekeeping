@@ -171,8 +171,16 @@ class AuditLog(HotelOwned, Base):
     __table_args__ = (CheckConstraint(one_of("actor_type", ("user", "agent", "system")), name="actor_type"),)
 
 
+OCCUPANCY = ("vacant", "occupied", "due_out", "arrival_today")
+# 'ready' is not a condition: only agent #4 decides Ready (safety rule 3, P2-T13).
+CONDITION = ("dirty", "pickup", "clean", "inspected", "out_of_order", "out_of_service")
+
+
 class Room(HotelOwned, Base):
-    """P1-T07: the room list only. Occupancy, condition and flags come in P2-T08 (ROOM_STATES.md)."""
+    """P1-T07: the room list. P2-T08 (simple POC): occupancy, condition and 6 flags (ROOM_STATES.md).
+
+    Change them only with db.rooms.change_room, so every change gets a room_status_history row.
+    """
 
     __tablename__ = "rooms"
 
@@ -181,12 +189,46 @@ class Room(HotelOwned, Base):
     room_type: Mapped[str] = mapped_column(server_default="standard")  # text until PI-15
     pms_room_ref: Mapped[str | None]
     version: Mapped[int] = mapped_column(server_default="1")  # goes up on every change (database skill rule 6)
+    occupancy: Mapped[str] = mapped_column(server_default="vacant")
+    condition: Mapped[str] = mapped_column(server_default="dirty")
+    dnd: Mapped[bool] = mapped_column(server_default=text("false"))
+    refused_service: Mapped[bool] = mapped_column(server_default=text("false"))
+    make_up_room: Mapped[bool] = mapped_column(server_default=text("false"))
+    late_checkout: Mapped[bool] = mapped_column(server_default=text("false"))
+    early_arrival: Mapped[bool] = mapped_column(server_default=text("false"))
+    vip: Mapped[bool] = mapped_column(server_default=text("false"))
 
     __table_args__ = (
         UniqueConstraint("hotel_id", "number"),
         UniqueConstraint("hotel_id", "id"),  # target for same-hotel foreign keys
         CheckConstraint("number <> '' AND number = btrim(number)", name="number"),  # no blank, no edge spaces
         CheckConstraint("version >= 1", name="version"),
+        CheckConstraint(one_of("occupancy", OCCUPANCY), name="occupancy"),
+        CheckConstraint(one_of("condition", CONDITION), name="condition"),
+    )
+
+
+class RoomStatusHistory(HotelOwned, Base):
+    """P2-T08 (simple POC): one add-only row per room change, with who, why and the event behind it."""
+
+    __tablename__ = "room_status_history"
+
+    room_id: Mapped[uuid.UUID]
+    from_condition: Mapped[str]
+    to_condition: Mapped[str]
+    from_occupancy: Mapped[str]
+    to_occupancy: Mapped[str]
+    changed_by_type: Mapped[str]
+    changed_by: Mapped[str]
+    reason: Mapped[str]
+    event_id: Mapped[uuid.UUID | None]
+
+    __table_args__ = (
+        # Same-hotel rule: a row can only point at a room and an event of its own hotel.
+        ForeignKeyConstraint(["hotel_id", "room_id"], ["rooms.hotel_id", "rooms.id"]),
+        ForeignKeyConstraint(["hotel_id", "event_id"], ["events_outbox.hotel_id", "events_outbox.id"]),
+        CheckConstraint(one_of("changed_by_type", ("user", "agent", "orchestrator", "pms")), name="changed_by_type"),
+        CheckConstraint("btrim(reason) <> '' AND btrim(changed_by) <> ''", name="not_empty"),
     )
 
 

@@ -10,7 +10,7 @@ from sqlalchemy.exc import DBAPIError
 from db import engine, hotel_tx, set_hotel
 from tests.conftest import owner
 
-TABLES = ("hotels", "roles", "users", "staff", "shifts", "audit_log", "rooms", "events_outbox", "jobs", "agent_runs")
+TABLES = ("hotels", "roles", "users", "staff", "shifts", "audit_log", "rooms", "events_outbox", "jobs", "agent_runs", "room_status_history")
 
 
 def add(c, table, **cols):
@@ -32,10 +32,12 @@ def two_hotels():
             add(c, "shifts", hotel_id=h, staff_id=s, shift_date="2026-12-08",
                 starts_at="2026-12-08 08:00+05:30", ends_at="2026-12-08 16:00+05:30")  # fmt: skip
             add(c, "audit_log", hotel_id=h, actor_type="system", actor_id="test", action="test")
-            add(c, "rooms", hotel_id=h, number="101", floor=1)
+            rm = add(c, "rooms", hotel_id=h, number="101", floor=1)
             e = add(c, "events_outbox", hotel_id=h, event_name="pms.checkout", idempotency_key="k1")
             add(c, "jobs", hotel_id=h, kind="room.check_ready")
             add(c, "agent_runs", hotel_id=h, agent_name="agent:#4", input_event_id=e, status="ok", started_at="2026-12-10 08:00+00")
+            add(c, "room_status_history", hotel_id=h, room_id=rm, from_condition="dirty", to_condition="dirty",
+                from_occupancy="vacant", to_occupancy="vacant", changed_by_type="user", changed_by="test", reason="test")  # fmt: skip
             ids.append(h)
     return ids
 

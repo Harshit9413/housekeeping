@@ -98,8 +98,8 @@ Every table also has `id`, `hotel_id` (except `hotels`) and the 4 audit columns.
 
 | Table | Main columns | Source / notes |
 |---|---|---|
-| **rooms** | number, floor, room_type (text until PI-15), pms_room_ref, occupancy, condition, board_state, dnd, refused_service, make_up_room, late_checkout, early_arrival, vip, version | plan §4 (4 separate facts). Values: docs/ROOM_STATES.md §1–§2. `version` goes up on every change (research C: `rooms.version` check). |
-| **room_status_history** | room_id, from_condition, to_condition, from_occupancy, to_occupancy, board_state, changed_by_type (`user` / `agent` / `orchestrator` / `pms`), changed_by, reason, event_id | plan §1 rule 4; PI-02. Append-only. |
+| **rooms** | number, floor, room_type (text until PI-15), pms_room_ref, occupancy, condition, board_state, dnd, refused_service, make_up_room, late_checkout, early_arrival, vip, version | plan §4 (4 separate facts). Values: docs/ROOM_STATES.md §1–§2. `version` goes up on every change (research C: `rooms.version` check). **P2-T08 (simple POC, 0007_room_states.py) built** occupancy, condition and the 6 flags; `board_state` waits for P2-T10..T13 (PI-01). |
+| **room_status_history** | room_id, from_condition, to_condition, from_occupancy, to_occupancy, board_state, changed_by_type (`user` / `agent` / `orchestrator` / `pms`), changed_by, reason, event_id | plan §1 rule 4; PI-02. Append-only. **Built in P2-T08** (db/rooms.py `change_room()` writes the room and one history row in one step), without `board_state`. A flag change is named in `reason`, e.g. `DND on [dnd=True]` (no flag columns). |
 | **readiness_rule_sets** | version, rules (JSON: which of R1–R6 are on, photos needed, inspection required or skip rule), is_active, effective_from | plan §4 R1–R6; docs/ROOM_STATES.md §5. A new rule set is a new row (old versions kept for tracing). |
 
 ### 3.3 Work: tasks, checklists, photos, inspections
