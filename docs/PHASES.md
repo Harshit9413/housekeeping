@@ -58,22 +58,19 @@ Sub-phases: 1.1 Repo, Docker and Makefile · 1.2 API and database base · 1.3 Lo
 | P1-T16 | Security review | security-reviewer | S | P1-T14 |
 | P1-T17 | Update PROGRESS, ISSUES, DECISIONS, session log; Simple Report; STOP for owner's "go" | project-manager | S | P1-T14, P1-T15, P1-T16 |
 
-## Phase 2 — PMS link, Orchestrator and agents #2, #1, #4
+## Phase 2 — Orchestrator and agents #2, #1, #4
 
-Connect to a fake hotel system (mock PMS) both ways. Events flow in, the Orchestrator routes them, rooms get an order (#2) and a cleaner (#1), and only #4 marks a room Ready, which goes back to the PMS.
+Events flow in, the Orchestrator routes them, rooms get an order (#2) and a cleaner (#1), and only #4 marks a room Ready. The PMS link (mock PMS, sub-phase 2.1) was removed by the owner (D-020), so events come from our own code and tests for now, and nothing is sent back to a PMS. Keep every task simple.
 
 Phase file: [docs/phases/phase-2.md](phases/phase-2.md)
 
-Sub-phases: 2.1 Mock PMS and adapter · 2.2 Events backbone · 2.3 Room states and rules · 2.4 Orchestrator and agents #2, #1, #4 · 2.5 Proof and close
+Sub-phases: 2.2 Events backbone · 2.3 Room states and rules · 2.4 Orchestrator and agents #2, #1, #4 · 2.5 Proof and close
 
 | Task ID | Title | Owner agent | Size | Depends on |
 |---|---|---|---|---|
-| P2-T01 | PMS adapter contract in docs/AGENT_CONTRACTS.md (O4) | architect | S | P1-T17 |
-| P2-T02 | Mock PMS that fires checkouts, arrivals, room moves, late checkouts, DND | backend-engineer | M | P2-T01 |
-| P2-T03 | Mock PMS receives status write-back with retries; all 6 conditions (X5) | backend-engineer | M | P2-T02 |
-| P2-T04 | Standard events + outbox table | database-engineer | M | P2-T01 |
+| P2-T04 | Standard events + outbox table | database-engineer | M | P1-T17 |
 | P2-T05 | Job queue and workers (tool depends on X1) | backend-engineer | M | P2-T04 |
-| P2-T06 | Idempotency (same event twice is ignored) + catch-up poll | backend-engineer | M | P2-T05 |
+| P2-T06 | Idempotency (same event twice is ignored); catch-up poll removed with 2.1 (D-020) | backend-engineer | M | P2-T05 |
 | P2-T07 | agent_runs log table (X7) | database-engineer | S | P2-T04 |
 | P2-T08 | Room states: occupancy, condition, flags, history | database-engineer | M | P2-T04 |
 | P2-T09 | Readiness rule engine R1–R6 with per-hotel settings | backend-engineer | L | P2-T08 |
@@ -81,8 +78,8 @@ Sub-phases: 2.1 Mock PMS and adapter · 2.2 Events backbone · 2.3 Room states a
 | P2-T11 | Agent #2 Cleaning Priority | backend-engineer | M | P2-T10 |
 | P2-T12 | Agent #1 Room Assignment (with a reason for each choice) | backend-engineer | L | P2-T11 |
 | P2-T13 | Agent #4 Room Readiness (the only one that sets Ready) + its "must never" test | backend-engineer | M | P2-T09 |
-| P2-T14 | Proof test: checkout → prioritised → assigned with reason → clean + inspection pass → Ready → mock PMS shows Clean/Inspected | qa-engineer | M | P2-T03, P2-T12, P2-T13 |
-| P2-T15 | Test report in docs/evidence/phase-2/TEST_REPORT.md | qa-engineer | S | P2-T01 … P2-T14 |
+| P2-T14 | Proof test: checkout → prioritised → assigned with reason → clean + inspection pass → Ready | qa-engineer | M | P2-T12, P2-T13 |
+| P2-T15 | Test report in docs/evidence/phase-2/TEST_REPORT.md | qa-engineer | S | P2-T04 … P2-T14 |
 | P2-T16 | Code review | lead-reviewer | S | P2-T15 |
 | P2-T17 | Security review | security-reviewer | S | P2-T15 |
 | P2-T18 | Update PROGRESS, ISSUES, DECISIONS, session log; Simple Report; STOP for owner's "go" | project-manager | S | P2-T15, P2-T16, P2-T17 |

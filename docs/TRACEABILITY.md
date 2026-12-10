@@ -19,7 +19,7 @@ Planned code folders (TR-P1): `api/routers/<group>.py`, `worker/orchestrator/`, 
 
 | Plan line | What | Design | Flow | Screens | Tasks | Planned code | Test |
 |---|---|---|---|---|---|---|---|
-| 6 | Two-way PMS link; "ready" goes back to the PMS | AC §5, EV §2 + §5, RS §6, API §4–5; which changes are written back: PI-18 (D-007) | F1, F11 | — | P2-T01–T03 (2.1) | worker/pms/adapters/, worker/pms/mock/ | test_writeback_only_from_status_event; checkout-to-ready.spec.ts |
+| 6 | Two-way PMS link; "ready" goes back to the PMS | AC §5, EV §2 + §5, RS §6, API §4–5; which changes are written back: PI-18 (D-007) | F1, F11 | — | removed with 2.1 (D-020) | worker/pms/adapters/, worker/pms/mock/ | test_writeback_only_from_status_event; checkout-to-ready.spec.ts |
 | 7 | Front Desk view (read-only) — Proposal; plan §10 decision 2 is open | UI §5, PERM §2; PI-06 (open) | F8 | F-01–F-03 | P3-T12 (3.5) | web/src/screens/F-01…F-03 | front-desk.spec.ts; test_front_desk_cannot_change_status |
 | 8 | Room states and per-hotel readiness rules | RS §1–5 | F1 | A-04 (Proposal, UI-P5) | P2-T08, P2-T09 (2.3) | worker/agents/a04_readiness/, db/migrations/ | test_ready_blocked_when_R1_fails … R6 |
 | 9 | Agents never call each other; Orchestrator routes events | ARCH §1, AC §1 + §7, EV §1 | F1 | — | P2-T10 (2.4) | worker/orchestrator/ | test_agents_only_via_orchestrator_and_gateway |
@@ -50,7 +50,7 @@ Planned code folders (TR-P1): `api/routers/<group>.py`, `worker/orchestrator/`, 
 | 32 | Hand-made lists, uneven work → #1, #10 | AC #1 + #10 | F1, F12 | S-01, S-04 | P2-T12 (2.4); P6-T01 (6.1) | worker/agents/a01_assignment/, a10_performance/ | supervisor-assign.spec.ts; supervisor-workload.spec.ts |
 | 33 | No cleaning order → #2, rush | AC #2 | F1, F8 | F-03, E-01 | P2-T11 (2.4); P3-T12 (3.5) | worker/agents/a02_priority/ | front-desk.spec.ts |
 | 34 | Stayover, DND, refused not tracked → §4, #2 | RS §1, AC #2; stayover end state: PI-03 (open) | F1 | E-05 | P2-T08 (2.3); P2-T11 (2.4); P3-T06 (3.1) | db/migrations/ (service flags), worker/agents/a02_priority/, web/src/screens/E-05 | staff-dnd.spec.ts; test_priority_never_schedules_dnd_or_refused |
-| 35 | Front desk can't see progress → write-back, FD view, live | EV §5, UI §5, API §6 | F11, F8 | F-01 | P2-T03 (2.1); P3-T09, P3-T12 (3.4, 3.5) | worker/pms/, api/routers/ (SSE) | live-board.spec.ts; live-reconnect.spec.ts; test_sse_only_own_hotel |
+| 35 | Front desk can't see progress → write-back, FD view, live | EV §5, UI §5, API §6 | F11, F8 | F-01 | P3-T09, P3-T12 (3.4, 3.5); write-back removed with 2.1 (D-020) | worker/pms/, api/routers/ (SSE) | live-board.spec.ts; live-reconnect.spec.ts; test_sse_only_own_hotel |
 | 36 | Quality checks from memory → #3, checklists | AC #3, UI §6 | F2 | E-02, S-03, A-05 (Proposal, UI-P5) | P3-T02 (3.1); P4-T02 (4.2) | worker/agents/a03_inspection/ | inspection-review.spec.ts; 50-photo test (TP §7; needs the owner's explicit approval first, PI-23) |
 | 37 | Damage told by mouth → #5, #6 | AC #5 + #6 | F3 | E-04, T-01–T-04 | P3-T05 (3.2); P4-T03, P4-T05 (4.3, 4.4) | worker/agents/a05_damage/, a06_maintenance/ | staff-damage.spec.ts; maintenance.spec.ts |
 | 38 | Room marked ready too early → #4 | RS §5, AC #4 | F1 | — | P2-T13 (2.4) | worker/agents/a04_readiness/ | test_only_agent_4_can_set_ready |
@@ -59,7 +59,7 @@ Planned code folders (TR-P1): `api/routers/<group>.py`, `worker/orchestrator/`, 
 | 41 | Lost items handled loosely → #11 | AC #11; Front Desk scope: PI-19 (D-007) | F6 | E-07, X-01 | P6-T02, P6-T03 (6.2) | worker/agents/a11_lost_found/ | test_vector_search_only_own_hotel; approvals.spec.ts |
 | 42 | No useful reports → #12 | AC #12 | F12 | M-09 | P6-T04 (6.3) | worker/agents/a12_analytics/ | analytics.spec.ts |
 | 44 | Who benefits | ARCH §1 | — | — | — | — | covered by the rows above |
-| 46 | Any country: languages, time zones, any PMS | UI §1.4, DM §3.1, AC §5 | — | A-01 (Proposal, UI-P5) | P7-T01, P7-T02 (7.1); P2-T01 (2.1) | web/src/i18n/, worker/pms/adapters/ | i18n.spec.ts |
+| 46 | Any country: languages, time zones, any PMS | UI §1.4, DM §3.1, AC §5 | — | A-01 (Proposal, UI-P5) | P7-T01, P7-T02 (7.1); PMS part removed with 2.1 (D-020) | web/src/i18n/, worker/pms/adapters/ | i18n.spec.ts |
 
 ## §3 Users, roles and login
 
@@ -79,7 +79,7 @@ Planned code folders (TR-P1): `api/routers/<group>.py`, `worker/orchestrator/`, 
 | Plan line | What | Design | Flow | Screens | Tasks | Planned code | Test |
 |---|---|---|---|---|---|---|---|
 | 61 | Occupancy from the PMS | RS §1.1 + §6.1 | F1 | F-01 | P2-T08 (2.3) | db/migrations/, worker/pms/adapters/ | checkout-to-ready.spec.ts |
-| 62 | Condition: ours, sent back to the PMS | RS §1.2 + §3 + §6; PI-18 (who sets Clean/Inspected, what is written back — D-007), PI-22 (Out of service vs Out of order — D-007) | F1, F11 | F-01 | P2-T03, P2-T08 (2.1, 2.3) | worker/pms/ | test_writeback_only_from_status_event |
+| 62 | Condition: ours, sent back to the PMS | RS §1.2 + §3 + §6; PI-18 (who sets Clean/Inspected, what is written back — D-007), PI-22 (Out of service vs Out of order — D-007) | F1, F11 | F-01 | P2-T08 (2.3); write-back removed with 2.1 (D-020) | worker/pms/ | test_writeback_only_from_status_event |
 | 64 | Service flags (DND, refused, VIP …) | RS §1.3 + §6.2 | F1 | E-05 | P2-T08 (2.3); P3-T06 (3.1) | db/migrations/ | staff-dnd.spec.ts |
 | 66 | Cleaning types, each with its checklist | RS §1.4 + §4, UI §6 | F1 | E-02, A-05 | P3-T02 (3.1) | web/src/screens/E-02 | staff-clean-room.spec.ts |
 | 68 | Board: Pending → Assigned → Cleaning → Inspecting → Ready + side states | RS §2–3 | F1, F2 | S-02 | P3-T09 (3.4) | web/src/screens/S-02 | live-board.spec.ts |
@@ -120,7 +120,7 @@ Planned code folders (TR-P1): `api/routers/<group>.py`, `worker/orchestrator/`, 
 |---|---|---|---|---|---|---|---|
 | 186 | Web dashboard + phone PWA; all talk only to FastAPI | ARCH §1–2, TS | all | all | P1-T03, P1-T09 (1.2, 1.4) | api/, web/ | seed.spec.ts |
 | 187 | Every API call checks role and hotel | PERM §5, API §2.3 | F9 | — | P1-T05, P1-T06 (1.3) | api/ (permission check) | test_every_route_has_permission_check; test_cross_hotel_id_returns_404 |
-| 188 | PMS IN (webhook or poll → adapter → events); OUT (write-back) | AC §5, EV §2 + §5, API §4–5 | F1, F11 | — | P2-T01–T03, P2-T06 (2.1, 2.2) | worker/pms/ | test_webhook_same_event_once; test_writeback_only_from_status_event |
+| 188 | PMS IN (webhook or poll → adapter → events); OUT (write-back) | AC §5, EV §2 + §5, API §4–5 | F1, F11 | — | P2-T06 (2.2); PMS in and out removed with 2.1 (D-020) | worker/pms/ | test_webhook_same_event_once; test_writeback_only_from_status_event |
 | 189 | Orchestrator → job queue → workers | ARCH §1 + §3, AC §7 | F1 | — | P2-T05, P2-T10 (2.2, 2.4) | worker/orchestrator/ | test_agents_only_via_orchestrator_and_gateway |
 | 190 | PostgreSQL, hotel_id on every row, pgvector | DM §1–6 | — | — | P1-T04, P1-T06 (1.2, 1.3) | db/migrations/ | test_rls_raw_sql_hides_other_hotel |
 | 191 | Photo files outside the DB; DB keeps only a link | DM §1, UI §1.5 | F2, F3 | E-03, T-03 | P3-T04 (3.2) | api/ (file storage) | test_no_bytea_or_image_columns; test_stored_photo_has_no_gps_exif; offline-photo.spec.ts ("photos pending" is a Proposal, UI §1) |

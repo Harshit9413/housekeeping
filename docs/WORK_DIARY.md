@@ -21,6 +21,19 @@ Template for a new day:
 
 ---
 
+## 2026-12-10 — Phase 2
+
+| What we added | How it helps | Proof |
+|---|---|---|
+| Phase 1 committed (6e22689) on branch phase-1, with the ISS-021 fix | All Phase 1 work is saved in git | `git log` |
+| Removed sub-phase 2.1 (mock PMS) from Phase 2, as the owner chose | Phase 2 is smaller and simpler | docs/DECISIONS.md D-020 |
+
+**Problems:** without the PMS link, plan lines 6, 35, 62 and 188 are not met (PI-29). Phase 2 tasks cannot start until Phase 1 is approved (phase gate).
+**Waiting on the owner:** Phase 1 gate approval; push approval; when to add the PMS link back (PI-29).
+**Next:** P2-T04 (events + outbox table): research and plan first, then STOP for "go".
+
+---
+
 ## 2026-12-10 — Phase 1
 
 | What we added | How it helps | Proof |

@@ -185,3 +185,24 @@ Small decisions made by the team. Big ones go to the owner first.
 - **What is lost:** no single review of the whole phase at once. Problems that only show when all parts are seen together may be missed.
 - **Not skipped:** the phase gate. Phase 1 joins main only after the owner approves it (D-013). Nothing is committed or pushed without the owner (D-012).
 - **Date:** 2026-12-10
+
+## D-020 — Remove sub-phase 2.1 (mock PMS and adapter) from Phase 2
+- **Context:** the owner asked to remove 2.1 and go on with Phase 2. They were warned first: the PMS link is the main Phase 2 goal in the plan (lines 6, 188, 252, 258, 266), and the proof test needs it.
+- **Choice:** the owner chose "B" (2026-12-10). Removed:
+  - P2-T01 (PMS adapter contract), P2-T02 (mock PMS sends events), P2-T03 (mock PMS gets status back with retries);
+  - the "catch-up poll" part of P2-T06 (it asks the PMS for missed events).
+- **What changed with it:**
+  - P2-T04 now depends on P1-T17 (not P2-T01).
+  - P2-T14 proof test ends at "Ready"; the "mock PMS shows Clean/Inspected" step is gone. The test makes its own checkout event.
+  - P2-T15 covers P2-T04 … P2-T14.
+  - Sub-phases 2.2 to 2.5 keep their numbers, so links stay valid.
+  - Owner also asked: keep every Phase 2 task simple.
+- **What is lost:** no event comes from a hotel system, and "Ready" is not sent back to one. Plan lines 6, 35, 62 and 188 are not met in Phase 2. Tracked in PI-29.
+- **Not changed:** docs/PROJECT_PLAN.md (never edited). Phase gate still applies (D-013).
+- **Date:** 2026-12-10
+
+## D-021 — Phase 1 gate approved
+- **Choice:** the owner said "Phase 1 approved, commit" (2026-12-10). P1-T11 to P1-T14 are now done. Phase 1 (commit 6e22689) joins main (D-013), on this computer only: nothing is pushed.
+- **Gate rule:** a task the owner skipped (P1-T15 to P1-T17, D-019) no longer blocks the next phase. scripts/check_phases.py now treats "skipped" like "done" for the gate, with a self-test.
+- **Still open:** CI (P1-T11) has not run on GitHub, because nothing is pushed.
+- **Date:** 2026-12-10

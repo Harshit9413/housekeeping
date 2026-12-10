@@ -92,9 +92,9 @@ def check(root):
         elif any(t[3] != "todo" for t in mine.values()) and not any(SESSION_LOG.match(x) for x in files):
             problems.append(f"logs/phase-{n}: phase has started but has no YYYY-MM-DD-session.md log")
 
-    # Phase gate: nothing in phase N moves until every task in phase N-1 is done.
+    # Phase gate: nothing in phase N moves until every task in phase N-1 is done (or skipped by the owner).
     for n in PHASES[1:]:
-        prev_open = [t for t, c in tasks.items() if t.startswith(f"P{n-1}-") and c[3] != "done"]
+        prev_open = [t for t, c in tasks.items() if t.startswith(f"P{n-1}-") and c[3] not in ("done", "skipped")]
         started = [t for t, c in tasks.items() if t.startswith(f"P{n}-") and c[3] != "todo"]
         if prev_open and started:
             problems.append(f"phase gate: {', '.join(started)} started but phase {n-1} still has {', '.join(prev_open)} not done")
@@ -153,6 +153,17 @@ def self_test():
         (root / "docs/PHASES.md").write_text(plan)
         (root / "docs/PROGRESS.md").write_text(prog)
         expect(check(root) == [], f"clean tree gave {check(root)}")
+
+        # A task the owner skipped does not block the next phase.
+        (root / "docs/phases/phase-0.md").write_text(
+            f"{body}\n| 0.1 | Step | P0-T01 | ok |\n| P0-T01 | Task 0 | pm | skipped | — |")
+        (root / "docs/phases/phase-1.md").write_text(
+            f"{body}\n| 1.1 | Step | P1-T01 | ok |\n| P1-T01 | Task 1 | pm | doing | — |")
+        (root / "logs/phase-1/2026-12-08-session.md").write_text("x")
+        (root / "docs/PROGRESS.md").write_text(prog.replace("| pm | done |", "| pm | skipped |", 1)
+                                               .replace("| P1-T01 | 1 | Task 1 | pm | todo", "| P1-T01 | 1 | Task 1 | pm | doing"))
+        expect(check(root) == [], f"skipped task blocked the gate: {check(root)}")
+        (root / "logs/phase-1/2026-12-08-session.md").unlink()
 
         # Break things, one fault each.
         (root / "docs/PROGRESS.md").write_text(
