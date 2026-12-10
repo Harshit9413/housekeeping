@@ -37,30 +37,32 @@ Sub-phase 2.1 (mock PMS and adapter: P2-T01, P2-T02, P2-T03) was removed by the 
 | P2-T15 | Test report in docs/evidence/phase-2/TEST_REPORT.md | qa-engineer | done | 2026-12-10 |
 | P2-T16 | One combined review: code + security (D-025) | lead-reviewer | done | 2026-12-10 |
 | P2-T17 | Security review | security-reviewer | skipped | — |
-| P2-T18 | Update PROGRESS, ISSUES, DECISIONS, session log; Simple Report; STOP for owner's "go" | project-manager | todo | — |
+| P2-T18 | Update PROGRESS, ISSUES, DECISIONS, session log; Simple Report; STOP for owner's "go" | project-manager | done | 2026-12-10 |
 
 ## What is finished
 
+- **Phase 2 closed, 2026-12-10:** owner said "Phase 2 approval." (D-027). Sub-phases 2.2 to 2.5 done; 203 tests pass. Joined main on this computer only, not pushed.
 - Sub-phase 2.2 (events backbone), 2026-12-10: outbox (P2-T04), job queue (P2-T05), same event only once (P2-T06), agent_runs log (P2-T07). Exit test `test_webhook_same_event_once` passes. Committed on owner approval, not pushed.
 
 ## Checks before the phase is done
 
 Definition of Done (MASTER_PROMPT §11) and these checks:
 
-- [ ] Code reviewed (pr-review-toolkit + lead-reviewer; pr-review-toolkit is not installed yet — see P0-T01); security notes cleared.
-- [ ] Unit and integration tests pass; a Playwright test exists for every screen touched, at desktop and phone size; screenshots in docs/evidence/phase-2/.
-- [ ] Every "must never" rule touched has a passing test.
-- [ ] No skipped tests without an ISSUES.md entry.
-- [ ] PROGRESS.md, ISSUES.md, DECISIONS.md and the session log updated; docs updated.
-- [ ] `make up` works from a clean clone; `make test` is green.
-- [ ] Simple Report sent.
-- [ ] The proof test passes.
-- [ ] Only agent #4 can set Ready (test).
-- [ ] A duplicate event changes nothing (test).
-- [ ] Every agent run is in agent_runs.
+- [x] Code reviewed (pr-review-toolkit + lead-reviewer; pr-review-toolkit is not installed yet — see P0-T01); no security blockers (minor items carried in ISS-037). Done as one combined code + security review, P2-T16 (D-025); its 2 findings fixed (ISS-037).
+- [x] Unit and integration tests pass; a Playwright test exists for every screen touched, at desktop and phone size; screenshots in docs/evidence/phase-2/. Phase 2 touched no screens, so no Playwright test or screenshot was needed.
+- [x] Every "must never" rule touched has a passing test. (#1 and #4 have theirs. The two #2 tests for DND and missing data wait for Phase 3, because those #2 features come in Phase 3: ISS-033.)
+- [x] No skipped tests without an ISSUES.md entry.
+- [x] PROGRESS.md, ISSUES.md, DECISIONS.md and the session log updated; docs updated.
+- [ ] `make up` works from a clean clone; `make test` is green. (`make test` is green, 203 passed; `make up` from a clean clone was not re-checked in Phase 2.)
+- [x] Simple Report sent.
+- [x] The proof test passes.
+- [x] Only agent #4 can set Ready (test).
+- [x] A duplicate event changes nothing (test).
+- [x] Every agent run is in agent_runs. (Successful runs are logged and tested. A failed run leaves only a `failed` job, with no agent_runs row: carried into Phase 3 in ISS-037.)
 
 ## Log
 
 Session logs: [logs/phase-2/](../../logs/phase-2/) (one file per session: `YYYY-MM-DD-session.md`).
 
 - 2026-12-10: owner removed sub-phase 2.1 (D-020). Session log: [2026-12-10](../../logs/phase-2/2026-12-10-session.md).
+- 2026-12-10: Phase 2 gate approved by the owner (D-027).

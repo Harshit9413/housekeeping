@@ -55,6 +55,7 @@ Template for a new day:
 | P2-T15: short Phase 2 test report (P2-T04 … P2-T14 + D-026): commands, counts per file, exit tests, safety rules, honest gaps | One page shows what the tests prove and what they do not | docs/evidence/phase-2/TEST_REPORT.md; 202 passed; P2-T15-qa-report.md; not committed |
 | P2-T16: one combined review (code + security) of all Phase 2 code, main..phase-2 | An independent check before the phase gate; 2 small bugs found before any screen uses them | docs/evidence/phase-2/P2-T16-qa-report.md; ISS-037; both reviewers GO, 0 blockers; 202 passed; D-026 + P2-T15 committed as c63d514 (not pushed) |
 | ISS-037 fix (owner: "go head"): a Pass on a room that is still dirty from rework no longer marks it Inspected; the app login can no longer move a task to another room (migration 0011) | The PMS will never be told a dirty room was inspected; a Ready task cannot be quietly moved to a different room | 2 red tests → green; 203 passed; `make check` passed; docs/evidence/phase-2/P2-ISS-037-fix-qa-report.md; not committed |
+| Phase 2 approved by the owner (D-027). P2-T16 + ISS-037 fix committed (957559c). Postponed Phase 3 tasks marked skipped (D-025). main moved to Phase 2 on this computer | Phase 2 is closed; Phase 3 (screens) may start after the owner says "go" | `check_phases.py` OK; `make check` passed; docs/evidence/phase-2/P2-T18-qa-report.md; nothing pushed; gate notes committed on the owner's "commit" |
 
 **Problems:** without the PMS link, plan lines 6, 35, 62 and 188 are not met (PI-29). Commit 26bdda0 had 1 failing test; fixed in commit 076e7b6. If migration 0006 already ran on the local database, downgrade to 0005 and upgrade again (ISS-026). Notes for P2-T10 in ISS-027.
 **Waiting on the owner:** P2-T05 approved (2026-12-10); P2-T06 and P2-T07 approved and committed (not pushed); OK to restart the app (`make up`) to see the new worker start; push approval; when to add the PMS link back (PI-29).
@@ -62,6 +63,7 @@ Template for a new day:
 **Next (D-025):** owner reviews the D-025 doc changes. After approval: P2-T10 to P2-T13 built to D-025. No code before that.
 **Next (P2-T10):** owner reviews P2-T10 and says if it may be committed. Then P2-T11 (agent #2, cleaning order) on the owner's go.
 **Next:** MAJOR-1 and M-1 (ISS-037) fixed. Owner answers Q1–Q3 (ISS-036) and says if P2-T16 + the fix may be committed. Then P2-T18 (Phase 2 close, Simple Report, STOP for the gate).
+**Next (Phase 2 gate):** owner says "commit" for the gate notes (optional) and answers Q1–Q3 (ISS-036) when ready. Then Phase 3 starts with the small API (P3-T20) and the screens.
 **Next (0010 fixes):** done. Owner: "commit it, per room is fine"; fix round committed. Then P2-T11 on the owner's go.
 **Next (P2-T13):** owner reviews P2-T12 and P2-T13, answers the open questions (ISS-035) and says if they may be committed. Then P2-T14 on the owner's go.
 **Next (P2-T14):** P2-T12 + P2-T13 committed (9b07e41, not pushed). Owner reviews P2-T14 and says if it may be committed. Then P2-T15 (short test report) on the owner's go.

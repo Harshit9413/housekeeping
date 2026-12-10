@@ -282,3 +282,10 @@ Small decisions made by the team. Big ones go to the owner first.
 - **Small change that comes with F-2:** the `room_ready` event key is now `room_ready:{task}:{event id}`, so a second Ready after rework is told to the screens again.
 - **Not built (LATER):** an event to unblock a room (a waiting task in a blocked room stays `pending` until then); a "no longer ready" message to the PMS.
 - **Date:** 2026-12-10
+
+## D-027 — Phase 2 gate approved
+- **Choice:** the owner said "Phase 2 approval." (2026-12-10). P2-T18 is done. Phase 2 (commit 957559c) joins main (D-013), on this computer only: nothing is pushed.
+- **LATER tasks (D-025):** P3-T04 to P3-T08, P3-T10 to P3-T12 and P3-T16 become `skipped` now, as D-025 says.
+- **Carried into Phase 3 (still open):** owner questions Q1–Q3 in ISS-036; the minor and later items in ISS-037; the LATER items in ISS-033 to ISS-035. ISS-035 M1 must be handled when P3-T02 and P3-T20 build the checklist and restock endpoints: the server must check the role and set those ticks itself, or a room could be called Ready wrongly (safety rule 3). `make up` from a clean clone was not re-checked in Phase 2.
+- **Committed:** the owner said "commit" for these gate notes (D-012). Not pushed.
+- **Date:** 2026-12-10
