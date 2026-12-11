@@ -333,3 +333,12 @@ Small decisions made by the team. Big ones go to the owner first.
 - **Why:** before, Pass left the room Not ready (rule R6) with no screen able to move it.
 - **Not chosen:** showing restock on S-03, or making Restocked a must-tick at Finish.
 - **Date:** 2026-12-10
+
+## D-032 — Demo Hotel B removed (replaces the Hotel B part of D-016)
+
+- **Choice:** the owner chose to delete Demo Hotel B (option C, 2026-12-10). `make seed` now makes only Demo Hotel A (50 rooms, 14 logins).
+- **Kept:** the hotel walls (row-level security) and every hotel-wall test. Those tests make their own throwaway second hotel, so the safety proof stays.
+- **Removed:** Hotel B in db/seed.py; its 3 tests in tests/test_seed.py and the "only part seeded" check (it cannot happen with 1 hotel); 2 browser tests in tests/e2e/seed.spec.ts (one is now Hotel A only). The local demo database was emptied and seeded again.
+- **Lost:** the browser test that showed a Hotel B manager cannot reset a Hotel A PIN. The API test `test_pin_reset_for_another_hotels_user_is_404` still covers it.
+- **Old notes:** logs, reports and done-task notes still say "2 hotels". They are history and stay as they were.
+- **Date:** 2026-12-10

@@ -106,7 +106,7 @@ Safety parts of this flow (research B):
 - **RLS** (row-level security = the database itself hides other hotels' rows) is on for every hotel table.
 - The app logs in to the database as a **normal user that does not own the tables**. RLS does not apply to the table owner, so this is required (PostgreSQL docs; research D, I).
 - Each request sets the current hotel; RLS rules use it.
-- Test: seed data has **2 hotels** (X3 accepted) so tests can prove one hotel cannot see the other.
+- Test: each hotel-wall test makes its own throwaway second hotel, so tests prove one hotel cannot see the other. The demo seed has 1 hotel (Hotel B removed, D-032).
 
 ## 5. Tracing (X7 accepted)
 
@@ -127,7 +127,7 @@ For the POC we trace in our own tables, not OpenTelemetry:
 - Login: email + password on the web; PIN + name picker on shared phones. Passwords and PINs are hashed (plan §8). Argon2id is **Proposal — to decide** (research I, OWASP).
 - Live updates: plan §6 says "WebSocket or SSE". SSE with cookie login — **accepted (PI-24, D-007)** (research F, I).
 - Targets: screens update in under 5 seconds; the AI photo check answers in under 30 seconds.
-- POC: 1 demo hotel (50 rooms, 3 floors) and a mock PMS. Seed data has a second hotel for wall tests.
+- POC: 1 demo hotel (50 rooms, 3 floors) and a mock PMS. The wall tests make their own second hotel (D-032).
 
 ## 7. Open points
 

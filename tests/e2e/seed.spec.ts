@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import { expect, test } from '@playwright/test'
-import { find, hotels, logIn, logins, noSeriousAxe, userId } from './helpers'
+import { find, hotels, logIn, logins, noSeriousAxe } from './helpers'
 
 // P1-T12: log in as each of the 6 roles on the real app with the real seed (D-017), at desktop and phone size.
 const ROLES = [
@@ -40,30 +40,13 @@ for (const r of ROLES) {
   })
 }
 
-test('a phone set to hotel A shows only hotel A names, hotel B only hotel B names', async ({ page }) => {
-  const names = (hotel: string) => logins.filter((l) => l.hotel === hotel && l.login.startsWith('PIN')).map((l) => l.person)
-  for (const [hotel, other] of [['Demo Hotel A', 'Demo Hotel B'], ['Demo Hotel B', 'Demo Hotel A']]) {
-    expect(names(hotel).length).toBeGreaterThan(0)
-    await page.goto(`/?hotel=${hotels[hotel]}`)
-    const list = page.getByRole('list')
-    await expect(list.getByRole('button')).toHaveText(names(hotel).sort())
-    for (const n of names(other)) await expect(page.getByRole('button', { name: n, exact: true })).toHaveCount(0)
-    await noSeriousAxe(page)
-  }
-})
-
-test('a hotel B manager cannot reset a hotel A PIN', async ({ page }) => {
-  await logIn(page, 'Manager B')
-  await expect(page.getByRole('heading', { name: 'Hello, Manager B' })).toBeFocused()
-  const res = await page.request.post('/api/v1/auth/pin-reset', { data: { user_id: userId('Cleaner A1'), new_pin: '123456' } })
-  expect(res.status()).toBe(404) // API_SPEC: another hotel's record is "not found", never "forbidden"
-  expect(await res.json()).toMatchObject({ code: 'NOT_FOUND', message: 'User not found.' })
-  await page.getByRole('button', { name: 'Log out' }).click()
-  await expect(page.getByRole('heading', { name: /Who are you\?|Log in/ })).toBeFocused() // ISS-038: wait for log-out first
-
-  // Nothing changed: Cleaner A1 still logs in with the old PIN.
-  await logIn(page, 'Cleaner A1')
-  await expect(page.getByRole('heading', { name: 'Hello, Cleaner A1' })).toBeFocused()
+test('a phone set to hotel A shows hotel A names only', async ({ page }) => {
+  // D-032: Hotel B is gone; the hotel walls are proved by the pytest hotel-wall tests (test_rls.py and others).
+  const names = logins.filter((l) => l.login.startsWith('PIN')).map((l) => l.person)
+  expect(names.length).toBe(10)
+  await page.goto(`/?hotel=${hotels['Demo Hotel A']}`)
+  await expect(page.getByRole('list').getByRole('button')).toHaveText(names.sort())
+  await noSeriousAxe(page)
 })
 
 test('a wrong password and a wrong PIN do not log in', async ({ page }) => {

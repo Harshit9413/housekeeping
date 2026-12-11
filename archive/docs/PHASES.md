@@ -116,6 +116,7 @@ Sub-phases: 3.1 Cleaner phone basics · 3.2 Photos, damage and supplies (LATER) 
 | P3-T18 | Supervisor inspection screen: Pass / Fail (no AI) | frontend-engineer | M | P3-T20, P3-T09 |
 | P3-T19 | Manager room screen: all rooms, counts by state, "Guest checked out" demo button | frontend-engineer | M | P3-T20 |
 | P3-T20 | Small API for the POC screens; agent #3 as code only; task statuses cleaning and inspecting (new migration) | backend-engineer | M | P2-T18 |
+| P3-T21 | Remove Demo Hotel B from the demo data and its tests (D-032) | database-engineer | S | P3-T20 |
 
 ## Phase 4 — AI phase
 

@@ -1,13 +1,16 @@
 import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { api, ApiError, errorKey, type Me } from './api'
+import Admin from './Admin'
 import Cleaner from './Cleaner'
+import FrontDesk from './FrontDesk'
 import Manager from './Manager'
 import Supervisor from './Supervisor'
 
-const SCREENS: Partial<Record<Me['role'], () => React.JSX.Element>> = { staff: Cleaner, supervisor: Supervisor, manager: Manager }
+const SCREENS: Partial<Record<Me['role'], () => React.JSX.Element>> =
+  { staff: Cleaner, supervisor: Supervisor, manager: Manager, front_desk: FrontDesk, admin: Admin }
 
-/** Hello + the role's screen (Phase 3: cleaner, supervisor, manager). Other roles still get the empty screen (docs/UI_SPEC.md). */
+/** Hello + the role's screen. Maintenance still gets the empty screen (docs/UI_SPEC.md). */
 export default function RoleHome({ me, onLogout }: { me: Me; onLogout: () => void }) {
   const { t } = useTranslation()
   const [error, setError] = useState('')

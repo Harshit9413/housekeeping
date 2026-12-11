@@ -8,7 +8,7 @@ Short report, as agreed for the simple POC (D-025 item 8).
 
 | Check | Exact command | Result |
 |---|---|---|
-| Backend tests | `make test` | **211 passed, 0 failed, 0 skipped** (after the ISS-044/045 fixes; was 210) (pytest on a throwaway PostgreSQL 18, about 15 s) |
+| Backend tests | `make test` | **214 passed, 0 failed, 0 skipped** (after the ISS-046 fix; was 211 after ISS-044/045, 210 before) (pytest on a throwaway PostgreSQL 18, about 15 s) |
 | Phase files | `python3 scripts/check_phases.py` | OK |
 | All checks in one go | `make check` | ALL RUN CHECKS PASSED (QA verifier run). Lint, format, typecheck: NOT AVAILABLE, not counted as a pass |
 | Web type check and build | `cd web && npx tsc --noEmit && npm run build` | PASS: Next.js static export, `sw.js: 26 files` |
@@ -46,6 +46,7 @@ axe (WCAG 2.2 AA) by the ui-accessibility-reviewer: **0 problems** on 8 screens 
 ## 5. Known gaps (honest)
 
 - ISS-044 fixed: Pass is refused while restock is open (D-031). No browser test shows the RESTOCK_OPEN message on screen yet (backend tests cover it).
+- ISS-046 fixed: Fail works after Pass or Ready, only on the newest task. S-03 shows a passed-but-Not-ready room with only Fail. No browser test for that card yet (backend tests cover it). S-03 never shows a Ready room (owner to decide).
 - ISS-043: one flaky Phase 1 browser test.
 - The e2e covers the main path plus one Fail. Not tested: Finish twice, two phones at once, a bad `?hotel=` link, blocked browser storage.
 - The owner has not yet tested the screens personally in Chrome (D-028 asks for this).

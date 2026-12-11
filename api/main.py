@@ -10,7 +10,7 @@ from sqlalchemy import text
 from sqlalchemy.exc import SQLAlchemyError
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
-from api import auth, logs, tasks
+from api import admin, auth, logs, tasks
 from db import engine
 
 logs.setup()
@@ -19,6 +19,7 @@ log = structlog.get_logger()
 app = FastAPI(title="Housekeeping Platform API")
 app.include_router(auth.router)
 app.include_router(tasks.router)
+app.include_router(admin.router)
 
 
 def error(status: int, code: str, message: str, details: dict | None = None) -> JSONResponse:

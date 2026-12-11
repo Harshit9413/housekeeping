@@ -7,8 +7,7 @@ export const logins: Login[] = JSON.parse(process.env.HK_E2E_LOGINS ?? '[]')
 export const hotels: Record<string, string> = JSON.parse(process.env.HK_E2E_HOTELS ?? '{}')
 export const find = (person: string) => logins.find((l) => l.person === person)!
 // No logins means every test below would test nothing: fail loudly instead (run through `make e2e`, not by hand).
-if (logins.length !== 20 || Object.keys(hotels).length !== 2) throw new Error('no seed logins: run `make e2e` (tests/e2e/stack.ts)')
-export const userId = (person: string) => find(person).login.replace('PIN, user id ', '')
+if (logins.length !== 14 || Object.keys(hotels).length !== 1) throw new Error('no seed logins: run `make e2e` (tests/e2e/stack.ts)')
 
 // axe on every screen: serious or critical fails the test (TEST_PLAN, testing-playwright rule 5).
 // The tags switch on the WCAG 2.2 AA rule (target-size), which axe leaves off by default.

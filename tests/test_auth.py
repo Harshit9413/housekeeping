@@ -209,6 +209,7 @@ def test_pin_reset_for_another_hotels_user_is_404(hotel):
         target = add(c, "users", hotel_id=other, role_id=r, display_name="Other cleaner", pin_hash=auth.ph.hash(PIN))
     r = login(hotel["manager"]).post("/api/v1/auth/pin-reset", json={"user_id": str(target), "new_pin": "7395"})
     assert r.status_code == 404
+    assert pin_login(client(), target).status_code == 200  # the other hotel's PIN still works
 
 
 def test_logout_ends_the_session(hotel):

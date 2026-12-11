@@ -25,7 +25,17 @@ ROUTES = {
     "inspection_passed": ({"condition": "inspected"}, (("agent:#4", a04_readiness.run),)),
     "inspection_failed": ({"condition": "dirty"}, (("agent:#1", a01_assignment.run),)),
     "repair_requested": ({}, (("agent:#4", a04_readiness.run),)),  # F-2: a repair takes Ready away (owner, 2026-12-10)
+    # P3-T22: no room change; #2 puts the task first, #1 gives it out if no cleaner has it yet.
+    "rush_requested": ({}, (("agent:#2", a02_priority.rush), ("agent:#1", a01_assignment.run))),
+    # Admin turned a cleaner off: #1 gives their unfinished task to another cleaner. No room change.
+    "cleaner_turned_off": ({}, (("agent:#1", a01_assignment.run),)),
+    # Step 3, POST /rooms/{id}/change (supervisor or manager). A block re-checks a Ready room (R5); Dirty gets a new task.
+    "room_out_of_order": ({"condition": "out_of_order"}, (("agent:#4", a04_readiness.run),)),
+    "room_out_of_service": ({"condition": "out_of_service"}, (("agent:#4", a04_readiness.run),)),
+    "room_back_in_service": ({"condition": "dirty"}, (("agent:#2", a02_priority.run), ("agent:#1", a01_assignment.run))),
+    "room_needs_cleaning": ({"condition": "dirty"}, (("agent:#2", a02_priority.run), ("agent:#1", a01_assignment.run))),
 }
+BLOCKS = ("room_out_of_order", "room_out_of_service")
 
 
 def route(c, hotel_id, payload):
@@ -36,9 +46,11 @@ def route(c, hotel_id, payload):
     changes, agents = ROUTES[ev.event_name]
     room_id = ev.payload["room_id"]
     cond = c.execute(text("SELECT condition FROM rooms WHERE id = :r AND hotel_id = :h FOR UPDATE"), {"r": room_id, "h": hotel_id}).scalar_one()
-    # Never hide a blocked room (D-025): keep the block, still apply occupancy.
+    # Never hide a blocked room (D-025): keep the block, still apply occupancy. Only staff blocks and "back in service"
+    # change a block, and "back in service" only lifts one (a late double click changes nothing).
     # Only a clean room becomes Inspected: a Pass during rework keeps it dirty (ISS-037 MAJOR-1).
-    if cond in BLOCKED or (ev.event_name == "inspection_passed" and cond != "clean"):
+    lifts = ev.event_name == "room_back_in_service"
+    if (cond in BLOCKED) != lifts and ev.event_name not in BLOCKS or (ev.event_name == "inspection_passed" and cond != "clean"):
         changes = {k: v for k, v in changes.items() if k != "condition"}
     if changes:
         change_room(c, hotel_id, room_id, "orchestrator", "orchestrator", f"{ev.event_name} event", ev.id, **changes)

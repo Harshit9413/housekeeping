@@ -33,6 +33,9 @@ async function cleanRoom(page: Page, info: TestInfo, cleaner: string, room: (typ
   await expect(card).toContainText('Departure clean')
   await expect(card).toContainText(room.flag)
   await expect(card).toContainText(`Why first: ${room.reason}`)
+  // Step 1: the first room is shown as "Next room", with a count of rooms done today.
+  await expect(page.getByRole('heading', { name: 'Next room' })).toBeVisible()
+  await expect(page.getByText(/^\d+ of \d+ rooms done today$/)).toBeVisible()
   await shot(page, info, `${round}-E01-my-rooms`)
 
   // E-02 Room / checklist: ticks are off until Start.
@@ -56,6 +59,7 @@ async function cleanRoom(page: Page, info: TestInfo, cleaner: string, room: (typ
   await page.getByRole('button', { name: 'Finish' }).click()
   await expect(said(page)).toHaveText(`✓ Room ${room.number} sent for inspection.`)
   await expect(page.getByRole('heading', { name: 'My rooms' })).toBeFocused()
+  await expect(page.getByText(/^[1-9]\d* of \d+ rooms done today$/)).toBeVisible() // the finished room counts
   await shot(page, info, `${round}-E01-after-finish`)
   await logOut(page)
 }
@@ -80,6 +84,8 @@ test('checkout → clean → fail → clean again → pass → ready', async ({ 
   // 1. Manager: all rooms with counts, then "Guest checked out".
   await logIn(page, 'Manager A')
   await expect(page.getByRole('heading', { name: 'All rooms' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Floor 1', exact: true })).toBeVisible()
+  await expect(page.getByText(/Ready for arriving guests: \d+ of \d+ rooms/)).toBeVisible()
   await expect(card).toContainText('Occupied · Clean')
   await shot(page, info, '1-manager-before')
   await card.getByRole('button', { name: `Guest checked out, room ${room.number}` }).click()

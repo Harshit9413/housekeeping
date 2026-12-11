@@ -1,0 +1,300 @@
+import { useState } from 'react'
+import { useTranslation } from 'react-i18next'
+import { api, errorKey } from './api'
+import { Alert, big, Done, useLoad } from './ui'
+
+type Hotel = { name: string; time_zone: string; photo_keep_days: number; lost_item_hold_days: number | null; pms_writeback_as: string }
+type User = { id: string; display_name: string; role: string; email: string | null; is_active: boolean; has_pin: boolean; locked: boolean }
+type Room = { id: string; number: string; floor: number; room_type: string; occupancy: string; condition: string }
+type Rules = { version: number; rules: Record<string, boolean> | null }
+
+const WEB = ['manager', 'supervisor', 'front_desk', 'admin']
+const PHONE = ['staff', 'maintenance']
+const field = 'mt-1 block min-h-12 w-full rounded-lg border border-slate-500 px-2 text-lg'
+const box = 'space-y-3 rounded-lg border-2 border-slate-500 p-3'
+const ZONES = typeof Intl.supportedValuesOf === 'function' ? Intl.supportedValuesOf('timeZone') : []
+
+/** Runs one admin action: clears old messages, shows the success text or the error. */
+function useAction() {
+  const [msg, setMsg] = useState('')
+  const [err, setErr] = useState('')
+  const [busy, setBusy] = useState(false)
+  async function run(fn: () => Promise<string>) {
+    if (busy) return
+    setBusy(true)
+    setErr('')
+    setMsg('')
+    try {
+      setMsg(await fn())
+    } catch (e) {
+      setErr(errorKey(e))
+    } finally {
+      setBusy(false)
+    }
+  }
+  return { msg, err, busy, run }
+}
+
+/** A-01 setup only: hotel, users, rooms, readiness rules, checklist (view). Every save writes an audit_log row. */
+export default function Admin() {
+  const { t } = useTranslation()
+  const parts = ['hotel', 'users', 'rooms', 'rules', 'checklist'] as const
+  const [part, setPart] = useState<(typeof parts)[number]>('hotel')
+  return (
+    <div className="space-y-4">
+      <nav aria-label={t('admin.nav')} className="flex flex-wrap gap-2">
+        {parts.map((p) => (
+          <button key={p} aria-pressed={part === p} onClick={() => setPart(p)}
+                  className={`${big} border-2 border-blue-800 ${part === p ? 'bg-blue-800 text-white' : 'bg-white text-blue-900'}`}>
+            {t(`admin.${p}.title`)}
+          </button>
+        ))}
+      </nav>
+      {part === 'hotel' && <HotelPart />}
+      {part === 'users' && <UsersPart />}
+      {part === 'rooms' && <RoomsPart />}
+      {part === 'rules' && <RulesPart />}
+      {part === 'checklist' && <ChecklistPart />}
+    </div>
+  )
+}
+
+function HotelPart() {
+  const { t } = useTranslation()
+  const { data, error } = useLoad<Hotel>('/admin/hotel', 600_000)
+  // key: the form starts from the saved values once they arrive
+  return (
+    <section className="space-y-3">
+      <h2 className="text-xl font-bold">{t('admin.hotel.title')}</h2>
+      <Alert text={error} />
+      {data && <HotelForm key={JSON.stringify(data)} saved={data} />}
+    </section>
+  )
+}
+
+function HotelForm({ saved }: { saved: Hotel }) {
+  const { t } = useTranslation()
+  const [h, setH] = useState(saved)
+  const a = useAction()
+  const set = (k: keyof Hotel, v: Hotel[keyof Hotel]) => setH({ ...h, [k]: v })
+  return (
+    <form className={`${box} max-w-xl`} onSubmit={(e) => {
+      e.preventDefault()
+      a.run(async () => { await api('/admin/hotel', h); return t('admin.saved') })
+    }}>
+      <label className="block">{t('admin.hotel.name')}
+        <input className={field} required maxLength={120} value={h.name} onChange={(e) => set('name', e.target.value)} /></label>
+      <label className="block">{t('admin.hotel.timeZone')}
+        <input className={field} required list="zones" value={h.time_zone} onChange={(e) => set('time_zone', e.target.value)} /></label>
+      <datalist id="zones">{ZONES.map((z) => <option key={z} value={z} />)}</datalist>
+      <label className="block">{t('admin.hotel.photoDays')}
+        <input className={field} type="number" required min={1} max={3650} value={h.photo_keep_days}
+               onChange={(e) => set('photo_keep_days', Number(e.target.value))} /></label>
+      <label className="block">{t('admin.hotel.lostDays')}
+        <input className={field} type="number" min={1} max={3650} value={h.lost_item_hold_days ?? ''}
+               onChange={(e) => set('lost_item_hold_days', e.target.value ? Number(e.target.value) : null)} /></label>
+      <label className="block">{t('admin.hotel.writeback')}
+        <select className={field} value={h.pms_writeback_as} onChange={(e) => set('pms_writeback_as', e.target.value)}>
+          <option value="inspected">{t('condition.inspected')}</option>
+          <option value="clean">{t('condition.clean')}</option>
+        </select></label>
+      <Done text={a.msg} />
+      <Alert text={a.err} />
+      <button className={`${big} bg-blue-800 text-white`} aria-disabled={a.busy}>{t('admin.save')}</button>
+    </form>
+  )
+}
+
+function UsersPart() {
+  const { t } = useTranslation()
+  const { data, error, load } = useLoad<User[]>('/admin/users')
+  const [name, setName] = useState('')
+  const [role, setRole] = useState('staff')
+  const [email, setEmail] = useState('')
+  // The new login secret: shown once, only in this box, never saved in the browser.
+  const [secret, setSecret] = useState<{ who: string; login: string; secret: string } | null>(null)
+  const a = useAction()
+  const web = WEB.includes(role)
+
+  const add = () => a.run(async () => {
+    const r = await api<{ login: string; secret: string }>('/admin/users', { display_name: name, role, email: web ? email : null })
+    setSecret({ who: name, login: r.login, secret: r.secret })
+    setName('')
+    setEmail('')
+    load()
+    return t('admin.users.added', { name })
+  })
+  const change = (u: User, body: object, text: string) => a.run(async () => {
+    setSecret(null)
+    await api(`/admin/users/${u.id}`, body)
+    load()
+    return text
+  })
+  const resetPin = (u: User) => a.run(async () => {
+    const pin = String(crypto.getRandomValues(new Uint32Array(1))[0] % 1_000_000).padStart(6, '0')
+    await api('/auth/pin-reset', { user_id: u.id, new_pin: pin })
+    setSecret({ who: u.display_name, login: 'pin', secret: pin })
+    load()
+    return t('admin.users.pinReset', { name: u.display_name })
+  })
+
+  return (
+    <section className="space-y-3">
+      <h2 className="text-xl font-bold">{t('admin.users.title')}</h2>
+      <form className={`${box} max-w-xl`} onSubmit={(e) => { e.preventDefault(); add() }}>
+        <h3 className="text-lg font-bold">{t('admin.users.add')}</h3>
+        <label className="block">{t('admin.users.name')}
+          <input className={field} required maxLength={80} value={name} onChange={(e) => setName(e.target.value)} /></label>
+        <label className="block">{t('admin.users.role')}
+          <select className={field} value={role} onChange={(e) => setRole(e.target.value)}>
+            {[...PHONE, ...WEB].map((r) => <option key={r} value={r}>{t(`roles.${r}`)}</option>)}
+          </select></label>
+        {web
+          ? <label className="block">{t('login.email')}
+              <input className={field} type="email" required value={email} onChange={(e) => setEmail(e.target.value)} /></label>
+          : <p className="text-slate-700">{t('admin.users.phoneNote')}</p>}
+        <button className={`${big} bg-blue-800 text-white`} aria-disabled={a.busy}>{t('admin.users.addButton')}</button>
+      </form>
+      <Done text={a.msg} />
+      {secret && (
+        <div className="max-w-xl space-y-1 rounded-lg border-2 border-amber-700 bg-amber-50 p-3" data-testid="secret">
+          <p className="font-semibold">{t('admin.users.once', { name: secret.who })}</p>
+          <p>{secret.login === 'pin' ? t('admin.users.pin') : t('admin.users.password', { email: secret.login })}</p>
+          <p className="font-mono text-2xl font-bold">{secret.secret}</p>
+          <button className={`${big} border border-slate-500`} onClick={() => setSecret(null)}>{t('admin.users.hide')}</button>
+        </div>
+      )}
+      <Alert text={error || a.err} />
+      <ul className="grid gap-3 md:grid-cols-2">
+        {data?.map((u) => {
+          const group = WEB.includes(u.role) ? WEB : PHONE
+          return (
+            <li key={u.id} className={`${box} ${u.is_active ? '' : 'bg-slate-100'}`}>
+              <p className="text-lg font-bold">{u.display_name}</p>
+              <p>{u.email ?? t('admin.users.phoneLogin')} · {t(u.is_active ? 'admin.users.on' : 'admin.users.off')}{u.locked && ` · ${t('admin.users.locked')}`}</p>
+              <label className="block">{t('admin.users.roleOf', { name: u.display_name })}
+                <select className={field} value={u.role} aria-disabled={a.busy}
+                        onChange={(e) => change(u, { role: e.target.value }, t('admin.saved'))}>
+                  {group.map((r) => <option key={r} value={r}>{t(`roles.${r}`)}</option>)}
+                </select></label>
+              <div className="flex flex-wrap gap-2">
+                <button className={`${big} border-2 border-slate-600`} aria-disabled={a.busy}
+                        onClick={() => change(u, { is_active: !u.is_active }, t('admin.saved'))}>
+                  {t(u.is_active ? 'admin.users.turnOff' : 'admin.users.turnOn', { name: u.display_name })}
+                </button>
+                {PHONE.includes(u.role) && (
+                  <button className={`${big} border-2 border-slate-600`} aria-disabled={a.busy} onClick={() => resetPin(u)}>
+                    {t('admin.users.resetPin', { name: u.display_name })}
+                  </button>
+                )}
+              </div>
+            </li>
+          )
+        })}
+      </ul>
+    </section>
+  )
+}
+
+function RoomsPart() {
+  const { t } = useTranslation()
+  const { data, error, load } = useLoad<Room[]>('/admin/rooms')
+  const [edit, setEdit] = useState<Room | null>(null)
+  const blank = { number: '', floor: 1, room_type: 'standard' }
+  const [r, setR] = useState(blank)
+  const a = useAction()
+
+  const save = () => a.run(async () => {
+    await api(edit ? `/admin/rooms/${edit.id}` : '/admin/rooms', r)
+    setEdit(null)
+    setR(blank)
+    load()
+    return t('admin.rooms.saved', { number: r.number.trim() })
+  })
+  return (
+    <section className="space-y-3">
+      <h2 className="text-xl font-bold">{t('admin.rooms.title')}</h2>
+      <form className={`${box} max-w-xl`} onSubmit={(e) => { e.preventDefault(); save() }}>
+        <h3 className="text-lg font-bold">{edit ? t('admin.rooms.edit', { number: edit.number }) : t('admin.rooms.add')}</h3>
+        <label className="block">{t('admin.rooms.number')}
+          <input className={field} required maxLength={10} value={r.number} onChange={(e) => setR({ ...r, number: e.target.value })} /></label>
+        <label className="block">{t('admin.rooms.floor')}
+          <input className={field} type="number" required min={0} max={200} value={r.floor}
+                 onChange={(e) => setR({ ...r, floor: Number(e.target.value) })} /></label>
+        <label className="block">{t('admin.rooms.type')}
+          <input className={field} required maxLength={40} value={r.room_type} onChange={(e) => setR({ ...r, room_type: e.target.value })} /></label>
+        <p className="text-slate-700">{t('admin.rooms.note')}</p>
+        <div className="flex flex-wrap gap-2">
+          <button className={`${big} bg-blue-800 text-white`} aria-disabled={a.busy}>{t('admin.save')}</button>
+          {edit && <button type="button" className={`${big} border border-slate-500`} onClick={() => { setEdit(null); setR(blank) }}>{t('admin.cancel')}</button>}
+        </div>
+      </form>
+      <Done text={a.msg} />
+      <Alert text={error || a.err} />
+      <ul className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+        {data?.map((x) => (
+          <li key={x.id} className={box}>
+            <p className="text-lg font-bold">{t('room', { number: x.number })}</p>
+            <p>{t('admin.rooms.line', { floor: x.floor, type: x.room_type })}</p>
+            <p>{t(`occupancy.${x.occupancy}`)} · {t(`condition.${x.condition}`)}</p>
+            <button className={`${big} border-2 border-slate-600`} aria-label={t('admin.rooms.edit', { number: x.number })}
+                    onClick={() => { setEdit(x); setR({ number: x.number, floor: x.floor, room_type: x.room_type }) }}>
+              {t('admin.rooms.editButton')}
+            </button>
+          </li>
+        ))}
+      </ul>
+    </section>
+  )
+}
+
+function RulesPart() {
+  const { t } = useTranslation()
+  const { data, error, load } = useLoad<Rules>('/admin/rules', 600_000)
+  const a = useAction()
+  const now = { R2: data?.rules?.R2 ?? false, R3: data?.rules?.R3 ?? true }
+  const flip = (k: 'R2' | 'R3') => a.run(async () => {
+    const r = await api<Rules>('/admin/rules', { ...now, [k]: !now[k] })
+    load()
+    return t('admin.rules.saved', { version: r.version })
+  })
+  return (
+    <section className="max-w-xl space-y-3">
+      <h2 className="text-xl font-bold">{t('admin.rules.title')}</h2>
+      <p>{t('admin.rules.version', { version: data?.version ?? 0 })}</p>
+      <p className="text-slate-700">{t('admin.rules.always')}</p>
+      <Done text={a.msg} />
+      <Alert text={error || a.err} />
+      {data && (['R2', 'R3'] as const).map((k) => (
+        <div key={k} className={box}>
+          <p className="font-bold">{t(`admin.rules.${k}`)}</p>
+          <p>{t(now[k] ? 'admin.rules.on' : 'admin.rules.off')}</p>
+          {k === 'R2' && <p className="text-slate-700">{t('admin.rules.R2note')}</p>}
+          <button role="switch" aria-checked={now[k]} aria-disabled={a.busy} onClick={() => flip(k)}
+                  className={`${big} border-2 border-blue-800 ${now[k] ? 'bg-blue-800 text-white' : 'bg-white text-blue-900'}`}>
+            {t(now[k] ? 'admin.rules.turnOff' : 'admin.rules.turnOn', { rule: k })}
+          </button>
+        </div>
+      ))}
+    </section>
+  )
+}
+
+function ChecklistPart() {
+  const { t } = useTranslation()
+  const { data, error } = useLoad<{ id: string; must: boolean }[]>('/admin/checklist', 600_000)
+  return (
+    <section className="max-w-xl space-y-3">
+      <h2 className="text-xl font-bold">{t('admin.checklist.title')}</h2>
+      <p className="text-slate-700">{t('admin.checklist.note')}</p>
+      <Alert text={error} />
+      <ul className="space-y-2">
+        {data?.map((i) => (
+          <li key={i.id} className="rounded-lg border border-slate-400 p-3">
+            {t(`checklist.${i.id}`)} · <span className="font-semibold">{t(i.must ? 'cleaner.must' : 'admin.checklist.optional')}</span>
+          </li>
+        ))}
+      </ul>
+    </section>
+  )
+}

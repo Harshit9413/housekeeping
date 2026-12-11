@@ -139,13 +139,14 @@ def verify(hash_: str, secret: str) -> bool:
         return False
 
 
-def audit(c, hotel_id, action, user_id, after, actor_type="system", actor_id="auth"):
+def audit(c, hotel_id, action, user_id, after, actor_type="system", actor_id="auth", *, table="users", before=None):
     c.execute(
-        text("""INSERT INTO audit_log (hotel_id, actor_type, actor_id, action, table_name, row_id, after,
+        text("""INSERT INTO audit_log (hotel_id, actor_type, actor_id, action, table_name, row_id, before, after,
                                        created_by, updated_by)
-                VALUES (:h, :t, :a, :act, 'users', :u, CAST(:after AS jsonb), :by, :by)"""),
-        {"h": hotel_id, "t": actor_type, "a": actor_id, "act": action, "u": user_id,
-         "after": json.dumps(after), "by": actor_id if actor_type == "user" else "system"},
+                VALUES (:h, :t, :a, :act, :tb, :u, CAST(:before AS jsonb), CAST(:after AS jsonb), :by, :by)"""),
+        {"h": hotel_id, "t": actor_type, "a": actor_id, "act": action, "tb": table, "u": user_id,
+         "before": None if before is None else json.dumps(before, default=str),
+         "after": json.dumps(after, default=str), "by": actor_id if actor_type == "user" else "system"},
     )  # fmt: skip
 
 

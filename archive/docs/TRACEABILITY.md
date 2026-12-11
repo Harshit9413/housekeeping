@@ -160,7 +160,7 @@ Plan line 265 labels the success measures (lines 266–271) **Proposal**.
 
 | Plan line | What | Design | Flow | Screens | Tasks | Planned code | Test |
 |---|---|---|---|---|---|---|---|
-| 252 | POC scope: 1 hotel, 50 rooms, mock PMS, 12 agents, 5 apps, 2 languages | DM §7, AC §5.6 | all | all | P1-T07 (1.3); all phases | db/seed.py (P1-T07 built), db/migrations/versions/0003_rooms.py, worker/pms/mock/ | test_hotel_a_has_50_rooms_on_3_floors_and_its_people; test_hotel_b_is_small; seed.spec.ts |
+| 252 | POC scope: 1 hotel, 50 rooms, mock PMS, 12 agents, 5 apps, 2 languages | DM §7, AC §5.6 | all | all | P1-T07 (1.3); all phases | db/seed.py (P1-T07 built), db/migrations/versions/0003_rooms.py, worker/pms/mock/ | test_hotel_a_has_50_rooms_on_3_floors_and_its_people; seed.spec.ts |
 | 253 | Not in the POC (real PMS, posting charges, native apps …) | — (only plan line 253; no design doc covers it yet) | — | — | — | — | P7-T10 lists POC-only items |
 | 256–263 | Phases 0–7 | [PHASES.md](PHASES.md), docs/phases/phase-N.md | — | — | all | — | `python3 scripts/check_phases.py` |
 | 266 | Measure 1: fake checkout → Ready in mock PMS, every step logged | ARCH §3, TP §12 | F1 | — | P2-T14 (2.5) | worker/orchestrator/ | checkout-to-ready.spec.ts |

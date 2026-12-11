@@ -203,7 +203,7 @@ Source: research D, research I; summary §1 item 7 (accepted direction, D-006); 
    For `hotels`: the same rule on `id`.
 4. The app runs `SET LOCAL app.hotel_id = '<uuid>'` at the start of every transaction. **Background jobs and agents must set it too.**
 5. The app also checks the hotel in code (second wall). Both stay.
-6. Test: with the seed's 2 hotels, asking for a row of hotel B while logged in to hotel A gives **404/403**, and a raw SQL query as `hk_app` returns 0 rows of hotel B.
+6. Test: with 2 throwaway test hotels (D-032), asking for a row of hotel B while logged in to hotel A gives **404/403**, and a raw SQL query as `hk_app` returns 0 rows of hotel B.
 
 As built in P1-T06 (migration 0002, choices in D-011):
 - `hk_owner` is, for now, the database admin login from .env (`POSTGRES_USER`). `hk_app` is made by migration 0002; its password comes from `HK_APP_PASSWORD`.
@@ -220,13 +220,13 @@ Open: how Admin works across hotels (one admin per hotel, or a cross-hotel admin
 
 All names, emails and PINs are made up. No real guest or staff data. (MASTER_PROMPT; database-engineer file.)
 
-- **2 hotels** (X3 accepted, D-006 — this wins over "1 hotel" in MASTER_PROMPT §10): "Demo Hotel A" and "Demo Hotel B".
+- **1 hotel**: "Demo Hotel A". Demo Hotel B was removed by the owner (D-032); hotel-wall tests make their own second hotel.
 - **Demo Hotel A: 50 rooms on 3 floors: 17 + 17 + 16** (PI-14 accepted, D-016):
   - Floor 1: 101–117
   - Floor 2: 201–217
   - Floor 3: 301–316
 - **Demo Hotel A staff (13):** 8 cleaners, 2 maintenance, 1 supervisor, 1 front desk, 1 manager. Plus 1 admin user (DM-P9).
-- **Demo Hotel B (small, D-016):** 5 rooms (101–105) on floor 1; 1 cleaner, 1 maintenance, 1 supervisor, 1 front desk, 1 manager, 1 admin.
+- ~~Demo Hotel B~~ removed (D-032).
 - Fake names like "Cleaner A1" … "Cleaner A8". Fake emails end in `@example.test` (a domain kept for tests).
 - Test PINs and passwords are made by the seed script and printed once in the terminal. They are never committed. Only Argon2id hashes are stored.
 - The seed runs once: a second run changes nothing and says so (D-016).

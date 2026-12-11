@@ -4,6 +4,9 @@ import { api, errorKey } from './api'
 
 export const FLAGS = ['vip', 'early_arrival', 'late_checkout', 'dnd', 'refused_service', 'make_up_room'] as const
 export type RoomFlags = Partial<Record<(typeof FLAGS)[number], boolean>>
+/** Ready only as the server said it: agent #4's Ready task, or an Inspected room with no task (demo data). */
+export const isReady = (r: { task_status: string | null; condition: string }) =>
+  r.task_status === 'ready' || (!r.task_status && r.condition === 'inspected')
 
 /** The room's flags as words (never colour alone). Spans, so they can sit inside a button. */
 export function Flags({ room }: { room: RoomFlags }) {

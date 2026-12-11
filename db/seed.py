@@ -1,4 +1,4 @@
-"""P1-T07: fake demo data for 2 hotels (make seed). Fake names only, no real people (D-006 X3).
+"""P1-T07: fake demo data for 1 hotel (make seed; Hotel B removed, D-032). Fake names only, no real people (D-006 X3).
 
 Runs as the table owner, like the migrations. Runs once: if the demo data is there, it changes nothing.
 Passwords and PINs are random. They are printed once on screen (never logged, never saved) and
@@ -19,10 +19,9 @@ from db.models import ROLES, AuditLog, Hotel, ReadinessRuleSet, Role, Room, Shif
 BY = "system:seed"
 ph = PasswordHasher(time_cost=2, memory_cost=19456, parallelism=1)  # same settings as api.auth.ph
 
-# (name, letter, floors). Hotel A: 50 rooms, 17 / 17 / 16 (PI-14). Hotel B: small, 5 rooms (D-016).
+# (name, letter, floors). Hotel A: 50 rooms, 17 / 17 / 16 (PI-14). Hotel B removed (D-032).
 HOTELS = [
     ("Demo Hotel A", "a", [17, 17, 16], {"cleaner": 8, "maintenance": 2}),
-    ("Demo Hotel B", "b", [5], {"cleaner": 1, "maintenance": 1}),
 ]
 # role -> (staff kind, how they log in). Admin has no staff row: it is not a worker.
 PEOPLE = {
@@ -43,7 +42,7 @@ SHIFT_DAYS = 30
 
 
 def seed(db: Session) -> list[tuple[str, str, str, str]]:
-    """Adds both hotels. Returns (hotel, name, login, secret) for each person."""
+    """Adds the demo hotel. Returns (hotel, name, login, secret) for each person."""
     logins = []
     for name, letter, floors, counts in HOTELS:
         hotel = Hotel(name=name, time_zone="Asia/Kolkata", created_by=BY, updated_by=BY)
@@ -115,13 +114,11 @@ def main() -> None:
     with Session(create_engine(url, hide_parameters=True)) as db, db.begin():
         # ponytail: not safe if two seeds run at the same second; unique emails make the second one fail.
         found = len(db.scalars(select(Hotel.name).where(Hotel.name.in_(names)).distinct()).all())
-        if found == len(names):
+        if found:  # one hotel now (D-032), so "only part seeded" cannot happen
             print("Already seeded. Nothing changed.")
             print(start_over)
             print(*phone_links(db), sep="\n")
             return
-        if found:
-            raise SystemExit(f"Only part of the demo data is here. Nothing changed. {start_over}")
         logins = seed(db)
         links = phone_links(db)
     # Printed after the save, like the logins: never show links to hotels that were not saved.

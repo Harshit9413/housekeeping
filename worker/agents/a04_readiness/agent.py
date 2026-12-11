@@ -20,11 +20,11 @@ def run(c, hotel_id, ev):
     # The open task if there is one, else the newest Ready one. #2 makes a new task only when the old one is Ready.
     t = c.execute(text("SELECT id, status FROM tasks WHERE hotel_id = :h AND room_id = :r "
                        "ORDER BY status = 'ready', id DESC LIMIT 1 FOR UPDATE"), h).one_or_none()  # fmt: skip
-    repair = ev.event_name == "repair_requested"
+    repair = ev.event_name in ("repair_requested", "room_out_of_order", "room_out_of_service")  # R4 or R5 can take Ready away
     if t is None or (t.status == "ready" and not repair):
         return "needs_review", {"reason": "no open task"}
     if repair and t.status != "ready":
-        return "ok", {"task_id": str(t.id), "skipped": "not Ready yet: R4 is checked at the next Finish or Pass"}
+        return "ok", {"task_id": str(t.id), "skipped": "not Ready yet: R4 and R5 are checked at the next Finish or Pass"}
     task = t.id  # a repair on a Ready room: checked again below, so R4 takes Ready away (owner decision F-2, 2026-12-10)
     try:
         rule_set = active_rules(c, hotel_id)

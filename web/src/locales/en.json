@@ -56,7 +56,16 @@
     "ALREADY_INSPECTED": "Someone already inspected this room.",
     "ALREADY_VACANT": "This room is already empty.",
     "RESTOCK_OPEN": "Restocking is not done. Press Fail so the cleaner can restock.",
-    "UNKNOWN": "Something went wrong. Try again."
+    "NOTHING_TO_RUSH": "This room is not waiting for cleaning, so there is nothing to rush.",
+    "ALREADY_RUSHED": "This room is already rushed. It is first in the cleaner's list.",
+    "BAD_TIME_ZONE": "Pick a time zone from the list, for example Asia/Kolkata.",
+    "EMAIL_TAKEN": "Someone already uses this email. Use another one.",
+    "NOT_YOURSELF": "You cannot change your own account. Ask another admin.",
+    "ROLE_GROUP": "Phone roles and web roles log in differently. Add a new user instead.",
+    "ROOM_NUMBER_TAKEN": "This hotel already has a room with this number.",
+    "TRY_AGAIN": "Someone changed this at the same moment. Try again.",
+    "UNKNOWN": "Something went wrong. Try again.",
+    "WRONG_STATE": "This room cannot change that way now. The list updates in a few seconds."
   },
   "room": "Room {{number}}",
   "flags": {
@@ -102,6 +111,9 @@
   },
   "cleaner": {
     "myRooms": "My rooms",
+    "progress": "{{done}} of {{total}} rooms done today",
+    "next": "Next room",
+    "later": "After that",
     "none": "No rooms for you right now. This list updates every 10 seconds.",
     "inProgress": "In progress",
     "why": "Why first: {{reason}}",
@@ -125,13 +137,109 @@
     "passRoom": "Pass room {{number}}",
     "failRoom": "Fail room {{number}}",
     "passed": "Room {{number}} passed.",
-    "failed": "Room {{number}} failed. It goes back to {{cleaner}}."
+    "failed": "Room {{number}} failed. It goes back to {{cleaner}}.",
+    "notReady": "Passed, but still Not ready. Press Fail to send it back to the cleaner."
   },
   "rooms": {
     "title": "All rooms",
     "checkout": "Guest checked out",
     "checkoutRoom": "Guest checked out, room {{number}}",
     "sending": "Sent. Making the cleaning task…",
-    "sent": "Room {{number}}: checkout sent. A cleaning task is being made."
+    "sent": "Room {{number}}: checkout sent. A cleaning task is being made.",
+    "floor": "Floor {{floor}}",
+    "arrivalsReady": "Ready for arriving guests: {{ready}} of {{total}} rooms"
+  },
+  "desk": {
+    "arrivals": "Arrivals waiting",
+    "noArrivals": "No arriving guest is waiting for a room.",
+    "readyIn": "Ready in about {{minutes}} minutes",
+    "guess": "Ready times are a rough guess: about 30 minutes for each room before it in the cleaner's list.",
+    "reason": "Reason for a rush",
+    "reasons": {
+      "guest_waiting": "Guest is waiting",
+      "early_arrival": "Early arrival",
+      "vip_arrival": "VIP arrival"
+    },
+    "rush": "Rush this room",
+    "rushRoom": "Rush this room ({{number}})",
+    "rushedBadge": "Rushed",
+    "rushed": "Room {{number}} rushed. It moves to the top of the cleaner's list."
+  },
+  "admin": {
+    "nav": "Setup parts",
+    "save": "Save",
+    "cancel": "Cancel",
+    "saved": "Saved.",
+    "hotel": {
+      "title": "Hotel",
+      "name": "Hotel name",
+      "timeZone": "Time zone",
+      "photoDays": "Keep photos for (days)",
+      "lostDays": "Keep lost items for (days, empty = hotel policy)",
+      "writeback": "Tell the PMS a ready room is"
+    },
+    "users": {
+      "title": "Users",
+      "add": "Add a user",
+      "name": "Name",
+      "role": "Role",
+      "roleOf": "Role of {{name}}",
+      "phoneNote": "Room attendants and maintenance log in with a PIN on the hotel phone. No email needed.",
+      "addButton": "Add user",
+      "added": "{{name}} added.",
+      "once": "Write this down now for {{name}}. It is shown only once.",
+      "pin": "PIN:",
+      "password": "Email: {{email}}. Password:",
+      "hide": "I wrote it down. Hide it",
+      "phoneLogin": "Logs in with a PIN",
+      "on": "On",
+      "off": "Off (cannot log in)",
+      "locked": "Locked after wrong PINs",
+      "turnOff": "Turn off {{name}}",
+      "turnOn": "Turn on {{name}}",
+      "resetPin": "New PIN for {{name}}",
+      "pinReset": "New PIN made for {{name}}."
+    },
+    "rooms": {
+      "title": "Rooms",
+      "add": "Add a room",
+      "edit": "Change room {{number}}",
+      "editButton": "Change",
+      "number": "Room number",
+      "floor": "Floor",
+      "type": "Room type",
+      "note": "A new room starts Vacant and Dirty. It must be cleaned and checked before it is Ready.",
+      "line": "Floor {{floor}} · {{type}}",
+      "saved": "Room {{number}} saved."
+    },
+    "rules": {
+      "title": "Readiness rules",
+      "version": "Rules version {{version}}",
+      "always": "Always on: the guest has left, the cleaning is done, the restock is done, and the room has no open problem.",
+      "R2": "R2: photos of the cleaned room",
+      "R2note": "Photos are not built yet. While R2 is on, no room can become Ready.",
+      "R3": "R3: a supervisor inspection passed",
+      "on": "On",
+      "off": "Off",
+      "turnOn": "Turn {{rule}} on",
+      "turnOff": "Turn {{rule}} off",
+      "saved": "Saved as rules version {{version}}."
+    },
+    "checklist": {
+      "title": "Checklist",
+      "note": "Every cleaner ticks this list. It cannot be changed in this version.",
+      "optional": "Optional"
+    }
+  },
+  "change": {
+    "title": "Change a room",
+    "pick": "New state for room {{number}}",
+    "go": "Change",
+    "room": "Change room {{number}}",
+    "done": "Room {{number}}: {{action}}. It updates in a few seconds.",
+    "needs_cleaning": "Needs cleaning",
+    "out_of_order": "Out of order",
+    "out_of_service": "Out of service",
+    "back_in_service": "Back in service (needs cleaning)"
   }
 }

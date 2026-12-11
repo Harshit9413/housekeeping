@@ -51,7 +51,7 @@ export default async function setup() {
         return { hotel, person, login, secret }
       })
     const hotels = Object.fromEntries([...out.matchAll(/^(Demo Hotel \w): http:\/\/localhost:5173\/\?hotel=([0-9a-f-]{36})$/gm)].map((m) => [m[1], m[2]]))
-    if (logins.length !== 20 || Object.keys(hotels).length !== 2) throw new Error(`seed output not understood (${logins.length} logins)`)
+    if (logins.length !== 14 || Object.keys(hotels).length !== 1) throw new Error(`seed output not understood (${logins.length} logins)`)
     // Workers inherit process.env set here (Playwright global setup). Memory only.
     process.env.HK_E2E_LOGINS = JSON.stringify(logins)
     process.env.HK_E2E_HOTELS = JSON.stringify(hotels)

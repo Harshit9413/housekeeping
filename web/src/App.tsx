@@ -33,7 +33,7 @@ export default function App() {
   return (
     <>
       <UpdateBar />
-      <main className={`mx-auto p-4 ${me && ['manager', 'supervisor'].includes(me.role) ? 'max-w-5xl' : 'max-w-md'}`}>{screen}</main>
+      <main className={`mx-auto p-4 ${me && ['manager', 'supervisor', 'front_desk', 'admin'].includes(me.role) ? 'max-w-5xl' : 'max-w-md'}`}>{screen}</main>
     </>
   )
 }

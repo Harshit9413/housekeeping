@@ -37,23 +37,36 @@ function MyRooms({ onOpen }: { onOpen: (id: string) => void }) {
   const { t } = useTranslation()
   const h2 = useFocus()
   const { data, error } = useLoad<Task[]>('/tasks/mine')
+  const done = useLoad<{ done: number }>('/tasks/mine/done').data?.done
+  const card = (r: Task, next: boolean) => (
+    <button className={`flex w-full flex-col items-start gap-1 rounded-lg bg-white p-3 text-left active:bg-slate-100 ${next ? 'border-4 border-blue-700' : 'border-2 border-slate-500'}`}
+            onClick={() => onOpen(r.id)}>
+      <span className="text-2xl font-bold">{t('room', { number: r.number })}</span>
+      <span>{t(`types.${r.cleaning_type}`)}{r.status === 'cleaning' && <> · <b>{t('cleaner.inProgress')}</b></>}</span>
+      <Flags room={r} />
+      {r.priority_reason && <span className="text-slate-700">{t('cleaner.why', { reason: r.priority_reason })}</span>}
+    </button>
+  )
   return (
     <section className="space-y-3">
       <h2 ref={h2} tabIndex={-1} className="text-xl font-bold">{t('cleaner.myRooms')}</h2>
       <Alert text={error} />
+      {data && done !== undefined && (
+        <p className="text-lg font-semibold">
+          {t('cleaner.progress', { done, total: done + data.length })}
+          <progress className="mt-1 block h-3 w-full" value={done} max={done + data.length || 1} aria-hidden />
+        </p>
+      )}
       {data?.length === 0 && <p className="rounded-lg bg-slate-100 p-3">{t('cleaner.none')}</p>}
+      {data?.[0] && (
+        <div className="space-y-1">
+          <h3 className="text-lg font-bold text-blue-800">{t('cleaner.next')}</h3>
+          {card(data[0], true)}
+        </div>
+      )}
+      {data && data.length > 1 && <h3 className="text-lg font-bold">{t('cleaner.later')}</h3>}
       <ol className="space-y-2">
-        {data?.map((r) => (
-          <li key={r.id}>
-            <button className="flex w-full flex-col items-start gap-1 rounded-lg border-2 border-slate-500 bg-white p-3 text-left active:bg-slate-100"
-                    onClick={() => onOpen(r.id)}>
-              <span className="text-2xl font-bold">{t('room', { number: r.number })}</span>
-              <span>{t(`types.${r.cleaning_type}`)}{r.status === 'cleaning' && <> · <b>{t('cleaner.inProgress')}</b></>}</span>
-              <Flags room={r} />
-              {r.priority_reason && <span className="text-slate-700">{t('cleaner.why', { reason: r.priority_reason })}</span>}
-            </button>
-          </li>
-        ))}
+        {data?.slice(1).map((r) => <li key={r.id}>{card(r, false)}</li>)}
       </ol>
     </section>
   )

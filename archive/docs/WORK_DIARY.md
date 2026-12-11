@@ -47,9 +47,11 @@ Template for a new day:
 | Phase 3 test report (P3-T14) and combined review with the QA Army (P3-T15) | One place to see what passed and what is still open | docs/evidence/phase-3/TEST_REPORT.md, P3-T15-qa-report.md |
 | ISS-044 fixed: Pass refused while restock is open (D-031). ISS-045 fixed: the success message gets keyboard focus | No room gets stuck; keyboard and screen-reader users hear the result | `make test`: 211 passed; `make e2e`: 20 passed; QA Army re-run |
 | Saved on branch phase-3-main (7cc14e7). Compared the other session's fix in the old phase-3 worktree, saved its useful parts, then deleted the nextjs and phase-3 worktrees and the phase-3 branch | One main folder; nothing useful lost | docs/investigations/ISS-046.md and its patches; `git worktree list` |
+| ISS-046 fixed (not committed): the supervisor can press Fail after Pass, so a passed room that stays Not ready goes back to the cleaner; only the newest task of a room can be inspected | No room is stuck after a Pass; an old task can never change a room | `make test`: 214 passed; `make e2e`: 20 passed; ISS-046-qa-report.md |
+| Demo Hotel B removed (D-032, owner chose option C) | The demo has one hotel only; `make seed` gives 14 logins. Hotel-wall tests still make their own throwaway second hotel, so the safety proof stays | `make test`: 211 passed (3 Hotel B tests removed); `make e2e`: 18 passed (2 Hotel B tests removed) |
 
-**Problems:** one flaky Log out step in an old browser test (ISS-038, fixed in the test). The evidence run in the worktree rewrote 6 Phase 1 screenshots; those were not copied to the main folder. Open: ISS-043 (one Phase 1 browser test failed once, then passed). ISS-044 and ISS-045 fixed. New: ISS-046 (Fail after Ready is refused, against D-026 F-2).
-**Waiting on the owner:** the owner's own Chrome test; whether to fix ISS-046; whether to delete the agentic worktree (other session); approval to commit today's doc changes.
+**Problems:** one flaky Log out step in an old browser test (ISS-038, fixed in the test). The evidence run in the worktree rewrote 6 Phase 1 screenshots; those were not copied to the main folder. Open: ISS-043 (one Phase 1 browser test failed once, then passed). ISS-044, ISS-045 and ISS-046 fixed. The database reviewer found the Pass/Fail lock order could clash with the worker (deadlock); fixed. A test helper made the same fake email twice; fixed.
+**Waiting on the owner:** the owner's own Chrome test; approval to commit the ISS-046 code fix; whether a Ready room should show a Fail button on S-03; whether to delete the agentic worktree (other session).
 **Next:** owner's Chrome test, then the Phase 3 gate.
 
 ## 2026-12-10 — Phase 2

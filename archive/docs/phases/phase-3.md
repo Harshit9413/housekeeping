@@ -19,7 +19,7 @@ Each sub-phase is a small step inside the phase. The grouping is **Proposal — 
 | 3.3 | Offline — LATER (D-025) | P3-T08 | LATER (D-025). Not built in the POC. |
 | 3.4 | Supervisor and manager screens | P3-T09, P3-T18, P3-T19, P3-T10, P3-T11 | Supervisor list refreshes every 10 s; supervisor taps Pass or Fail (Fail sends the room back to the same cleaner); manager sees every room with counts by state and can tap "Guest checked out". P3-T10 and P3-T11 are LATER (D-025). |
 | 3.5 | Front Desk — LATER (D-025) | P3-T12 | LATER (D-025). The manager screen shows Ready in the POC. |
-| 3.6 | Proof and close | P3-T13, P3-T14, P3-T15, P3-T16, P3-T17 | One end-to-end Playwright test of the demo flow (Fail → rework → Pass included) at phone and desktop size; short test report; one combined review; Simple Report; STOP. |
+| 3.6 | Proof and close | P3-T13, P3-T14, P3-T15, P3-T16, P3-T17, P3-T21 | One end-to-end Playwright test of the demo flow (Fail → rework → Pass included) at phone and desktop size; short test report; one combined review; Simple Report; STOP. |
 
 ## Tasks
 
@@ -45,6 +45,7 @@ Each sub-phase is a small step inside the phase. The grouping is **Proposal — 
 | P3-T18 | Supervisor inspection screen: Pass / Fail (no AI) | frontend-engineer | review | — |
 | P3-T19 | Manager room screen: all rooms, counts by state, "Guest checked out" demo button | frontend-engineer | review | — |
 | P3-T20 | Small API for the POC screens; agent #3 as code only; task statuses cleaning and inspecting (new migration) | backend-engineer | review | — |
+| P3-T21 | Remove Demo Hotel B from the demo data and its tests (D-032) | database-engineer | review | — |
 
 ## What is finished
 
@@ -69,5 +70,6 @@ Definition of Done (MASTER_PROMPT §11) and these checks:
 
 Session logs: [logs/phase-3/](../../logs/phase-3/) (one file per session: `YYYY-MM-DD-session.md`).
 
-- No entries yet.
 - 2026-12-11: Owner asked to remove the `specs/` folder. It held only a placeholder README (P1-T13). Removed with `git rm`; nothing else used it. Not committed (D-012).
+- 2026-12-10: ISS-046 fixed (Fail after Pass or Ready, newest-task guard; P3-T18). Proof: `make test` 214, `make e2e` 20; [ISS-046-qa-report.md](../evidence/phase-3/ISS-046-qa-report.md). Not committed (D-012).
+- 2026-12-10: Demo Hotel B removed (D-032, P3-T21). Proof: `make test` 211 (3 Hotel B tests removed), `make e2e` 18 (2 Hotel B tests removed). Not committed (D-012).

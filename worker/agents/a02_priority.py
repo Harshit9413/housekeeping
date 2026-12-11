@@ -1,7 +1,8 @@
 """Agent #2 Cleaning Priority (P2-T11). Code only, no AI. Emits no events.
 
 On checkout it gives the room one open task with a priority (1 = first) and a reason.
-ponytail: flags only; DND/refused, missing data, arrival times and rush come in Phase 3.
+Rush (P3-T22): the front desk's "Rush this room" puts the open task first.
+ponytail: flags only; DND/refused, missing data and arrival times come LATER.
 """
 
 from sqlalchemy import text
@@ -28,7 +29,9 @@ def run(c, hotel_id, ev):
         text("INSERT INTO tasks (hotel_id, room_id, priority, priority_reason, created_by, updated_by) "
              "VALUES (:h, :r, :p, :why, 'agent:#2', 'agent:#2') "
              "ON CONFLICT (hotel_id, room_id) WHERE status <> 'ready' DO UPDATE "
-             "SET priority = EXCLUDED.priority, priority_reason = EXCLUDED.priority_reason, "
+             # A rush (priority 0) stays when #2 runs again, e.g. a second checkout before the room is cleaned.
+             "SET priority = CASE WHEN tasks.priority = 0 THEN 0 ELSE EXCLUDED.priority END, "
+             "priority_reason = CASE WHEN tasks.priority = 0 THEN tasks.priority_reason ELSE EXCLUDED.priority_reason END, "
              # ISS-033: a task #4 found not ready waits for a cleaner again (#1 takes only pending).
              "status = CASE WHEN tasks.status = 'not_ready' THEN 'pending' ELSE tasks.status END, "
              "staff_id = CASE WHEN tasks.status = 'not_ready' THEN NULL ELSE tasks.staff_id END, "
@@ -36,3 +39,19 @@ def run(c, hotel_id, ev):
         {"h": hotel_id, "r": room_id, "p": n, "why": why},
     ).scalar_one()
     return "ok", {"task_id": str(task_id), "priority": n, "reason": why}
+
+
+RUSH = 0  # before every flag rule (1 = early arrival / VIP)
+
+
+def rush(c, hotel_id, ev):
+    """P3-T22 "Rush this room" (event rush_requested): the room's open task goes first in its cleaner's list."""
+    why = f"rush: {ev.payload['reason'].replace('_', ' ')}"
+    task_id = c.execute(
+        text("UPDATE tasks SET priority = :p, priority_reason = :why, updated_at = now(), updated_by = 'agent:#2' "
+             "WHERE hotel_id = :h AND room_id = :r AND status <> 'ready' RETURNING id"),
+        {"p": RUSH, "why": why, "h": hotel_id, "r": ev.payload["room_id"]},
+    ).scalar()  # fmt: skip
+    if task_id is None:  # became Ready before the worker got here: nothing to rush
+        return "ok", {"skipped": "no open task"}
+    return "ok", {"task_id": str(task_id), "priority": RUSH, "reason": why}
