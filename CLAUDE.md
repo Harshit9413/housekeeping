@@ -15,6 +15,7 @@ None yet. The owner will give new rules later.
 | Database code and migrations | db/, db/migrations/versions/ |
 | Web screens (Next.js) | web/src/ |
 | Tests | tests/ (pytest), tests/e2e/ (Playwright) |
+| Demo script (15-minute story) | DEMO_SCRIPT.md |
 | Old docs, plans, phases, logs (not used) | archive/ |
 
 ## Run and test
