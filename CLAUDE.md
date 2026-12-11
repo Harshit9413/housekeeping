@@ -16,6 +16,7 @@ None yet. The owner will give new rules later.
 | Web screens (Next.js) | web/src/ |
 | Tests | tests/ (pytest), tests/e2e/ (Playwright) |
 | Demo script (15-minute story) | DEMO_SCRIPT.md |
+| Final report (success measures, POC-only list) | FINAL_REPORT.md |
 | Old docs, plans, phases, logs (not used) | archive/ |
 
 ## Run and test
