@@ -354,3 +354,51 @@ def test_rush_refusals(h):
     assert cleaner(h).post(f"{API}/rooms/{h['101']}/rush", json={"reason": "vip_arrival"}).status_code == 403
     checkout(h, "101")
     assert login(other_hotel()["manager"]).post(f"{API}/rooms/{h['101']}/rush", json={"reason": "vip_arrival"}).status_code == 404
+
+
+def room(h, n):
+    with hotel_tx(h["id"]) as c:
+        return c.execute(text("SELECT occupancy, condition FROM rooms WHERE id = :r"), {"r": h[n]}).one()
+
+
+def change(who, h, n, action):
+    return login(who).post(f"{API}/rooms/{h[n]}/change", json={"action": action})
+
+
+def test_room_change_out_of_order_takes_ready_away_and_back_in_service_gives_a_task(h):
+    tid = clean_once(h, "101")
+    assert login(h["supervisor"]).post(f"{API}/tasks/{tid}/pass").status_code == 204
+    work()
+    assert task_status(h, "101") == "ready"
+    assert change(h["supervisor"], h, "101", "out_of_order").status_code == 204
+    work()
+    assert tuple(room(h, "101")) == ("vacant", "out_of_order") and task_status(h, "101") == "not_ready"  # R5, by agent #4
+    with hotel_tx(h["id"]) as c:  # every change goes to history, linked to the event (who pressed it)
+        assert c.execute(text("SELECT to_condition, reason FROM room_status_history WHERE room_id = :r ORDER BY id DESC LIMIT 1"),
+                         {"r": h["101"]}).one() == ("out_of_order", "room_out_of_order event")  # fmt: skip
+    assert change(h["manager"], h, "101", "out_of_order").json()["code"] == "WRONG_STATE"  # already
+    assert change(h["manager"], h, "101", "needs_cleaning").json()["code"] == "WRONG_STATE"  # blocked: lift it first
+    assert change(h["manager"], h, "101", "out_of_service").status_code == 204  # switch the kind of block
+    work()
+    assert room(h, "101").condition == "out_of_service"
+    assert change(h["supervisor"], h, "101", "back_in_service").status_code == 204
+    work()
+    assert tuple(room(h, "101")) == ("vacant", "dirty")
+    assert cleaner(h).get(f"{API}/tasks/mine").json()[0]["number"] == "101"  # #2 and #1: a cleaning task, given out
+    assert change(h["supervisor"], h, "101", "back_in_service").json()["code"] == "WRONG_STATE"
+
+
+def test_room_change_needs_cleaning_and_refusals(h):
+    assert change(h["supervisor"], h, "102", "needs_cleaning").status_code == 204  # clean, no open task
+    assert change(h["supervisor"], h, "102", "needs_cleaning").json()["code"] == "TRY_AGAIN"  # double click
+    work()
+    assert tuple(room(h, "102")) == ("occupied", "dirty")  # occupancy is the PMS's: never written
+    assert task_status(h, "102") == "assigned"
+    assert change(h["supervisor"], h, "102", "needs_cleaning").json()["code"] == "WRONG_STATE"  # already has a task
+    for bad in ("ready", "inspected", "clean", "dirty", "vacant"):  # no button or endpoint can set Ready (only agent #4)
+        assert change(h["manager"], h, "101", bad).status_code == 400
+    assert change(h["front_desk"], h, "101", "out_of_order").status_code == 403
+    assert cleaner(h).post(f"{API}/rooms/{h['101']}/change", json={"action": "out_of_order"}).status_code == 403
+    assert login(h["manager"]).post(f"{API}/rooms/{uuid.uuid4()}/change", json={"action": "out_of_order"}).status_code == 404
+    assert change(other_hotel()["supervisor"], h, "101", "out_of_order").status_code == 404
+    assert room(h, "101").condition == "clean"
