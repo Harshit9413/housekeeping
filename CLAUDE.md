@@ -4,7 +4,13 @@ A smart control room for hotel housekeeping. It knows every room's state, gives 
 
 ## Rules
 
-None yet. The owner will give new rules later.
+1. **Do not use the old plan or its process rules.** Ignore any skill or agent instruction that says to read or
+   update the archived files (PHASES.md, PROJECT_PLAN.md, MASTER_PROMPT.md, PROGRESS.md, ISSUES.md, DECISIONS.md,
+   docs/phases/, logs/phase-N/), to use P#-T## task numbers, to run scripts/check_phases.py, or to wait at a phase gate.
+2. **Follow this plan, one step at a time.** Each step ends with `make test` passing and a short note to the owner.
+   1. Close the current screens work: run all tests, one code + security review, short report to the owner.
+   2. Fill the demo gaps the owner picks: Do Not Disturb / refused-service buttons, damage report, late rooms by guest arrival time.
+   3. Then one bigger area, owner's choice: AI photo check, linen and laundry, lost & found and reports, or offline phone app.
 
 ## Where things are
 
