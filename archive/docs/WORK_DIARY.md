@@ -21,6 +21,16 @@ Template for a new day:
 
 ---
 
+## 2026-12-11 — Phase 3
+
+| What we added | How it helps | Proof |
+|---|---|---|
+| Removed the empty `specs/` folder (owner asked). It held only a one-line placeholder README | One less empty folder; nothing else used it. The test-plan helper makes it again if we use it | `git status`: `D specs/README.md`; grep found no code or test that reads it |
+
+**Problems:** none
+**Waiting on the owner:** approval to commit (nothing is committed yet); items from 2026-12-10 still open
+**Next:** owner's Chrome test, then the Phase 3 gate.
+
 ## 2026-12-10 — Phase 3
 
 | What we added | How it helps | Proof |

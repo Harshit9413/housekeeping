@@ -70,3 +70,4 @@ Definition of Done (MASTER_PROMPT §11) and these checks:
 Session logs: [logs/phase-3/](../../logs/phase-3/) (one file per session: `YYYY-MM-DD-session.md`).
 
 - No entries yet.
+- 2026-12-11: Owner asked to remove the `specs/` folder. It held only a placeholder README (P1-T13). Removed with `git rm`; nothing else used it. Not committed (D-012).
