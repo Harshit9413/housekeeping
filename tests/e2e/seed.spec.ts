@@ -22,8 +22,8 @@ for (const r of ROLES) {
     await expect(home).toContainText('Hotel: Demo Hotel A')
     await expect(home).toContainText(`Role: ${r.label}`)
     await noSeriousAxe(page)
-    // Proof screenshots go to docs/evidence only when asked (HK_E2E_EVIDENCE=1), so a normal run leaves git clean.
-    const shot = process.env.HK_E2E_EVIDENCE ? `docs/evidence/phase-1/P1-T12-${r.role}-${info.project.name}.png` : info.outputPath(`${r.role}.png`)
+    // Proof screenshots go to test-results/evidence (git ignores it) only when asked (HK_E2E_EVIDENCE=1), so a normal run leaves git clean.
+    const shot = process.env.HK_E2E_EVIDENCE ? `test-results/evidence/P1-T12-${r.role}-${info.project.name}.png` : info.outputPath(`${r.role}.png`)
     await page.screenshot({ path: shot, fullPage: true })
 
     // The role check on the server: only manager, supervisor and admin may reset a PIN.

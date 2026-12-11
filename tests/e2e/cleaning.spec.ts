@@ -12,8 +12,8 @@ const said = (page: Page) => page.getByRole('status').filter({ hasText: /\S/ })
 
 async function shot(page: Page, info: TestInfo, name: string) {
   await noSeriousAxe(page)
-  // Proof screenshots go to docs/evidence only when asked (HK_E2E_EVIDENCE=1), so a normal run leaves git clean.
-  const path = process.env.HK_E2E_EVIDENCE ? `docs/evidence/phase-3/P3-T13-${name}-${info.project.name}.png` : info.outputPath(`${name}.png`)
+  // Proof screenshots go to test-results/evidence (git ignores it) only when asked (HK_E2E_EVIDENCE=1), so a normal run leaves git clean.
+  const path = process.env.HK_E2E_EVIDENCE ? `test-results/evidence/P3-T13-${name}-${info.project.name}.png` : info.outputPath(`${name}.png`)
   await page.screenshot({ path, fullPage: true })
 }
 
