@@ -44,6 +44,13 @@ export default function RoleHome({ me, onLogout }: { me: Me; onLogout: () => voi
         <button className="btn btn-ghost btn-sm shrink-0" onClick={logout}><span aria-hidden>⎋</span> {t('home.logout')}</button>
       </div>
       {Screen ? <Screen /> : <p className="card">{t('home.empty')}</p>}
+      {!['staff', 'maintenance'].includes(me.role) && (
+        // Turns this browser into a staff phone: after log out, cleaners and maintenance pick their name and type a PIN.
+        <button className="btn btn-ghost btn-sm" onClick={() => {
+          try { localStorage.setItem('hk_hotel', me.hotel_id) } catch { /* saved data blocked: email login still works */ }
+          logout()
+        }}><span aria-hidden>📱</span> {t('home.staffLogin')}</button>
+      )}
       {error && (
         <p role="alert" className="animate-shake rounded-xl border-l-4 border-red-600 bg-red-50 p-3 font-semibold text-red-800">
           ⚠ {t(error)}

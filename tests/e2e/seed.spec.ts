@@ -49,6 +49,14 @@ test('a phone set to hotel A shows hotel A names only', async ({ page }) => {
   await noSeriousAxe(page)
 })
 
+test('a manager can turn this browser into a staff phone', async ({ page }) => {
+  await logIn(page, 'Manager A')
+  await page.getByRole('button', { name: 'Switch to staff PIN login' }).click()
+  await expect(page.getByRole('heading', { name: 'Who are you?' })).toBeFocused()
+  await expect(page.getByRole('list').getByRole('button', { name: 'Cleaner A1' })).toBeVisible()
+  expect((await page.request.get('/api/v1/auth/me')).status()).toBe(401)
+})
+
 test('a wrong password and a wrong PIN do not log in', async ({ page }) => {
   await page.goto('/')
   await page.getByLabel('Email').fill(find('Manager A').login)

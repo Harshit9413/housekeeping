@@ -29,7 +29,8 @@
     "hotel": "Hotel: {{hotel}}",
     "role": "Role: {{role}}",
     "empty": "Your screens are coming in the next steps.",
-    "logout": "Log out"
+    "logout": "Log out",
+    "staffLogin": "Switch to staff PIN login"
   },
   "roles": {
     "manager": "Manager",

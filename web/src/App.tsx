@@ -11,7 +11,7 @@ export default function App() {
   // undefined = still asking the server; null = not logged in.
   const [me, setMe] = useState<Me | null | undefined>(undefined)
   const [email, setEmail] = useState(false) // a manager can still use email on a set-up phone
-  const [hotel] = useState(phoneHotel) // read the setup link once, not on every render
+  const [hotel, setHotel] = useState(phoneHotel) // read the setup link once, not on every render
 
   useEffect(() => {
     // Tidy the saved setup link out of the address bar. Not during render: Next.js turns replaceState into a router update.
@@ -30,7 +30,7 @@ export default function App() {
       <span className="size-6 animate-spin rounded-full border-4 border-indigo-200 border-t-indigo-600" aria-hidden />{t('app.loading')}
     </p>
   )
-  else if (me) screen = <RoleHome me={me} onLogout={() => { setMe(null); setEmail(false) }} />
+  else if (me) screen = <RoleHome me={me} onLogout={() => { setMe(null); setEmail(false); setHotel(phoneHotel()) }} />
   else if (hotel && !email) screen = <PinLogin hotel={hotel} onLogin={setMe} onEmail={() => setEmail(true)} />
   else screen = <Login onLogin={setMe} onBack={hotel ? () => setEmail(false) : undefined} />
 
