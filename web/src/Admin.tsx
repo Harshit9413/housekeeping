@@ -10,8 +10,8 @@ type Rules = { version: number; rules: Record<string, boolean> | null }
 
 const WEB = ['manager', 'supervisor', 'front_desk', 'admin']
 const PHONE = ['staff', 'maintenance']
-const field = 'mt-1 block min-h-12 w-full rounded-lg border border-slate-500 px-2 text-lg'
-const box = 'space-y-3 rounded-lg border-2 border-slate-500 p-3'
+const field = 'field'
+const box = 'card space-y-3'
 const ZONES = typeof Intl.supportedValuesOf === 'function' ? Intl.supportedValuesOf('timeZone') : []
 
 /** Runs one admin action: clears old messages, shows the success text or the error. */
@@ -45,7 +45,7 @@ export default function Admin() {
       <nav aria-label={t('admin.nav')} className="flex flex-wrap gap-2">
         {parts.map((p) => (
           <button key={p} aria-pressed={part === p} onClick={() => setPart(p)}
-                  className={`${big} border-2 border-blue-800 ${part === p ? 'bg-blue-800 text-white' : 'bg-white text-blue-900'}`}>
+                  className={`${big} ${part === p ? 'btn-primary' : 'btn-ghost'}`}>
             {t(`admin.${p}.title`)}
           </button>
         ))}
@@ -65,7 +65,7 @@ function HotelPart() {
   // key: the form starts from the saved values once they arrive
   return (
     <section className="space-y-3">
-      <h2 className="text-xl font-bold">{t('admin.hotel.title')}</h2>
+      <h2 className="heading text-2xl font-extrabold">{t('admin.hotel.title')}</h2>
       <Alert text={error} />
       {data && <HotelForm key={JSON.stringify(data)} saved={data} />}
     </section>
@@ -100,7 +100,7 @@ function HotelForm({ saved }: { saved: Hotel }) {
         </select></label>
       <Done text={a.msg} />
       <Alert text={a.err} />
-      <button className={`${big} bg-blue-800 text-white`} aria-disabled={a.busy}>{t('admin.save')}</button>
+      <button className={`${big} btn-primary`} aria-disabled={a.busy}>{t('admin.save')}</button>
     </form>
   )
 }
@@ -140,7 +140,7 @@ function UsersPart() {
 
   return (
     <section className="space-y-3">
-      <h2 className="text-xl font-bold">{t('admin.users.title')}</h2>
+      <h2 className="heading text-2xl font-extrabold">{t('admin.users.title')}</h2>
       <form className={`${box} max-w-xl`} onSubmit={(e) => { e.preventDefault(); add() }}>
         <h3 className="text-lg font-bold">{t('admin.users.add')}</h3>
         <label className="block">{t('admin.users.name')}
@@ -153,23 +153,23 @@ function UsersPart() {
           ? <label className="block">{t('login.email')}
               <input className={field} type="email" required value={email} onChange={(e) => setEmail(e.target.value)} /></label>
           : <p className="text-slate-700">{t('admin.users.phoneNote')}</p>}
-        <button className={`${big} bg-blue-800 text-white`} aria-disabled={a.busy}>{t('admin.users.addButton')}</button>
+        <button className={`${big} btn-primary`} aria-disabled={a.busy}>{t('admin.users.addButton')}</button>
       </form>
       <Done text={a.msg} />
       {secret && (
-        <div className="max-w-xl space-y-1 rounded-lg border-2 border-amber-700 bg-amber-50 p-3" data-testid="secret">
+        <div className="max-w-xl animate-pop space-y-1 rounded-2xl border-2 border-amber-500 bg-gradient-to-br from-amber-50 to-yellow-50 p-4 shadow-lg" data-testid="secret">
           <p className="font-semibold">{t('admin.users.once', { name: secret.who })}</p>
           <p>{secret.login === 'pin' ? t('admin.users.pin') : t('admin.users.password', { email: secret.login })}</p>
           <p className="font-mono text-2xl font-bold">{secret.secret}</p>
-          <button className={`${big} border border-slate-500`} onClick={() => setSecret(null)}>{t('admin.users.hide')}</button>
+          <button className={`${big} btn-ghost`} onClick={() => setSecret(null)}>{t('admin.users.hide')}</button>
         </div>
       )}
       <Alert text={error || a.err} />
-      <ul className="grid gap-3 md:grid-cols-2">
+      <ul className="stagger grid gap-3 md:grid-cols-2">
         {data?.map((u) => {
           const group = WEB.includes(u.role) ? WEB : PHONE
           return (
-            <li key={u.id} className={`${box} ${u.is_active ? '' : 'bg-slate-100'}`}>
+            <li key={u.id} className={`${box} ${u.is_active ? 'border-l-8 border-l-emerald-500' : 'border-l-8 border-l-slate-400 bg-slate-100'}`}>
               <p className="text-lg font-bold">{u.display_name}</p>
               <p>{u.email ?? t('admin.users.phoneLogin')} · {t(u.is_active ? 'admin.users.on' : 'admin.users.off')}{u.locked && ` · ${t('admin.users.locked')}`}</p>
               <label className="block">{t('admin.users.roleOf', { name: u.display_name })}
@@ -178,12 +178,12 @@ function UsersPart() {
                   {group.map((r) => <option key={r} value={r}>{t(`roles.${r}`)}</option>)}
                 </select></label>
               <div className="flex flex-wrap gap-2">
-                <button className={`${big} border-2 border-slate-600`} aria-disabled={a.busy}
+                <button className={`${big} btn-ghost`} aria-disabled={a.busy}
                         onClick={() => change(u, { is_active: !u.is_active }, t('admin.saved'))}>
                   {t(u.is_active ? 'admin.users.turnOff' : 'admin.users.turnOn', { name: u.display_name })}
                 </button>
                 {PHONE.includes(u.role) && (
-                  <button className={`${big} border-2 border-slate-600`} aria-disabled={a.busy} onClick={() => resetPin(u)}>
+                  <button className={`${big} btn-ghost`} aria-disabled={a.busy} onClick={() => resetPin(u)}>
                     {t('admin.users.resetPin', { name: u.display_name })}
                   </button>
                 )}
@@ -213,7 +213,7 @@ function RoomsPart() {
   })
   return (
     <section className="space-y-3">
-      <h2 className="text-xl font-bold">{t('admin.rooms.title')}</h2>
+      <h2 className="heading text-2xl font-extrabold">{t('admin.rooms.title')}</h2>
       <form className={`${box} max-w-xl`} onSubmit={(e) => { e.preventDefault(); save() }}>
         <h3 className="text-lg font-bold">{edit ? t('admin.rooms.edit', { number: edit.number }) : t('admin.rooms.add')}</h3>
         <label className="block">{t('admin.rooms.number')}
@@ -225,19 +225,19 @@ function RoomsPart() {
           <input className={field} required maxLength={40} value={r.room_type} onChange={(e) => setR({ ...r, room_type: e.target.value })} /></label>
         <p className="text-slate-700">{t('admin.rooms.note')}</p>
         <div className="flex flex-wrap gap-2">
-          <button className={`${big} bg-blue-800 text-white`} aria-disabled={a.busy}>{t('admin.save')}</button>
-          {edit && <button type="button" className={`${big} border border-slate-500`} onClick={() => { setEdit(null); setR(blank) }}>{t('admin.cancel')}</button>}
+          <button className={`${big} btn-primary`} aria-disabled={a.busy}>{t('admin.save')}</button>
+          {edit && <button type="button" className={`${big} btn-ghost`} onClick={() => { setEdit(null); setR(blank) }}>{t('admin.cancel')}</button>}
         </div>
       </form>
       <Done text={a.msg} />
       <Alert text={error || a.err} />
-      <ul className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+      <ul className="stagger grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
         {data?.map((x) => (
           <li key={x.id} className={box}>
             <p className="text-lg font-bold">{t('room', { number: x.number })}</p>
             <p>{t('admin.rooms.line', { floor: x.floor, type: x.room_type })}</p>
             <p>{t(`occupancy.${x.occupancy}`)} · {t(`condition.${x.condition}`)}</p>
-            <button className={`${big} border-2 border-slate-600`} aria-label={t('admin.rooms.edit', { number: x.number })}
+            <button className={`${big} btn-ghost`} aria-label={t('admin.rooms.edit', { number: x.number })}
                     onClick={() => { setEdit(x); setR({ number: x.number, floor: x.floor, room_type: x.room_type }) }}>
               {t('admin.rooms.editButton')}
             </button>
@@ -260,7 +260,7 @@ function RulesPart() {
   })
   return (
     <section className="max-w-xl space-y-3">
-      <h2 className="text-xl font-bold">{t('admin.rules.title')}</h2>
+      <h2 className="heading text-2xl font-extrabold">{t('admin.rules.title')}</h2>
       <p>{t('admin.rules.version', { version: data?.version ?? 0 })}</p>
       <p className="text-slate-700">{t('admin.rules.always')}</p>
       <Done text={a.msg} />
@@ -271,7 +271,7 @@ function RulesPart() {
           <p>{t(now[k] ? 'admin.rules.on' : 'admin.rules.off')}</p>
           {k === 'R2' && <p className="text-slate-700">{t('admin.rules.R2note')}</p>}
           <button role="switch" aria-checked={now[k]} aria-disabled={a.busy} onClick={() => flip(k)}
-                  className={`${big} border-2 border-blue-800 ${now[k] ? 'bg-blue-800 text-white' : 'bg-white text-blue-900'}`}>
+                  className={`${big} ${now[k] ? 'btn-go' : 'btn-ghost'}`}>
             {t(now[k] ? 'admin.rules.turnOff' : 'admin.rules.turnOn', { rule: k })}
           </button>
         </div>
@@ -285,12 +285,12 @@ function ChecklistPart() {
   const { data, error } = useLoad<{ id: string; must: boolean }[]>('/admin/checklist', 600_000)
   return (
     <section className="max-w-xl space-y-3">
-      <h2 className="text-xl font-bold">{t('admin.checklist.title')}</h2>
+      <h2 className="heading text-2xl font-extrabold">{t('admin.checklist.title')}</h2>
       <p className="text-slate-700">{t('admin.checklist.note')}</p>
       <Alert text={error} />
-      <ul className="space-y-2">
+      <ul className="stagger space-y-2">
         {data?.map((i) => (
-          <li key={i.id} className="rounded-lg border border-slate-400 p-3">
+          <li key={i.id} className="card py-3">
             {t(`checklist.${i.id}`)} · <span className="font-semibold">{t(i.must ? 'cleaner.must' : 'admin.checklist.optional')}</span>
           </li>
         ))}

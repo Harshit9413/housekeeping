@@ -32,19 +32,26 @@ export default function RoleHome({ me, onLogout }: { me: Me; onLogout: () => voi
   }
 
   return (
-    <section className="space-y-3" data-role={me.role}>
-      <h1 ref={h1} tabIndex={-1} className="text-2xl font-bold">{t('home.hello', { name: me.display_name })}</h1>
-      <p>{t('home.hotel', { hotel: me.hotel_name })}</p>
-      <p>{t('home.role', { role: t(`roles.${me.role}`) })}</p>
-      {Screen ? <Screen /> : <p className="rounded-lg bg-slate-100 p-3">{t('home.empty')}</p>}
+    <section className="space-y-5" data-role={me.role}>
+      <div className="card flex flex-wrap items-center gap-4 bg-gradient-to-br from-white to-indigo-50">
+        <span className="grid size-14 shrink-0 animate-pop place-items-center rounded-2xl bg-gradient-to-br from-indigo-500 to-fuchsia-500 text-2xl font-bold text-white shadow-lg" aria-hidden>
+          {me.display_name.slice(0, 1).toUpperCase()}
+        </span>
+        <div className="min-w-0 flex-1">
+          <h1 ref={h1} tabIndex={-1} className="heading text-2xl font-extrabold sm:text-3xl">{t('home.hello', { name: me.display_name })}</h1>
+          <p className="mt-1 flex flex-wrap gap-2 text-sm font-semibold">
+            <span className="rounded-full bg-indigo-100 px-3 py-1 text-indigo-900">{t('home.hotel', { hotel: me.hotel_name })}</span>
+            <span className="rounded-full bg-fuchsia-100 px-3 py-1 text-fuchsia-900">{t('home.role', { role: t(`roles.${me.role}`) })}</span>
+          </p>
+        </div>
+        <button className="btn btn-ghost" onClick={logout}><span aria-hidden>⎋</span> {t('home.logout')}</button>
+      </div>
+      {Screen ? <Screen /> : <p className="card">{t('home.empty')}</p>}
       {error && (
-        <p role="alert" className="rounded-lg border-2 border-red-700 bg-red-50 p-3 font-semibold text-red-800">
+        <p role="alert" className="animate-shake rounded-xl border-l-4 border-red-600 bg-red-50 p-3 font-semibold text-red-800">
           ⚠ {t(error)}
         </p>
       )}
-      <button className="min-h-12 rounded-lg border border-slate-500 px-4 text-lg" onClick={logout}>
-        {t('home.logout')}
-      </button>
     </section>
   )
 }

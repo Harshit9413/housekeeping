@@ -14,16 +14,45 @@ export function Flags({ room }: { room: RoomFlags }) {
   return (
     <span className="flex flex-wrap gap-1">
       {FLAGS.filter((f) => room[f]).map((f) => (
-        <span key={f} className="rounded border border-amber-700 bg-amber-50 px-2 text-sm font-semibold text-amber-900">{t(`flags.${f}`)}</span>
+        <span key={f} className={`animate-pop rounded-full px-2.5 py-0.5 text-sm font-semibold ring-1 ${FLAG_TONE[f]}`}>{t(`flags.${f}`)}</span>
       ))}
     </span>
   )
 }
 
+const FLAG_TONE: Record<(typeof FLAGS)[number], string> = {
+  vip: 'bg-amber-100 text-amber-900 ring-amber-400',
+  early_arrival: 'bg-sky-100 text-sky-900 ring-sky-400',
+  late_checkout: 'bg-violet-100 text-violet-900 ring-violet-400',
+  dnd: 'bg-rose-100 text-rose-900 ring-rose-400',
+  refused_service: 'bg-orange-100 text-orange-900 ring-orange-400',
+  make_up_room: 'bg-teal-100 text-teal-900 ring-teal-400',
+}
+
+/** Card tint + left edge per room condition. Never the only signal: the card says the condition in words too. */
+export const TONE: Record<string, string> = {
+  dirty: 'border-l-8 border-l-rose-500 bg-gradient-to-br from-rose-50 to-white',
+  pickup: 'border-l-8 border-l-orange-500 bg-gradient-to-br from-orange-50 to-white',
+  clean: 'border-l-8 border-l-sky-500 bg-gradient-to-br from-sky-50 to-white',
+  inspected: 'border-l-8 border-l-emerald-500 bg-gradient-to-br from-emerald-50 to-white',
+  out_of_order: 'border-l-8 border-l-slate-400 bg-gradient-to-br from-slate-100 to-white',
+  out_of_service: 'border-l-8 border-l-slate-400 bg-gradient-to-br from-slate-100 to-white',
+}
+/** Small coloured pill for a condition word. */
+export const CHIP: Record<string, string> = {
+  dirty: 'bg-rose-100 text-rose-900', pickup: 'bg-orange-100 text-orange-900', clean: 'bg-sky-100 text-sky-900',
+  inspected: 'bg-emerald-100 text-emerald-900', out_of_order: 'bg-slate-200 text-slate-800', out_of_service: 'bg-slate-200 text-slate-800',
+}
+
+/** Grey shimmering boxes while the first answer is on its way. */
+export function Skeleton({ n = 3 }: { n?: number }) {
+  return <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3" aria-hidden>{Array.from({ length: n }, (_, i) => <div key={i} className="skeleton" />)}</div>
+}
+
 export function Alert({ text }: { text: string }) {
   const { t } = useTranslation()
   if (!text) return null
-  return <p role="alert" className="rounded-lg border-2 border-red-700 bg-red-50 p-3 font-semibold text-red-800">⚠ {t(text)}</p>
+  return <p role="alert" className="animate-shake rounded-xl border-l-4 border-red-600 bg-red-50 p-3 font-semibold text-red-800 shadow-sm">⚠ {t(text)}</p>
 }
 
 /** Success box. ISS-045: always on the page, so screen readers read new text; takes focus when the pressed button goes away. */
@@ -32,7 +61,7 @@ export function Done({ text }: { text: string }) {
   useEffect(() => { if (text) ref.current?.focus() }, [text])
   return (
     <div ref={ref} role="status" tabIndex={-1}>
-      {text && <p className="rounded-lg border-2 border-green-700 bg-green-50 p-3 font-semibold text-green-900">✓ {text}</p>}
+      {text && <p key={text} className="animate-pop rounded-xl border-l-4 border-emerald-600 bg-gradient-to-r from-emerald-50 to-teal-50 p-3 font-semibold text-emerald-900 shadow-sm">✓ {text}</p>}
     </div>
   )
 }
@@ -58,4 +87,4 @@ export function usePending(listed: string[] | undefined) {
   return { pending, add: (id: string) => setPending((p) => [...p, id]) }
 }
 
-export const big = 'min-h-12 rounded-lg px-4 text-lg font-semibold aria-disabled:opacity-50'
+export const big = 'btn'

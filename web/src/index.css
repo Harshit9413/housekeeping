@@ -1,1 +1,80 @@
 @import "tailwindcss";
+
+/* Shared look for every screen: soft colour background, glass cards, lively buttons, gentle motion. */
+@theme {
+  --animate-rise: rise 0.45s cubic-bezier(0.22, 1, 0.36, 1) both;
+  --animate-pop: pop 0.35s cubic-bezier(0.34, 1.56, 0.64, 1) both;
+  --animate-shake: shake 0.4s ease-in-out both;
+  --animate-glow: glow 2s ease-in-out infinite;
+  --animate-shimmer: shimmer 1.4s linear infinite;
+}
+
+/* No opacity fade: half-faded text fails the contrast check, so entrances only move. */
+@keyframes rise { from { transform: translateY(14px) } to { transform: none } }
+@keyframes pop { from { transform: scale(0.9) } to { transform: none } }
+@keyframes shake { 20%, 60% { transform: translateX(-6px) } 40%, 80% { transform: translateX(6px) } }
+@keyframes glow { 50% { box-shadow: 0 0 0 6px rgb(37 99 235 / 0.18), 0 10px 30px -10px rgb(37 99 235 / 0.5) } }
+@keyframes shimmer { to { background-position: -200% 0 } }
+@keyframes drift { 50% { transform: translate(30px, -20px) scale(1.05) } }
+
+body {
+  min-height: 100dvh;
+  color: var(--color-slate-900);
+  background:
+    radial-gradient(60rem 30rem at 10% -10%, rgb(99 102 241 / 0.16), transparent 60%),
+    radial-gradient(50rem 30rem at 110% 10%, rgb(236 72 153 / 0.12), transparent 60%),
+    radial-gradient(40rem 30rem at 50% 110%, rgb(20 184 166 / 0.12), transparent 60%),
+    var(--color-slate-50);
+  background-attachment: fixed;
+}
+
+:focus-visible { outline: 3px solid var(--color-indigo-600); outline-offset: 2px; }
+
+@layer components {
+  /* A white card that lifts a little on hover. */
+  .card {
+    @apply rounded-2xl border border-white/70 bg-white/85 p-4 shadow-[0_4px_20px_-8px_rgb(15_23_42/0.18)] backdrop-blur-sm
+           transition duration-300 hover:-translate-y-0.5 hover:shadow-[0_14px_34px_-12px_rgb(15_23_42/0.28)];
+  }
+  /* Buttons: shine on hover, press-in on tap. */
+  .btn {
+    @apply relative inline-flex min-h-12 items-center justify-center gap-2 overflow-hidden rounded-xl px-4 text-lg font-semibold
+           shadow-sm transition duration-200 hover:-translate-y-0.5 hover:shadow-md active:translate-y-0 active:scale-[0.97]
+           aria-disabled:pointer-events-none aria-disabled:opacity-50 disabled:pointer-events-none disabled:opacity-50;
+  }
+  .btn-primary { @apply bg-gradient-to-r from-indigo-600 to-blue-600 text-white hover:from-indigo-700 hover:to-blue-700; }
+  .btn-go { @apply bg-gradient-to-r from-emerald-600 to-green-700 text-white hover:from-emerald-700 hover:to-green-800; }
+  .btn-stop { @apply bg-gradient-to-r from-rose-600 to-red-700 text-white hover:from-rose-700 hover:to-red-800; }
+  .btn-dark { @apply bg-gradient-to-r from-slate-700 to-slate-900 text-white; }
+  .btn-ghost { @apply border-2 border-slate-300 bg-white text-slate-800 hover:border-indigo-400 hover:text-indigo-800; }
+  .field {
+    @apply mt-1 block min-h-12 w-full rounded-xl border-2 border-slate-300 bg-white px-3 text-lg transition
+           focus:border-indigo-500 focus:ring-4 focus:ring-indigo-200 focus:outline-none;
+  }
+  .heading { @apply bg-gradient-to-r from-indigo-700 via-violet-700 to-fuchsia-700 bg-clip-text text-transparent; }
+  .skeleton {
+    @apply h-24 rounded-2xl bg-[linear-gradient(90deg,var(--color-slate-200)_25%,var(--color-slate-100)_50%,var(--color-slate-200)_75%)] bg-[length:200%_100%] animate-shimmer;
+  }
+}
+
+/* Lists: each card rises in, one after another. */
+.stagger > * { animation: var(--animate-rise); }
+.stagger > :nth-child(2) { animation-delay: 40ms }
+.stagger > :nth-child(3) { animation-delay: 80ms }
+.stagger > :nth-child(4) { animation-delay: 120ms }
+.stagger > :nth-child(5) { animation-delay: 160ms }
+.stagger > :nth-child(6) { animation-delay: 200ms }
+.stagger > :nth-child(n+7) { animation-delay: 240ms }
+
+/* Colourful progress bar for the cleaner. */
+progress { appearance: none; border-radius: 999px; overflow: hidden; background: var(--color-slate-200); border: 0; }
+progress::-webkit-progress-bar { background: var(--color-slate-200); }
+progress::-webkit-progress-value { background: linear-gradient(90deg, var(--color-teal-500), var(--color-indigo-600)); border-radius: 999px; transition: width 0.6s; }
+progress::-moz-progress-bar { background: linear-gradient(90deg, var(--color-teal-500), var(--color-indigo-600)); border-radius: 999px; }
+
+.blob { position: fixed; z-index: -1; border-radius: 999px; filter: blur(60px); opacity: 0.35; animation: drift 14s ease-in-out infinite; pointer-events: none; }
+
+/* People who ask for less motion get none (WCAG 2.3.3). */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation: none !important; transition: none !important; }
+}

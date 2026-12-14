@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { useTranslation } from 'react-i18next'
 import { api, errorKey, type Me } from './api'
 
-const input = 'mt-1 block min-h-12 w-full rounded-lg border border-slate-500 px-3 text-lg'
+const input = 'field'
 
 export default function Login({ onLogin, onBack }: { onLogin: (me: Me) => void; onBack?: () => void }) {
   const { t } = useTranslation()
@@ -27,25 +27,26 @@ export default function Login({ onLogin, onBack }: { onLogin: (me: Me) => void; 
   }
 
   return (
-    <form onSubmit={submit} className="space-y-4">
-      <h1 ref={h1} tabIndex={-1} className="text-2xl font-bold">{t('login.title')}</h1>
+    <form onSubmit={submit} className="card mt-6 space-y-4 p-6">
+      <span className="mx-auto grid size-16 animate-pop place-items-center rounded-2xl bg-gradient-to-br from-indigo-500 to-fuchsia-500 text-3xl text-white shadow-lg" aria-hidden>🔑</span>
+      <h1 ref={h1} tabIndex={-1} className="heading text-center text-3xl font-extrabold">{t('login.title')}</h1>
       {error && (
-        <p role="alert" className="rounded-lg border-2 border-red-700 bg-red-50 p-3 font-semibold text-red-800">
+        <p role="alert" className="animate-shake rounded-xl border-l-4 border-red-600 bg-red-50 p-3 font-semibold text-red-800">
           ⚠ {t(error)}
         </p>
       )}
-      <label className="block">
+      <label className="block font-semibold">
         {t('login.email')}
         <input className={input} name="email" type="email" autoComplete="username" required />
       </label>
-      <label className="block">
+      <label className="block font-semibold">
         {t('login.password')}
         <input className={input} name="password" type="password" autoComplete="current-password" required />
       </label>
-      <button className="min-h-12 w-full rounded-lg bg-blue-700 text-lg font-semibold text-white aria-disabled:opacity-50"
-              aria-disabled={busy}>{t('login.submit')}</button>
+      <button className="btn btn-primary w-full" aria-disabled={busy}>
+        {busy && <span className="size-5 animate-spin rounded-full border-2 border-white/40 border-t-white" aria-hidden />}{t('login.submit')}</button>
       {onBack
-        ? <button type="button" className="min-h-12 min-w-12 px-4 underline" onClick={onBack}>{t('login.backToNames')}</button>
+        ? <button type="button" className="min-h-12 min-w-12 px-4 font-semibold text-indigo-800 underline" onClick={onBack}>{t('login.backToNames')}</button>
         : <p className="text-sm text-slate-700">{t('login.phoneLink')}</p>}
     </form>
   )

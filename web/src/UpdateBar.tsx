@@ -27,12 +27,12 @@ export default function UpdateBar() {
   return (
     <div role="status">
       {waiting && (
-        <div className="flex flex-wrap items-center gap-3 bg-blue-800 p-3 text-white">
+        <div className="flex animate-rise flex-wrap items-center gap-3 bg-gradient-to-r from-indigo-700 to-violet-700 p-3 text-white shadow-lg">
           <span className="flex-1">{t('update.text')}</span>
-          <button className="min-h-12 rounded-lg bg-white px-4 font-semibold text-blue-900" onClick={reload}>
+          <button className="btn bg-white text-indigo-900" onClick={reload}>
             {t('update.reload')}
           </button>
-          <button className="min-h-12 rounded-lg border border-white px-4" onClick={() => { setWaiting(null); document.querySelector<HTMLElement>('main h1')?.focus() }}>
+          <button className="btn border border-white" onClick={() => { setWaiting(null); document.querySelector<HTMLElement>('main h1')?.focus() }}>
             {t('update.later')}
           </button>
         </div>

@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { api, errorKey } from './api'
-import { Alert, big, Done, Flags, useLoad, type RoomFlags } from './ui'
+import { Alert, big, Done, Flags, Skeleton, useLoad, type RoomFlags } from './ui'
 
 type Task = RoomFlags & {
   id: string
@@ -39,33 +39,34 @@ function MyRooms({ onOpen }: { onOpen: (id: string) => void }) {
   const { data, error } = useLoad<Task[]>('/tasks/mine')
   const done = useLoad<{ done: number }>('/tasks/mine/done').data?.done
   const card = (r: Task, next: boolean) => (
-    <button className={`flex w-full flex-col items-start gap-1 rounded-lg bg-white p-3 text-left active:bg-slate-100 ${next ? 'border-4 border-blue-700' : 'border-2 border-slate-500'}`}
+    <button className={`card flex w-full flex-col items-start gap-1 text-left active:scale-[0.98] ${next ? 'animate-glow border-2 border-indigo-500 bg-gradient-to-br from-indigo-50 to-white' : ''}`}
             onClick={() => onOpen(r.id)}>
-      <span className="text-2xl font-bold">{t('room', { number: r.number })}</span>
-      <span>{t(`types.${r.cleaning_type}`)}{r.status === 'cleaning' && <> · <b>{t('cleaner.inProgress')}</b></>}</span>
+      <span className="text-2xl font-extrabold text-slate-900">{t('room', { number: r.number })}</span>
+      <span>{t(`types.${r.cleaning_type}`)}{r.status === 'cleaning' && <> · <b className="rounded-full bg-amber-100 px-2 text-amber-900">{t('cleaner.inProgress')}</b></>}</span>
       <Flags room={r} />
       {r.priority_reason && <span className="text-slate-700">{t('cleaner.why', { reason: r.priority_reason })}</span>}
     </button>
   )
   return (
     <section className="space-y-3">
-      <h2 ref={h2} tabIndex={-1} className="text-xl font-bold">{t('cleaner.myRooms')}</h2>
+      <h2 ref={h2} tabIndex={-1} className="heading text-2xl font-extrabold">{t('cleaner.myRooms')}</h2>
       <Alert text={error} />
       {data && done !== undefined && (
-        <p className="text-lg font-semibold">
+        <p className="card text-lg font-semibold">
           {t('cleaner.progress', { done, total: done + data.length })}
-          <progress className="mt-1 block h-3 w-full" value={done} max={done + data.length || 1} aria-hidden />
+          <progress className="mt-2 block h-4 w-full" value={done} max={done + data.length || 1} aria-hidden />
         </p>
       )}
-      {data?.length === 0 && <p className="rounded-lg bg-slate-100 p-3">{t('cleaner.none')}</p>}
+      {!data && !error && <Skeleton n={2} />}
+      {data?.length === 0 && <p className="card animate-pop text-center text-lg">🎉 {t('cleaner.none')}</p>}
       {data?.[0] && (
         <div className="space-y-1">
-          <h3 className="text-lg font-bold text-blue-800">{t('cleaner.next')}</h3>
+          <h3 className="text-lg font-bold text-indigo-800">➜ {t('cleaner.next')}</h3>
           {card(data[0], true)}
         </div>
       )}
-      {data && data.length > 1 && <h3 className="text-lg font-bold">{t('cleaner.later')}</h3>}
-      <ol className="space-y-2">
+      {data && data.length > 1 && <h3 className="text-lg font-bold text-slate-700">{t('cleaner.later')}</h3>}
+      <ol className="stagger space-y-3">
         {data?.slice(1).map((r) => <li key={r.id}>{card(r, false)}</li>)}
       </ol>
     </section>
@@ -101,37 +102,37 @@ function Room({ id, onBack }: { id: string; onBack: (msg: string) => void }) {
     }
   }
 
-  const tick = 'flex min-h-12 items-center gap-3 rounded-lg border border-slate-400 px-3 text-lg has-disabled:opacity-60'
+  const tick = 'flex min-h-12 cursor-pointer items-center gap-3 rounded-xl border-2 border-white bg-white/85 px-3 text-lg shadow-sm transition has-checked:border-emerald-400 has-checked:bg-emerald-50 has-disabled:cursor-default has-disabled:opacity-60'
   return (
     <section className="space-y-4">
-      <button className="min-h-12 min-w-12 px-2 underline" onClick={() => onBack('')}>← {t('cleaner.back')}</button>
-      <h2 ref={h2} tabIndex={-1} className="text-2xl font-bold">{data ? t('room', { number: data.number }) : t('app.loading')}</h2>
+      <button className="btn btn-ghost" onClick={() => onBack('')}>← {t('cleaner.back')}</button>
+      <h2 ref={h2} tabIndex={-1} className="heading text-3xl font-extrabold">{data ? t('room', { number: data.number }) : t('app.loading')}</h2>
       <Alert text={error || err} />
       {data && (
         <>
-          <p>{t(`types.${data.cleaning_type}`)}</p>
+          <p className="inline-block rounded-full bg-indigo-100 px-3 py-1 font-semibold text-indigo-900">{t(`types.${data.cleaning_type}`)}</p>
           <Flags room={data} />
           {data.priority_reason && <p className="text-slate-700">{t('cleaner.why', { reason: data.priority_reason })}</p>}
-          <fieldset className="space-y-2">
+          <fieldset className="card space-y-2">
             <legend className="mb-2 text-lg font-bold">{t('cleaner.checklist')}</legend>
             {!cleaning && <p className="text-slate-700">{t('cleaner.startFirst')}</p>}
             {data.checklist.map((c) => (
               <label key={c.id} className={tick}>
-                <input type="checkbox" className="h-6 w-6" disabled={!cleaning} checked={done.includes(c.id)}
+                <input type="checkbox" className="h-6 w-6 accent-emerald-600" disabled={!cleaning} checked={done.includes(c.id)}
                        onChange={(e) => setDone(e.target.checked ? [...done, c.id] : done.filter((d) => d !== c.id))} />
                 <span className="flex-1">{t(`checklist.${c.id}`)}</span>
-                {c.must && <span className="rounded bg-red-100 px-2 text-sm font-bold text-red-900">{t('cleaner.must')}</span>}
+                {c.must && <span className="rounded-full bg-rose-100 px-2 text-sm font-bold text-rose-900">{t('cleaner.must')}</span>}
               </label>
             ))}
           </fieldset>
-          <fieldset>
+          <fieldset className="card">
             <legend className="mb-2 text-lg font-bold">{t('cleaner.restock')}</legend>
             <label className={tick}>
-              <input type="checkbox" className="h-6 w-6" disabled={!cleaning} checked={restocked} onChange={(e) => setRestocked(e.target.checked)} />
+              <input type="checkbox" className="h-6 w-6 accent-emerald-600" disabled={!cleaning} checked={restocked} onChange={(e) => setRestocked(e.target.checked)} />
               <span>{t('cleaner.restocked')}</span>
             </label>
           </fieldset>
-          <button className={`${big} min-h-16 w-full text-2xl text-white ${cleaning ? 'bg-green-800 active:bg-green-900' : 'bg-blue-700 active:bg-blue-900'}`}
+          <button className={`${big} min-h-16 w-full text-2xl ${cleaning ? 'btn-go' : 'btn-primary'}`}
                   aria-disabled={busy} onClick={act}>
             {cleaning ? t('cleaner.finish') : t('cleaner.start')}
           </button>
