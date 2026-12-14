@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { api, errorKey } from './api'
-import { Alert, CHIP, Done, Flags, isReady, RoomBoard, Skeleton, TONE, useLoad, usePending, type RoomFlags } from './ui'
+import { Alert, CHIP, Done, FlagOff, Flags, isReady, RoomBoard, Skeleton, TONE, useLoad, usePending, type RoomFlags } from './ui'
 
 type Row = RoomFlags & {
   id: string
@@ -65,6 +65,7 @@ export default function Manager() {
           <p className="text-sm text-slate-700">{t(`occupancy.${r.occupancy}`)} · <span className={`rounded-full px-2 font-semibold ${CHIP[r.condition] ?? ''}`}>{t(`condition.${r.condition}`)}</span></p>
           {r.task_status && <p className="text-sm text-slate-700">{t(`task.${r.task_status}`)}{r.cleaner && ` · ${r.cleaner}`}</p>}
           <Flags room={r} />
+          <FlagOff room={r} done={(m, e) => { setMsg(m); setErr(e); if (m) setTimeout(load, 2000) }} />
           {r.occupancy !== 'vacant' && (sent.pending.includes(r.id)
             ? <p className="mt-auto flex min-h-12 items-center gap-2 font-semibold text-indigo-800"><span className="size-4 animate-spin rounded-full border-2 border-indigo-200 border-t-indigo-700" aria-hidden />{t('rooms.sending')}</p>
             : <button className="btn btn-ghost btn-sm mt-auto w-full" aria-disabled={busy}

@@ -38,7 +38,7 @@ test('front desk sees the room board and rushes a room', async ({ page }, info) 
   const rush = card.getByRole('button', { name: `Rush this room (${room.number})` })
   await expect(rush).toBeVisible()
   // A room with no open task has nothing to rush.
-  await expect(page.getByRole('listitem').filter({ has: page.getByText('Room 103', { exact: true }) }).getByRole('button')).toHaveCount(0)
+  await expect(page.getByRole('listitem').filter({ has: page.getByText('Room 103', { exact: true }) }).getByRole('button', { name: /Rush/ })).toHaveCount(0)
   await shot(page, info, '1-board')
 
   // 3. Rush it: the reason is a pick list (no guest data). The room moves up and shows "Rushed".

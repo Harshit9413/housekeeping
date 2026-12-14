@@ -39,7 +39,7 @@ export default function RoleHome({ me, onLogout }: { me: Me; onLogout: () => voi
         </span>
         <div className="min-w-0 flex-1">
           <h1 ref={h1} tabIndex={-1} className="heading truncate text-xl font-extrabold sm:text-2xl">{t('home.hello', { name: me.display_name })}</h1>
-          <p className="truncate text-sm text-slate-600">{t('home.hotel', { hotel: me.hotel_name })} · {t('home.role', { role: t(`roles.${me.role}`) })}</p>
+          <p className="text-sm text-slate-600">{t('home.hotel', { hotel: me.hotel_name })} · {t('home.role', { role: t(`roles.${me.role}`) })}</p>
         </div>
         <button className="btn btn-ghost btn-sm shrink-0" onClick={logout}><span aria-hidden>⎋</span> {t('home.logout')}</button>
       </div>

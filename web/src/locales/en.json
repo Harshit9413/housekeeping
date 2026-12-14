@@ -77,7 +77,8 @@
     "make_up_room": "Make up room"
   },
   "types": {
-    "departure": "Departure clean (guest left)"
+    "departure": "Departure clean (guest left)",
+    "stayover": "Stay-over clean (guest still in)"
   },
   "condition": {
     "dirty": "Dirty",
@@ -117,6 +118,9 @@
     "none": "No rooms for you right now. This list updates every 10 seconds.",
     "inProgress": "In progress",
     "why": "Why first: {{reason}}",
+    "guest": "Guest said no?",
+    "guestHint": "Tap one. The room leaves your list. Your supervisor gives it back when the guest is ready.",
+    "flagSent": "Room {{number}}: {{flag}} sent to your supervisor.",
     "back": "My rooms",
     "checklist": "Checklist",
     "startFirst": "Press Start to begin. Then tick each item.",
@@ -140,6 +144,24 @@
     "failed": "Room {{number}} failed. It goes back to {{cleaner}}.",
     "notReady": "Passed, but still Not ready. Press Fail to send it back to the cleaner."
   },
+  "flagOff": {
+    "go": "Remove {{flag}}",
+    "room": "Remove {{flag}}, room {{number}}",
+    "sent": "Room {{number}}: {{flag}} removed. The room goes back to the cleaners in a few seconds."
+  },
+  "arrival": {
+    "at": "Guest at {{time}}",
+    "late": "Late: won't be ready in time",
+    "open": "Set guest arrival time",
+    "label": "Guest arrives at",
+    "room": "Guest arrives at, room {{number}}",
+    "set": "Save time",
+    "setRoom": "Save time, guest arrival for room {{number}}",
+    "clear": "Clear",
+    "clearRoom": "Clear arrival time, room {{number}}",
+    "sent": "Room {{number}}: guest at {{time}} saved. The board updates in a few seconds.",
+    "cleared": "Room {{number}}: arrival time cleared."
+  },
   "rooms": {
     "title": "All rooms",
     "checkout": "Guest checked out",
@@ -149,6 +171,8 @@
     "sending": "Sent. Making the cleaning task…",
     "sent": "Room {{number}}: checkout sent. A cleaning task is being made.",
     "floor": "Floor {{floor}}",
+    "floorCount_one": "{{count}} room",
+    "floorCount_other": "{{count}} rooms",
     "arrivalsReady": "Ready for arriving guests: {{ready}} of {{total}} rooms"
   },
   "desk": {

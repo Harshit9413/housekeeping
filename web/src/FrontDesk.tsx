@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { api, errorKey } from './api'
-import { Alert, Done, Flags, isReady, RoomBoard, Skeleton, TONE, useLoad, type RoomFlags } from './ui'
+import { Alert, Arrival, Done, Flags, isReady, RoomBoard, Skeleton, TONE, useLoad, type RoomFlags } from './ui'
 
 type Row = RoomFlags & {
   id: string
@@ -12,6 +12,8 @@ type Row = RoomFlags & {
   task_status: string | null
   ready_in_minutes: number | null
   rushed: boolean
+  arrival_at: string | null
+  late: boolean
 }
 const REASONS = ['guest_waiting', 'early_arrival', 'vip_arrival'] as const
 const OPEN = ['pending', 'assigned', 'cleaning', 'inspecting', 'not_ready']
@@ -53,6 +55,7 @@ export default function FrontDesk() {
       <p className={`font-semibold ${isReady(r) ? 'text-emerald-800' : 'text-slate-700'}`}>{isReady(r) ? '✓ ' : ''}{status(r)}</p>
       {r.ready_in_minutes != null && <p className="text-sm text-indigo-800">⏱ {t('desk.readyIn', { minutes: r.ready_in_minutes })}</p>}
       <Flags room={r} />
+      <Arrival room={r} done={(m, e) => { setMsg(m); setErr(e); if (m) setTimeout(load, 2000) }} />
       {!isReady(r) && r.task_status && OPEN.includes(r.task_status) && !r.rushed && (
         <button className="btn btn-stop btn-sm mt-auto w-full" aria-disabled={busy}
                 aria-label={t('desk.rushRoom', { number: r.number })} onClick={() => rush(r)}><span aria-hidden>⚡</span> {t('desk.rush')}</button>
@@ -60,7 +63,7 @@ export default function FrontDesk() {
     </li>
   )
 
-  const arrivals = data?.rooms.filter((r) => r.occupancy === 'arrival_today' && !isReady(r))
+  const arrivals = data?.rooms.filter((r) => (r.occupancy === 'arrival_today' || r.arrival_at) && !isReady(r))
   return (
     <section className="space-y-4">
       <Done text={msg} />

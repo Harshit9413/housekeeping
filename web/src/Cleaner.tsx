@@ -11,7 +11,7 @@ type Task = RoomFlags & {
   priority_reason: string | null
   cleaning_type: string
 }
-type Detail = Task & { checklist: { id: string; must: boolean }[] }
+type Detail = Task & { room_id: string; occupancy: string; checklist: { id: string; must: boolean }[] }
 
 /** E-01 My rooms and E-02 Room / checklist (UI_SPEC §6). Two pages, one shown at a time. */
 export default function Cleaner() {
@@ -102,6 +102,20 @@ function Room({ id, onBack }: { id: string; onBack: (msg: string) => void }) {
     }
   }
 
+  async function flag(f: 'dnd' | 'refused_service') {
+    if (busy || !data) return
+    setBusy(true)
+    setErr('')
+    try {
+      await api(`/rooms/${data.room_id}/flags`, { flag: f, on: true })
+      onBack(t('cleaner.flagSent', { number: data.number, flag: t(`flags.${f}`) }))
+    } catch (e) {
+      setErr(errorKey(e))
+    } finally {
+      setBusy(false)
+    }
+  }
+
   const tick = 'flex min-h-12 cursor-pointer items-center gap-3 rounded-xl border-2 border-white bg-white/85 px-3 text-lg shadow-sm transition has-checked:border-emerald-400 has-checked:bg-emerald-50 has-disabled:cursor-default has-disabled:opacity-60'
   return (
     <section className="space-y-4">
@@ -136,6 +150,14 @@ function Room({ id, onBack }: { id: string; onBack: (msg: string) => void }) {
                   aria-disabled={busy} onClick={act}>
             {cleaning ? t('cleaner.finish') : t('cleaner.start')}
           </button>
+          {data.occupancy === 'occupied' && <section className="card space-y-2" aria-labelledby="guest-no">
+            <h3 id="guest-no" className="text-lg font-bold">{t('cleaner.guest')}</h3>
+            <p className="text-slate-700">{t('cleaner.guestHint')}</p>
+            <div className="grid gap-2 sm:grid-cols-2">
+              <button className="btn btn-ghost" aria-disabled={busy} onClick={() => flag('dnd')}><span aria-hidden>🚪</span> {t('flags.dnd')}</button>
+              <button className="btn btn-ghost" aria-disabled={busy} onClick={() => flag('refused_service')}><span aria-hidden>✋</span> {t('flags.refused_service')}</button>
+            </div>
+          </section>}
         </>
       )}
     </section>

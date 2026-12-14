@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { api, errorKey } from './api'
-import { Alert, big, CHIP, Done, Flags, RoomBoard, Skeleton, TONE, useLoad, usePending, type RoomFlags } from './ui'
+import { Alert, big, CHIP, Done, FlagOff, Flags, RoomBoard, Skeleton, TONE, useLoad, usePending, type RoomFlags } from './ui'
 
 type Waiting = RoomFlags & { id: string; number: string; floor: number; cleaner: string; priority_reason: string | null; passed: boolean }
 // A passed room can come back (still Not ready, ISS-046): a new card, so the old "pending" mark must not hide it.
@@ -68,7 +68,7 @@ export default function Supervisor() {
   )
 }
 
-type Row = { id: string; number: string; floor: number; condition: string; task_status: string | null }
+type Row = RoomFlags & { id: string; number: string; floor: number; condition: string; task_status: string | null }
 const BLOCKED = ['out_of_order', 'out_of_service']
 /** What staff may change. Never Clean, Inspected or Ready: the server refuses those too (only agent #4 sets Ready). */
 function actions(r: Row) {
@@ -126,6 +126,8 @@ function RoomChanges() {
               <button className="btn btn-dark btn-sm shrink-0" aria-disabled={busy} onClick={() => change(r, action)}
                       aria-label={t('change.room', { number: r.number })}>{t('change.go')}</button>
             </div>
+            <Flags room={r} />
+            <FlagOff room={r} done={(m, e) => { setMsg(m); setErr(e); if (m) setTimeout(load, 2000) }} />
           </li>
         )
       }} />}
