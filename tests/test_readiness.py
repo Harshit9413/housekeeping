@@ -238,8 +238,10 @@ def test_repair_after_ready_takes_ready_away():
     ev(h, r, "repair_requested", "x1")
     assert (task_status(h, r), last_4(h).output["failed"]) == ("not_ready", ["R4"])
     ev(h, r, "repair_done", "x2")
-    assert task_status(h, r) == "not_ready"  # no automatic Ready: a person checks first
+    assert task_status(h, r) == "pending"  # no automatic Ready: the room is dirty, so it is cleaned and checked again
     ev(h, r, "inspection_passed", "p1")
+    assert task_status(h, r) == "not_ready"  # the cleaning before the repair does not count
+    ev(h, r, "cleaning_done", "d2", **OK)
     assert task_status(h, r) == "ready"
     assert len(room_ready(h)) == 2
 

@@ -257,6 +257,11 @@ def change(room_id: uuid.UUID, body: ChangeIn, me: Me = Depends(require(*INSPECT
             raise fail(409, "TRY_AGAIN", "This change is already on its way.")  # a double click before the worker ran
 
 
+# A cleaner may act only on a room they hold now (assigned or cleaning); another room is "not found".
+MINE = ("AND EXISTS (SELECT 1 FROM tasks t JOIN staff s ON s.hotel_id = t.hotel_id AND s.id = t.staff_id "
+        "WHERE t.hotel_id = r.hotel_id AND t.room_id = r.id AND t.status IN ('assigned', 'cleaning') AND s.user_id = :u)")
+
+
 # Step 2: Do Not Disturb / refused service. The cleaner marks their own room; a supervisor or manager can set or clear any room.
 # Agent #1 takes the task back (pending, no cleaner) and gives it to nobody while a flag is on, even when rushed.
 class FlagIn(BaseModel):
@@ -267,11 +272,9 @@ class FlagIn(BaseModel):
 @router.post("/rooms/{room_id}/flags", status_code=204)
 def set_flag(room_id: uuid.UUID, body: FlagIn, me: Me = Depends(require("manager", "supervisor", "staff"))) -> None:
     """Event room_flag_changed: the Orchestrator sets the flag (with a history row), then agent #1 runs."""
-    mine = ("AND EXISTS (SELECT 1 FROM tasks t JOIN staff s ON s.hotel_id = t.hotel_id AND s.id = t.staff_id "
-            "WHERE t.hotel_id = r.hotel_id AND t.room_id = r.id AND t.status IN ('assigned', 'cleaning') AND s.user_id = :u)")
     with hotel_tx(me.hotel_id) as c:
         r = c.execute(text(f"SELECT r.id, r.occupancy, r.dnd, r.refused_service, r.version FROM rooms r WHERE r.id = :r "
-                           f"{mine if me.role == 'staff' else ''} FOR UPDATE OF r"), {"r": room_id, "u": me.user_id}).first()  # fmt: skip
+                           f"{MINE if me.role == 'staff' else ''} FOR UPDATE OF r"), {"r": room_id, "u": me.user_id}).first()  # fmt: skip
         if r is None:
             raise fail(404, "NOT_FOUND", "Room not found.")
         if getattr(r, body.flag) == body.on or (body.on and r.occupancy == "vacant"):
@@ -302,3 +305,61 @@ def set_arrival(room_id: uuid.UUID, body: ArrivalIn, me: Me = Depends(require("m
         if not add_event(c, me.hotel_id, "arrival_time_set", f"arrival:{r.id}:{r.version}",
                          {"room_id": r.id, "at": r.at and r.at.isoformat()}, by=str(me.user_id)):  # fmt: skip
             raise fail(409, "TRY_AGAIN", "This change is already on its way.")
+
+
+# Step 2: damage report. Agent #4 already reads repair_requested / repair_done (rule R4: a blocking repair takes Ready away).
+# A pick list and no free-text note, so no guest data is ever saved (like RUSH_REASONS).
+# ponytail: no photo, no AI triage, one open/closed repair switch per room (as agent #4); per-issue repairs come with agent #6.
+DAMAGE_ITEMS = ("leak", "broken_furniture", "electrical", "bathroom_fixture", "window_or_door", "appliance", "stain_or_tear", "other")
+# The room's repair reports with no repair_done after them (same order as agent #4).
+OPEN_REPAIRS = ("SELECT e.id, e.payload, e.created_at FROM events_outbox e WHERE e.hotel_id = r.hotel_id "
+                "AND e.event_name = 'repair_requested' AND e.payload->>'room_id' = r.id::text AND NOT EXISTS (SELECT 1 "
+                "FROM events_outbox d WHERE d.hotel_id = e.hotel_id AND d.event_name = 'repair_done' "
+                "AND d.payload->>'room_id' = e.payload->>'room_id' AND (d.created_at, d.id) > (e.created_at, e.id))")
+
+
+class DamageIn(BaseModel):
+    item: Literal[DAMAGE_ITEMS]
+    blocks_room: bool = True  # True: no guest can use the room until it is fixed
+
+
+@router.post("/rooms/{room_id}/damage", status_code=204)
+def report_damage(room_id: uuid.UUID, body: DamageIn,
+                  me: Me = Depends(require("manager", "supervisor", "staff", "maintenance"))) -> None:  # fmt: skip
+    """Event repair_requested: agent #4 takes Ready away if it blocks the room. A cleaner reports only a room they hold.
+    The same item, reported again before the repair is done, is refused (ALREADY_REPORTED)."""
+    with hotel_tx(me.hotel_id) as c:
+        r = c.execute(text("SELECT r.id, (SELECT d.id FROM events_outbox d WHERE d.hotel_id = r.hotel_id AND d.event_name = "
+                           "'repair_done' AND d.payload->>'room_id' = r.id::text ORDER BY d.created_at DESC, d.id DESC LIMIT 1) "
+                           f"AS done_id FROM rooms r WHERE r.id = :r {MINE if me.role == 'staff' else ''} FOR UPDATE OF r"),
+                      {"r": room_id, "u": me.user_id}).first()  # fmt: skip
+        if r is None:
+            raise fail(404, "NOT_FOUND", "Room not found.")
+        if not add_event(c, me.hotel_id, "repair_requested", f"damage:{r.id}:{body.item}:{body.blocks_room}:{r.done_id}",
+                         {"room_id": r.id, "item": body.item, "blocks_room": body.blocks_room}, by=str(me.user_id)):  # fmt: skip
+            raise fail(409, "ALREADY_REPORTED", "This damage is already reported.")
+
+
+@router.post("/rooms/{room_id}/repair-done", status_code=204)
+def repair_done(room_id: uuid.UUID, me: Me = Depends(require("manager", "maintenance"))) -> None:
+    """Event repair_done: closes every open repair of the room. The room turns Dirty and gets a new cleaning task (#2, #1),
+    so it is Ready again only after a cleaner and the usual checks."""
+    with hotel_tx(me.hotel_id) as c:
+        r = c.execute(text(f"SELECT r.id, (SELECT o.id FROM ({OPEN_REPAIRS}) o ORDER BY o.created_at DESC, o.id DESC LIMIT 1) "
+                           "AS open_id FROM rooms r WHERE r.id = :r FOR UPDATE OF r"), {"r": room_id}).first()  # fmt: skip
+        if r is None:
+            raise fail(404, "NOT_FOUND", "Room not found.")
+        if r.open_id is None:
+            raise fail(409, "WRONG_STATE", "This room has no open repair.")
+        if not add_event(c, me.hotel_id, "repair_done", f"repair_done:{r.open_id}", {"room_id": r.id}, by=str(me.user_id)):
+            raise fail(409, "TRY_AGAIN", "This change is already on its way.")
+
+
+@router.get("/repairs")
+def open_repairs(me: Me = Depends(require("manager", "supervisor", "maintenance"))) -> list[dict]:
+    """Open repairs, oldest first. A report with blocks_room missing counts as blocking (as agent #4)."""
+    with hotel_tx(me.hotel_id) as c:
+        rows = c.execute(text("SELECT o.id, r.id AS room_id, r.number, r.floor, o.payload->>'item' AS item, "
+                              "o.payload->>'blocks_room' IS DISTINCT FROM 'false' AS blocks_room, o.created_at AS reported_at "
+                              f"FROM rooms r CROSS JOIN LATERAL ({OPEN_REPAIRS}) o ORDER BY o.created_at, o.id")).mappings()  # fmt: skip
+        return [dict(x) for x in rows]

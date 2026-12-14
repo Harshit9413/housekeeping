@@ -26,6 +26,8 @@ ROUTES = {
     "inspection_passed": ({"condition": "inspected"}, (("agent:#4", a04_readiness.run),)),
     "inspection_failed": ({"condition": "dirty"}, (("agent:#1", a01_assignment.run),)),
     "repair_requested": ({}, (("agent:#4", a04_readiness.run),)),  # F-2: a repair takes Ready away (owner, 2026-12-10)
+    # Step 2, POST /rooms/{id}/repair-done: the room needs cleaning after the repair; #2 and #1 make and give out the task.
+    "repair_done": ({"condition": "dirty"}, (("agent:#2", a02_priority.run), ("agent:#1", a01_assignment.run))),
     # P3-T22: no room change; #2 puts the task first, #1 gives it out if no cleaner has it yet.
     "rush_requested": ({}, (("agent:#2", a02_priority.rush), ("agent:#1", a01_assignment.run))),
     # Admin turned a cleaner off: #1 gives their unfinished task to another cleaner. No room change.

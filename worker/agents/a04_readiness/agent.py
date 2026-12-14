@@ -41,7 +41,7 @@ def run(c, hotel_id, ev):
         elif e.event_name.startswith("inspection_"):
             inspection = e.event_name
         elif e.event_name == "repair_done":
-            repair_open = False
+            done, inspection, repair_open = None, None, False  # the room is dirty again after a repair: clean and check again
         elif e.payload.get("blocks_room") is not False:  # R4 = a repair that blocks the room (F-2); missing counts as blocking
             repair_open = True
     cond = c.execute(text("SELECT condition FROM rooms WHERE hotel_id = :h AND id = :r"), h).scalar_one()

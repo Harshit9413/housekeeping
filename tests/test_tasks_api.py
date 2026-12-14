@@ -570,3 +570,66 @@ def test_an_inspected_room_with_no_task_is_never_late(h):
     arrival_in(h, "102", 10)
     assert board(h)["102"]["task_status"] is None
     assert board(h)["102"]["late"] is False  # the screen shows it Ready, so never Late too
+
+
+# ---- Step 2: damage report and repair done ----
+
+
+def damage(cl, h, n, item="leak", **extra):
+    cl = cl if not isinstance(cl, uuid.UUID) else login(cl)
+    return cl.post(f"{API}/rooms/{h[n]}/damage", json={"item": item} | extra)
+
+
+def fixer(h):
+    cl = client()
+    assert pin_login(cl, h["maintenance"]).status_code == 200
+    return cl
+
+
+def test_damage_takes_ready_away_and_repair_done_gives_a_new_cleaning(h):
+    tid = clean_once(h, "101")
+    assert login(h["supervisor"]).post(f"{API}/tasks/{tid}/pass").status_code == 204
+    work()
+    assert task_status(h, "101") == "ready"
+    assert damage(h["supervisor"], h, "101", "broken_furniture").status_code == 204
+    assert damage(h["manager"], h, "101", "broken_furniture").json()["code"] == "ALREADY_REPORTED"  # same item, still open
+    assert damage(fixer(h), h, "101", "electrical", blocks_room=False).status_code == 204  # a second, small one
+    work()
+    assert task_status(h, "101") == "not_ready"  # agent #4, rule R4
+    fix = fixer(h)
+    assert [(r["number"], r["item"], r["blocks_room"]) for r in fix.get(f"{API}/repairs").json()] == [
+        ("101", "broken_furniture", True), ("101", "electrical", False)]  # fmt: skip
+    assert fix.post(f"{API}/rooms/{h['101']}/repair-done").status_code == 204
+    assert fix.post(f"{API}/rooms/{h['101']}/repair-done").json()["code"] == "WRONG_STATE"  # one Done closes the room's repairs
+    work()
+    assert fix.get(f"{API}/repairs").json() == []
+    assert room(h, "101").condition == "dirty"
+    assert [(t["number"], t["status"]) for t in cleaner(h).get(f"{API}/tasks/mine").json()] == [("101", "assigned")]
+    tid = cleaner(h).get(f"{API}/tasks/mine").json()[0]["id"]
+    me = cleaner(h)
+    me.post(f"{API}/tasks/{tid}/start")
+    me.post(f"{API}/tasks/{tid}/finish", json={"done": MUST, "restocked": True})
+    work()
+    assert login(h["supervisor"]).post(f"{API}/tasks/{tid}/pass").status_code == 204
+    work()
+    assert task_status(h, "101") == "ready"  # again only after cleaning and Pass
+    assert damage(h["manager"], h, "101", "broken_furniture").status_code == 204  # the old report is closed: a new one is fine
+
+
+def test_damage_refusals(h):
+    me = cleaner(h)
+    assert damage(me, h, "102").status_code == 404  # not the cleaner's room
+    checkout(h, "102")
+    assert damage(me, h, "102", "stain_or_tear").status_code == 204  # the cleaner's own room
+    assert damage(h["front_desk"], h, "102", "other").status_code == 403
+    assert damage(h["manager"], h, "102", "the guest broke it").status_code == 400  # pick list only, no free text
+    assert damage(h["manager"], h, "102", "other", note="x").status_code == 204  # unknown fields are dropped, never saved
+    assert login(h["manager"]).post(f"{API}/rooms/{uuid.uuid4()}/damage", json={"item": "leak"}).status_code == 404
+    assert damage(other_hotel()["supervisor"], h, "102").status_code == 404
+    assert login(other_hotel()["manager"]).get(f"{API}/repairs").json() == []  # hotel walls
+    assert login(h["front_desk"]).get(f"{API}/repairs").status_code == 403
+    assert cleaner(h).get(f"{API}/repairs").status_code == 403
+    assert login(h["supervisor"]).post(f"{API}/rooms/{h['102']}/repair-done").status_code == 403  # manager or maintenance
+    assert login(h["manager"]).post(f"{API}/rooms/{h['101']}/repair-done").json()["code"] == "WRONG_STATE"  # no repair open
+    with hotel_tx(h["id"]) as c:
+        assert c.execute(text("SELECT payload->>'note' FROM events_outbox WHERE event_name = 'repair_requested'")).scalars().all() == [None, None]
