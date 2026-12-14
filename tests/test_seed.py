@@ -96,7 +96,7 @@ def test_every_printed_login_works_with_the_right_role_and_hotel(logins):
     for person, (hotel, login, secret) in logins.items():
         cl = TestClient(main.app, base_url="https://testserver")
         if login.startswith("PIN, user id "):
-            body = {"user_id": login.removeprefix("PIN, user id "), "pin": secret, "device": "phone-1"}
+            body = {"user_id": login.removeprefix("PIN, user id "), "pin": secret, "device": "0" * 32}
             r = cl.post("/api/v1/auth/pin-login", json=body)
         else:
             assert login.endswith("@example.test"), person  # fake emails only

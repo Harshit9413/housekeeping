@@ -47,7 +47,7 @@
   "errors": {
     "INVALID_LOGIN": "Wrong email or password. Check both and try again.",
     "INVALID_PIN": "Wrong PIN. Try again.",
-    "PIN_LOCKED": "Locked for 5 minutes. Ask your supervisor.",
+    "PIN_LOCKED": "Locked after wrong PINs. Try later or ask your supervisor.",
     "BAD_INPUT": "Something you typed is not in the right form. Check it and try again.",
     "NETWORK": "No connection. Try again.",
     "NOT_FOUND": "Not found. It may have just changed. The list will update.",

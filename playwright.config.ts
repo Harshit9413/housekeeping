@@ -14,6 +14,10 @@ export default defineConfig({
   globalSetup: './tests/e2e/stack.ts',
   forbidOnly: true,
   retries: 0, // flaky = fix the cause, never retry (TEST_PLAN §1)
+  // Both projects share the seeded logins, and logout ends a user's logins on every device
+  // (session_version). Run in parallel, one project's logout kills the other's session.
+  // ponytail: one worker; give each project its own seeded users if the run gets too slow.
+  workers: 1,
   reporter: [['list']],
   use: {
     // localhost, not 127.0.0.1: the login cookie is `secure`, and browsers allow that only on localhost (ISS-010).

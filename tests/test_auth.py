@@ -1,5 +1,6 @@
 """P1-T05: login (password, PIN with lock), PIN reset, role check. Fake data only."""
 
+import hashlib
 import uuid
 
 import pytest
@@ -11,7 +12,7 @@ from api import auth, main
 from tests.conftest import owner
 
 PASSWORD = "fake-pass-123"
-PIN = "4821"
+PIN = "482193"
 WEB_ROLES = ("manager", "supervisor", "front_desk", "admin")
 
 
@@ -55,8 +56,13 @@ def login(user_id):
     return cl
 
 
+def dev(name):
+    """A phone id in the one allowed shape (32 hex characters), made from a readable test name."""
+    return hashlib.md5(name.encode()).hexdigest()
+
+
 def pin_login(cl, user_id, pin=PIN, device="phone-1"):
-    return cl.post("/api/v1/auth/pin-login", json={"user_id": str(user_id), "pin": pin, "device": device})
+    return cl.post("/api/v1/auth/pin-login", json={"user_id": str(user_id), "pin": pin, "device": dev(device)})
 
 
 def audit(user_id):
@@ -102,7 +108,7 @@ def test_phone_roles_cannot_use_password_login(hotel):
 def test_me_without_cookie_or_with_forged_cookie_is_401(hotel):
     assert client().get("/api/v1/auth/me").status_code == 401
     cl = client()
-    cl.cookies.set("hk_session", f"{hotel['admin']}.9999999999.forged", domain="testserver")
+    cl.cookies.set("hk_session", f"{hotel['admin']}.9999999999.forged", domain="testserver.local")
     r = cl.get("/api/v1/auth/me")
     assert r.status_code == 401
     assert r.json()["code"] == "NOT_LOGGED_IN"
@@ -126,7 +132,7 @@ def test_pin_users_lists_only_phone_users_of_that_hotel(hotel):
         other = add(c, "hotels", name="Other Fake Hotel", time_zone="Asia/Kolkata")
         r = add(c, "roles", hotel_id=other, name="staff")
         add(c, "users", hotel_id=other, role_id=r, display_name="Other cleaner", pin_hash=auth.ph.hash(PIN))
-    r = client().get("/api/v1/auth/pin-users", params={"hotel": str(hotel["id"]), "device": "phone-1"})
+    r = client().get("/api/v1/auth/pin-users", params={"hotel": str(hotel["id"]), "device": dev("phone-1")})
     assert r.status_code == 200
     assert sorted(u["display_name"] for u in r.json()) == ["Fake maintenance", "Fake staff"]
     assert set(r.json()[0]) == {"user_id", "display_name"}
@@ -148,23 +154,23 @@ def test_pin_login_refuses_web_roles(hotel):
 def test_five_wrong_pins_lock_the_person_and_audit_never_holds_the_pin(hotel):
     cl = client()
     for _ in range(4):
-        assert pin_login(cl, hotel["staff"], pin="0000").status_code == 401
-    r = pin_login(cl, hotel["staff"], pin="0000")
+        assert pin_login(cl, hotel["staff"], pin="000000").status_code == 401
+    r = pin_login(cl, hotel["staff"], pin="000000")
     assert r.status_code == 423
     assert r.json()["code"] == "PIN_LOCKED"
-    assert r.json()["message"] == "Locked for 5 minutes. Ask your supervisor."
+    assert r.json()["message"] == "Locked after wrong PINs. Try later or ask your supervisor."
     # Locked: even the right PIN, from another phone, is refused.
     assert pin_login(cl, hotel["staff"], device="phone-2").status_code == 423
     rows = audit(hotel["staff"])
     assert [a for a, _, _ in rows] == ["pin_failed"] * 5 + ["pin_locked"]
-    assert all('"device": "phone-1"' in after for _, _, after in rows)
-    assert not any(PIN in after or "0000" in after for _, _, after in rows)
+    assert all(f'"device": "{dev("phone-1")}"' in after for _, _, after in rows)
+    assert not any(PIN in after or "000000" in after for _, _, after in rows)
 
 
 def test_five_wrong_pins_on_one_phone_lock_that_phone(hotel):
     cl, device = client(), f"phone-{uuid.uuid4().hex[:8]}"
     for user in ("staff", "staff", "staff", "maintenance", "maintenance"):
-        assert pin_login(cl, hotel[user], pin="0000", device=device).status_code == 401
+        assert pin_login(cl, hotel[user], pin="000000", device=device).status_code == 401
     # Neither person is locked, but the phone is.
     assert pin_login(cl, hotel["staff"], device=device).status_code == 423
     assert pin_login(cl, hotel["staff"], device="another-phone").status_code == 200
@@ -173,27 +179,27 @@ def test_five_wrong_pins_on_one_phone_lock_that_phone(hotel):
 def test_right_pin_resets_the_wrong_count(hotel):
     cl = client()
     for _ in range(4):
-        pin_login(cl, hotel["staff"], pin="0000", device="phone-a")
+        pin_login(cl, hotel["staff"], pin="000000", device="phone-a")
     assert pin_login(cl, hotel["staff"], device="phone-b").status_code == 200
-    assert pin_login(cl, hotel["staff"], pin="0000", device="phone-c").status_code == 401  # not locked
+    assert pin_login(cl, hotel["staff"], pin="000000", device="phone-c").status_code == 401  # not locked
 
 
 @pytest.mark.parametrize("role", ["manager", "supervisor", "admin"])
 def test_pin_reset_by_allowed_roles_unlocks_and_is_audited(hotel, role):
     cl = client()
     for _ in range(5):
-        pin_login(cl, hotel["staff"], pin="0000", device=f"phone-{role}")
+        pin_login(cl, hotel["staff"], pin="000000", device=f"phone-{role}")
     boss = login(hotel[role])
-    r = boss.post("/api/v1/auth/pin-reset", json={"user_id": str(hotel["staff"]), "new_pin": "7395"})
+    r = boss.post("/api/v1/auth/pin-reset", json={"user_id": str(hotel["staff"]), "new_pin": "739512"})
     assert r.status_code == 204
-    assert pin_login(client(), hotel["staff"], pin="7395", device="fresh-phone").status_code == 200
+    assert pin_login(client(), hotel["staff"], pin="739512", device="fresh-phone").status_code == 200
     action, actor, after = audit(hotel["staff"])[-1]
     assert (action, actor) == ("pin_reset", str(hotel[role]))
-    assert "7395" not in after
+    assert "739512" not in after
 
 
 def test_pin_reset_refused_for_front_desk_and_staff(hotel):
-    body = {"user_id": str(hotel["maintenance"]), "new_pin": "7395"}
+    body = {"user_id": str(hotel["maintenance"]), "new_pin": "739512"}
     r = login(hotel["front_desk"]).post("/api/v1/auth/pin-reset", json=body)
     assert r.status_code == 403
     assert r.json()["code"] == "FORBIDDEN"
@@ -207,7 +213,7 @@ def test_pin_reset_for_another_hotels_user_is_404(hotel):
         other = add(c, "hotels", name="Other Fake Hotel", time_zone="Asia/Kolkata")
         r = add(c, "roles", hotel_id=other, name="staff")
         target = add(c, "users", hotel_id=other, role_id=r, display_name="Other cleaner", pin_hash=auth.ph.hash(PIN))
-    r = login(hotel["manager"]).post("/api/v1/auth/pin-reset", json={"user_id": str(target), "new_pin": "7395"})
+    r = login(hotel["manager"]).post("/api/v1/auth/pin-reset", json={"user_id": str(target), "new_pin": "739512"})
     assert r.status_code == 404
     assert pin_login(client(), target).status_code == 200  # the other hotel's PIN still works
 
@@ -237,3 +243,122 @@ def test_every_route_has_permission_check():
     routes = [r for r in main.app.routes if isinstance(r, APIRoute) and r.path.startswith("/api/v1")]
     missing = [r.path for r in routes if r.path not in PUBLIC and not checked(r.dependant)]
     assert routes and missing == []
+
+
+# Step 1 fix 1: the public sample key, or a short key, must never sign logins.
+@pytest.mark.parametrize("value", ["fake-local-session-secret-change-me", "short-key", "x" * 31])
+def test_sample_or_short_session_secret_is_refused(value):
+    with pytest.raises(RuntimeError, match="SESSION_SECRET"):
+        auth.load_secret(value)
+
+
+def test_long_session_secret_is_used_and_empty_makes_a_random_one():
+    good = "a" * 64
+    assert auth.load_secret(good) == good.encode()
+    one, two = auth.load_secret(""), auth.load_secret("")
+    assert len(one) == 64 and one != two
+
+
+# Step 1 fix 2: each lock lasts twice as long (5, 10, 20 ... minutes, at most 30 minutes); the count does not go back to 0.
+def lock_minutes(user_id):
+    with owner().connect() as c:
+        sql = "SELECT failed_pin_count, round(extract(epoch FROM locked_until - now()) / 60) FROM users WHERE id = :i"
+        return tuple(c.execute(text(sql), {"i": user_id}).one())
+
+
+def unlock_clock(user_id):
+    with owner().begin() as c:  # pretend the lock time has passed
+        c.execute(text("UPDATE users SET locked_until = now() - interval '1 second' WHERE id = :i"), {"i": user_id})
+
+
+def test_each_lock_lasts_twice_as_long_until_a_right_pin(hotel):
+    cl = client()
+    for minutes in (5, 10, 20):
+        for n in range(5):  # a new phone each time, so only the per-person lock counts
+            r = pin_login(cl, hotel["staff"], pin="000000", device=f"p-{minutes}-{n}")
+        assert r.status_code == 423
+        assert lock_minutes(hotel["staff"])[1] == minutes
+        unlock_clock(hotel["staff"])
+    assert lock_minutes(hotel["staff"])[0] == 15
+    assert pin_login(cl, hotel["staff"], device="ok").status_code == 200
+    assert lock_minutes(hotel["staff"])[0] == 0  # a right PIN starts again at 5 minutes
+
+
+def test_lock_is_never_longer_than_30_minutes(hotel):
+    with owner().begin() as c:
+        c.execute(text("UPDATE users SET failed_pin_count = 99 WHERE id = :i"), {"i": hotel["staff"]})
+    assert pin_login(client(), hotel["staff"], pin="000000").status_code == 423
+    assert lock_minutes(hotel["staff"]) == (100, 30)
+
+
+@pytest.mark.parametrize("device", ["phone-1", "A" * 32, "0" * 31, "0" * 33, "g" * 32])
+def test_phone_id_must_be_32_hex_characters(hotel, device):
+    body = {"user_id": str(hotel["staff"]), "pin": PIN, "device": device}
+    assert client().post("/api/v1/auth/pin-login", json=body).status_code == 400
+    params = {"hotel": str(hotel["id"]), "device": device}
+    assert client().get("/api/v1/auth/pin-users", params=params).status_code == 400
+
+
+def test_old_cookie_stops_working_after_logout(hotel):
+    cl = login(hotel["supervisor"])
+    old = cl.cookies.get("hk_session")
+    assert cl.post("/api/v1/auth/logout").status_code == 204
+    thief = client()  # someone who copied the cookie before the logout
+    thief.cookies.set("hk_session", old, domain="testserver.local")
+    assert thief.get("/api/v1/auth/me").status_code == 401
+
+
+def test_old_phone_login_stops_working_after_pin_reset(hotel):
+    phone = client()
+    assert pin_login(phone, hotel["staff"]).status_code == 200
+    r = login(hotel["supervisor"]).post("/api/v1/auth/pin-reset", json={"user_id": str(hotel["staff"]), "new_pin": "739512"})
+    assert r.status_code == 204
+    assert phone.get("/api/v1/auth/me").status_code == 401
+
+
+def test_turned_off_then_on_again_does_not_bring_old_logins_back(hotel):
+    cl = login(hotel["manager"])
+    admin = login(hotel["admin"])
+    assert admin.post(f"/api/v1/admin/users/{hotel['manager']}", json={"is_active": False}).status_code == 200
+    assert admin.post(f"/api/v1/admin/users/{hotel['manager']}", json={"is_active": True}).status_code == 200
+    assert cl.get("/api/v1/auth/me").status_code == 401
+    assert login(hotel["manager"]).get("/api/v1/auth/me").status_code == 200
+
+
+# Security review 2: wrong passwords lock too; a strange cookie is a 401, not a crash.
+def test_five_wrong_passwords_lock_the_login_for_5_minutes(hotel):
+    cl, mail = client(), email(hotel["manager"])
+    for _ in range(5):
+        assert cl.post("/api/v1/auth/login", json={"email": mail, "password": "wrong-pass"}).status_code == 401
+    r = cl.post("/api/v1/auth/login", json={"email": mail, "password": PASSWORD})  # even the right one waits
+    assert r.status_code == 429 and r.json()["code"] == "LOGIN_LOCKED"
+    assert [a for a, _, _ in audit(hotel["manager"])].count("login_failed") == 5
+    with owner().begin() as c:  # pretend the 5 minutes have passed
+        c.execute(text("UPDATE audit_log SET at = at - interval '6 minutes' WHERE row_id = :i"), {"i": hotel["manager"]})
+    assert cl.post("/api/v1/auth/login", json={"email": mail, "password": PASSWORD}).status_code == 200
+
+
+def test_pin_must_be_6_digits(hotel):
+    assert pin_login(client(), hotel["staff"], pin="4821").status_code == 400
+
+
+def test_non_ascii_cookie_is_refused_not_a_crash():
+    # The test client cannot send such a cookie, but a browser can; compare_digest raises TypeError on it.
+    assert auth.session_user(f"{uuid.uuid4()}.0.9999999999.\u00e9") is None
+
+
+def test_changes_from_another_site_are_refused_and_headers_are_set(hotel):
+    cl = login(hotel["manager"])
+    for site in ("cross-site", "same-site"):
+        r = cl.post("/api/v1/auth/logout", headers={"Sec-Fetch-Site": site})
+        assert r.status_code == 403 and r.json()["code"] == "CROSS_SITE"
+    assert cl.get("/api/v1/auth/me").status_code == 200  # the refused logout did nothing
+    assert cl.get("/api/v1/auth/me", headers={"Sec-Fetch-Site": "cross-site"}).status_code == 200  # reading is fine
+    r = cl.post("/api/v1/auth/logout", headers={"Sec-Fetch-Site": "same-origin"})
+    assert r.status_code == 204
+    assert r.headers["x-content-type-options"] == "nosniff" and "frame-ancestors 'none'" in r.headers["content-security-policy"]
+
+
+def test_a_huge_request_is_refused_before_login():
+    r = client().post("/api/v1/auth/login", content=b"x" * (65 * 1024), headers={"Content-Type": "application/json"})
+    assert r.status_code == 413 and r.json()["code"] == "TOO_BIG"

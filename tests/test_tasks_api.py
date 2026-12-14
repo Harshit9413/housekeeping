@@ -198,7 +198,7 @@ def test_cleaner_sees_only_own_tasks(h):
     tid = cleaner(h).get(f"{API}/tasks/mine").json()[0]["id"]
     with owner().begin() as c:  # a second cleaner in the same hotel, with a login
         role = c.execute(text("SELECT role_id FROM users WHERE id = :u"), {"u": h["staff"]}).scalar_one()
-        u2 = add(c, "users", hotel_id=h["id"], role_id=role, display_name="Fake staff 2", pin_hash=auth.ph.hash("4821"))
+        u2 = add(c, "users", hotel_id=h["id"], role_id=role, display_name="Fake staff 2", pin_hash=auth.ph.hash("482193"))
     cl = client()
     assert pin_login(cl, u2).status_code == 200
     assert cl.get(f"{API}/tasks/mine").json() == []
@@ -345,6 +345,18 @@ def test_turning_off_a_cleaner_gives_their_rooms_to_another(h):
     cl = client()
     assert pin_login(cl, new["user_id"], new["secret"]).status_code == 200
     assert [(t["number"], t["status"]) for t in cl.get(f"{API}/tasks/mine").json()] == [("101", "assigned"), ("102", "assigned")]
+
+
+def test_a_cleaner_moved_to_maintenance_gives_their_rooms_to_another(h):
+    checkout(h, "101")
+    work()
+    ad = login(h["admin"])
+    new = ad.post(f"{API}/admin/users", json={"display_name": "Second cleaner", "role": "staff"}).json()
+    assert ad.post(f"{API}/admin/users/{h['staff']}", json={"role": "maintenance"}).status_code == 200
+    work()
+    cl = client()
+    assert pin_login(cl, new["user_id"], new["secret"]).status_code == 200
+    assert [(t["number"], t["status"]) for t in cl.get(f"{API}/tasks/mine").json()] == [("101", "assigned")]
 
 
 def test_rush_refusals(h):

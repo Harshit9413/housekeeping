@@ -44,6 +44,33 @@ async def bad_input(request: Request, exc: RequestValidationError):
     return error(400, "BAD_INPUT", "Some fields are wrong.", {"errors": errors})
 
 
+MAX_BODY = 64 * 1024  # no route takes more; photos are not uploaded yet
+HEADERS = {
+    "X-Content-Type-Options": "nosniff",
+    "Content-Security-Policy": "default-src 'none'; frame-ancestors 'none'",  # the API only sends JSON
+    "Referrer-Policy": "no-referrer",
+}
+
+
+@app.middleware("http")
+async def guard(request: Request, call_next):
+    # CSRF: the browser says where a change came from. SameSite=strict alone lets a page on another
+    # port or a sibling subdomain ("same-site") send our cookie, so only "same-origin" may change data.
+    # No header (old browser, curl, tests) is let through: the cookie is still SameSite=strict.
+    if request.method not in ("GET", "HEAD", "OPTIONS") and request.headers.get("sec-fetch-site", "same-origin") not in (
+        "same-origin",
+        "none",
+    ):
+        response = error(403, "CROSS_SITE", "This action must come from the app itself.")
+    # ponytail: Content-Length only; a chunked body without it gets through. Cap at the proxy for that.
+    elif int(request.headers.get("content-length") or 0) > MAX_BODY:
+        response = error(413, "TOO_BIG", "The request is too big.")
+    else:
+        response = await call_next(request)
+    response.headers.update(HEADERS)
+    return response
+
+
 @app.middleware("http")
 async def request_id(request: Request, call_next):
     # One ID per call: in every log line of the call and in the X-Request-ID header (API_SPEC §1.1).

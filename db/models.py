@@ -107,6 +107,7 @@ class User(HotelOwned, Base):
     locked_until: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     last_login_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     is_active: Mapped[bool] = mapped_column(server_default="true")
+    session_version: Mapped[int] = mapped_column(server_default="0")  # raised to end every login (migration 0013)
 
     __table_args__ = (
         # Same-hotel rule: a user can only have a role of its own hotel.

@@ -13,6 +13,16 @@ if (logins.length !== 14 || Object.keys(hotels).length !== 1) throw new Error('n
 // The tags switch on the WCAG 2.2 AA rule (target-size), which axe leaves off by default.
 const AXE_TAGS = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa', 'best-practice']
 export async function noSeriousAxe(page: Page) {
+  // Let colour fades end first: halfway through one, a button's colours are briefly too faint (a false contrast fail).
+  // Endless ones (the loading shimmer) never end, so they are skipped.
+  await page.evaluate(() =>
+    Promise.all(
+      document
+        .getAnimations()
+        .filter((a) => a.effect?.getComputedTiming().iterations !== Infinity)
+        .map((a) => a.finished.catch(() => {})),
+    ),
+  )
   const { violations } = await new AxeBuilder({ page }).withTags(AXE_TAGS).analyze()
   expect(violations.filter((v) => v.impact === 'serious' || v.impact === 'critical').map((v) => v.id)).toEqual([])
 }

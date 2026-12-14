@@ -131,7 +131,7 @@ export default function PinLogin({ hotel, onLogin, onEmail }: {
                   onClick={() => setPin(pin.slice(0, -1))}>{t('pin.delete')}</button>
           <button type="button" className={`${key} min-h-16 text-2xl`} disabled={busy || pin.length >= 6} onClick={() => setPin(pin + '0')}>0</button>
           <button type="submit" className={`${pad} min-h-16 border-transparent bg-gradient-to-br from-indigo-600 to-blue-700 text-lg text-white disabled:opacity-50`}
-                  disabled={busy || pin.length < 4}>{t('pin.submit')}</button>
+                  disabled={busy || pin.length < 6}>{t('pin.submit')}</button>
         </div>
       </form>
       <button className="min-h-12 min-w-12 px-4 font-semibold text-indigo-800 underline" disabled={busy} onClick={() => { setWho(null); setPin(''); setError('') }}>

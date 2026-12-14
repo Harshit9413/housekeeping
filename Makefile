@@ -2,7 +2,7 @@
 .PHONY: up down test seed check e2e
 
 up:
-	test -f .env || cp .env.example .env
+	test -f .env || { cp .env.example .env && sed -i "s/^SESSION_SECRET=.*/SESSION_SECRET=$$(python3 -c 'import secrets; print(secrets.token_hex(32))')/" .env; }
 	docker compose up -d --build
 
 down:

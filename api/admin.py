@@ -157,11 +157,14 @@ def change_user(user_id: uuid.UUID, body: UserChange, me: Me = ADMIN) -> dict:
         active = u.is_active if body.is_active is None else body.is_active
         if (role in WEB_ROLES) != (u.role in WEB_ROLES):  # a web user logs in with a password, a phone user with a PIN
             raise fail(409, "ROLE_GROUP", "Web and phone roles log in differently. Add a new user instead.")
-        c.execute(text("UPDATE users u SET role_id = r.id, is_active = :on, updated_at = now(), updated_by = :by "
+        # Turning someone off ends their logins, so turning them on again later does not bring old cookies back.
+        c.execute(text("UPDATE users u SET role_id = r.id, is_active = :on, updated_at = now(), updated_by = :by, "
+                       "session_version = session_version + CASE WHEN :on THEN 0 ELSE 1 END "
                        "FROM roles r WHERE r.hotel_id = :h AND r.name = :role AND u.hotel_id = :h AND u.id = :u"),
                   {"h": me.hotel_id, "u": user_id, "role": role, "on": active, "by": str(me.user_id)})  # fmt: skip
         set_staff(c, me, user_id, u.display_name, role, active)
-        if u.is_active and not active:  # agent #1 gives their unfinished rooms to another cleaner (agents own tasks)
+        # Turned off, or moved from cleaner to another job: agent #1 gives their unfinished rooms to another cleaner (agents own tasks).
+        if u.is_active and (not active or (u.role == "staff" and role != "staff")):
             for t in c.execute(text("SELECT t.id, t.room_id, t.updated_at FROM tasks t JOIN staff s ON s.hotel_id = t.hotel_id "
                                     "AND s.id = t.staff_id WHERE t.hotel_id = :h AND s.user_id = :u "
                                     "AND t.status IN ('assigned', 'cleaning')"), {"h": me.hotel_id, "u": user_id}):  # fmt: skip
