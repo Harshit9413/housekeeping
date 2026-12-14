@@ -24,11 +24,13 @@ export function Flags({ room }: { room: RoomFlags }) {
 export function FlagOff({ room, done }: { room: RoomFlags & { id: string; number: string }; done: (msg: string, err: string) => void }) {
   const { t } = useTranslation()
   const [busy, setBusy] = useState(false)
+  const [sent, setSent] = useState<string[]>([])  // stays off until the worker clears the flag: a second tap would be TRY_AGAIN
   async function off(flag: string) {
-    if (busy) return
+    if (busy || sent.includes(flag)) return
     setBusy(true)
     try {
       await api(`/rooms/${room.id}/flags`, { flag, on: false })
+      setSent((s) => [...s, flag])
       done(t('flagOff.sent', { number: room.number, flag: t(`flags.${flag}`) }), '')
     } catch (e) {
       done('', errorKey(e))
@@ -37,7 +39,7 @@ export function FlagOff({ room, done }: { room: RoomFlags & { id: string; number
     }
   }
   return (['dnd', 'refused_service'] as const).filter((f) => room[f]).map((f) => (
-    <button key={f} className="btn btn-ghost btn-sm w-full" aria-disabled={busy} onClick={() => off(f)}
+    <button key={f} className="btn btn-ghost btn-sm w-full" aria-disabled={busy || sent.includes(f)} onClick={() => off(f)}
             aria-label={t('flagOff.room', { flag: t(`flags.${f}`), number: room.number })}>
       <span aria-hidden>✓</span> {t('flagOff.go', { flag: t(`flags.${f}`) })}
     </button>
@@ -47,7 +49,7 @@ export function FlagOff({ room, done }: { room: RoomFlags & { id: string; number
 // ponytail: shows the browser's clock; same as hotel time while staff use the hotel's own computers.
 const hm = (iso: string) => new Date(iso).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })
 
-/** Front desk and supervisor: the time the guest arrives today. The server says "late"; the worker saves the time in a few seconds. */
+/** Front desk: the time the guest arrives today. The server says "late"; the worker saves the time in a few seconds. */
 export function Arrival({ room, done }: { room: { id: string; number: string; arrival_at?: string | null; late?: boolean }; done: (msg: string, err: string) => void }) {
   const { t } = useTranslation()
   const [at, setAt] = useState('')
@@ -75,7 +77,7 @@ export function Arrival({ room, done }: { room: { id: string; number: string; ar
       )}
       {/* folded by default: 50 open time boxes made the phone board far too long */}
       <details>
-        <summary className="btn btn-ghost btn-sm w-fit list-none">🛎 {t('arrival.open')}</summary>
+        <summary className="btn btn-ghost btn-sm w-fit list-none [&::-webkit-details-marker]:hidden"><span aria-hidden>🛎</span> {t('arrival.open')}</summary>
         <div className="mt-2 flex flex-wrap items-end gap-2">
         <label className="min-w-32 flex-1 text-sm font-semibold text-slate-700">
           {t('arrival.label')}

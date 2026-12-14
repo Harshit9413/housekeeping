@@ -150,7 +150,7 @@ function Room({ id, onBack }: { id: string; onBack: (msg: string) => void }) {
                   aria-disabled={busy} onClick={act}>
             {cleaning ? t('cleaner.finish') : t('cleaner.start')}
           </button>
-          {data.occupancy === 'occupied' && <section className="card space-y-2" aria-labelledby="guest-no">
+          {['occupied', 'due_out'].includes(data.occupancy) && <section className="card space-y-2" aria-labelledby="guest-no">
             <h3 id="guest-no" className="text-lg font-bold">{t('cleaner.guest')}</h3>
             <p className="text-slate-700">{t('cleaner.guestHint')}</p>
             <div className="grid gap-2 sm:grid-cols-2">

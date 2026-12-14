@@ -64,6 +64,8 @@
     "ROLE_GROUP": "Phone roles and web roles log in differently. Add a new user instead.",
     "ROOM_NUMBER_TAKEN": "This hotel already has a room with this number.",
     "TRY_AGAIN": "Someone changed this at the same moment. Try again.",
+    "FORBIDDEN": "Your role cannot do this.",
+    "CROSS_SITE": "Please reload the page and try again.",
     "UNKNOWN": "Something went wrong. Try again.",
     "WRONG_STATE": "This room cannot change that way now. The list updates in a few seconds."
   },

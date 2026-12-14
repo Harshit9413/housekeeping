@@ -27,6 +27,9 @@ body {
   background-attachment: fixed;
 }
 
+/* The sticky header and floor bar must never hide the focused button (WCAG 2.4.11). */
+html { scroll-padding-top: 6rem; }
+
 :focus-visible { outline: 3px solid var(--color-indigo-600); outline-offset: 2px; }
 
 @layer components {

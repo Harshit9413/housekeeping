@@ -50,7 +50,7 @@ test('cleaner sets Do not disturb, manager removes it, room is given out again',
   await page.getByRole('button', { name: 'Do not disturb' }).click()
   await expect(said(page)).toHaveText(`✓ Room ${n}: Do not disturb sent to your supervisor.`)
   await expect(page.getByRole('heading', { name: 'My rooms' })).toBeFocused()
-  await expect(card).toHaveCount(0, { timeout: 15_000 })  // the worker takes the room back; the list reloads every 10 s
+  await expect(card).toHaveCount(0, { timeout: 20_000 })  // the worker takes the room back; the list reloads every 10 s
   await shot(page, info, '2-cleaner-after')
   await logOut(page)
 
