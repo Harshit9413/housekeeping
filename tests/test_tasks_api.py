@@ -414,3 +414,129 @@ def test_room_change_needs_cleaning_and_refusals(h):
     assert login(h["manager"]).post(f"{API}/rooms/{uuid.uuid4()}/change", json={"action": "out_of_order"}).status_code == 404
     assert change(other_hotel()["supervisor"], h, "101", "out_of_order").status_code == 404
     assert room(h, "101").condition == "clean"
+
+
+def flags(who, h, n, flag, on):
+    cl = who if not isinstance(who, uuid.UUID) else login(who)
+    return cl.post(f"{API}/rooms/{h[n]}/flags", json={"flag": flag, "on": on})
+
+
+def test_cleaner_marks_dnd_and_supervisor_clears_it(h):
+    assert change(h["supervisor"], h, "102", "needs_cleaning").status_code == 204  # the guest stays: a stayover clean
+    work()
+    me = cleaner(h)
+    (t,) = me.get(f"{API}/tasks/mine").json()
+    one = me.get(f"{API}/tasks/{t['id']}").json()
+    assert (one["room_id"], one["occupancy"]) == (str(h["102"]), "occupied")  # the phone posts flags with it; buttons only if occupied
+    assert flags(me, h, "102", "dnd", True).status_code == 204
+    assert flags(me, h, "102", "dnd", True).json()["code"] == "TRY_AGAIN"  # double click before the worker ran
+    work()
+    assert me.get(f"{API}/tasks/mine").json() == []  # off the cleaner's list, waiting
+    assert task_status(h, "102") == "pending"
+    board = {r["number"]: r for r in login(h["supervisor"]).get(f"{API}/rooms").json()["rooms"]}
+    assert (board["102"]["dnd"], board["102"]["refused_service"]) == (True, False)
+    assert flags(me, h, "102", "dnd", False).status_code == 404  # no longer the cleaner's room
+    assert flags(h["supervisor"], h, "102", "dnd", True).json()["code"] == "WRONG_STATE"  # already on
+    assert flags(h["supervisor"], h, "102", "dnd", False).status_code == 204
+    work()
+    assert [t["number"] for t in me.get(f"{API}/tasks/mine").json()] == ["102"]  # given out again
+
+
+def test_flag_refusals(h):
+    checkout(h, "101")  # vacant: no guest to disturb
+    me = cleaner(h)
+    assert flags(me, h, "101", "refused_service", True).json()["code"] == "WRONG_STATE"
+    assert flags(me, h, "102", "dnd", True).status_code == 404  # not the cleaner's room
+    assert flags(h["manager"], h, "102", "make_up_room", True).status_code == 400  # these two flags only
+    assert flags(h["manager"], h, "102", "dnd", "yes please").status_code == 400
+    assert flags(h["front_desk"], h, "102", "dnd", True).status_code == 403
+    assert flags(h["manager"], h, "102", "dnd", False).json()["code"] == "WRONG_STATE"  # already off
+    assert login(h["manager"]).post(f"{API}/rooms/{uuid.uuid4()}/flags", json={"flag": "dnd", "on": True}).status_code == 404
+    assert flags(other_hotel()["supervisor"], h, "102", "dnd", True).status_code == 404
+    assert flags(h["manager"], h, "102", "refused_service", True).status_code == 204
+
+
+# ---- Step 2: late rooms by guest arrival time ----
+
+
+def arrive(who, h, n, at):
+    cl = who if not isinstance(who, uuid.UUID) else login(who)
+    return cl.post(f"{API}/rooms/{h[n]}/arrival", json={"at": at})
+
+
+def board(h, who="front_desk"):
+    return {r["number"]: r for r in login(h[who]).get(f"{API}/rooms").json()["rooms"]}
+
+
+def arrival_in(h, n, minutes):
+    """Put an arrival time a set number of minutes from now, straight in the database (no clock races in tests)."""
+    with owner().begin() as c:
+        c.execute(text("UPDATE rooms SET arrival_at = now() + make_interval(mins => :m) WHERE id = :r"), {"m": minutes, "r": h[n]})
+
+
+def test_front_desk_sets_and_clears_an_arrival_time(h):
+    assert arrive(h["front_desk"], h, "102", "14:30").status_code == 204
+    assert arrive(h["front_desk"], h, "102", "15:00").json()["code"] == "TRY_AGAIN"  # before the worker ran
+    work()
+    with hotel_tx(h["id"]) as c:
+        assert c.execute(text("SELECT arrival_at = ((now() AT TIME ZONE z)::date + time '14:30') AT TIME ZONE z "
+                              "FROM rooms, (SELECT time_zone AS z FROM hotels WHERE id = :h) x WHERE id = :r"),
+                         {"h": h["id"], "r": h["102"]}).scalar()  # today, hotel time  # fmt: skip
+        assert "arrival_at=" in c.execute(text("SELECT reason FROM room_status_history WHERE room_id = :r "
+                                               "ORDER BY created_at DESC LIMIT 1"), {"r": h["102"]}).scalar()  # fmt: skip
+    assert arrive(h["supervisor"], h, "102", None).status_code == 204
+    work()
+    assert board(h)["102"]["arrival_at"] is None
+
+
+def test_sooner_arrival_is_cleaned_first(h):
+    with owner().begin() as c:
+        h["103"] = add(c, "rooms", hotel_id=h["id"], number="103", floor=1, occupancy="occupied", condition="clean")
+    checkout(h, "102")
+    checkout(h, "103")
+    me = cleaner(h)
+    assert [t["number"] for t in me.get(f"{API}/tasks/mine").json()] == ["102", "103"]
+    arrival_in(h, "103", 90)
+    assert [t["number"] for t in me.get(f"{API}/tasks/mine").json()] == ["103", "102"]
+    b = board(h)
+    assert (b["103"]["ready_in_minutes"], b["102"]["ready_in_minutes"]) == (30, 60)
+
+
+def test_late_flag_on_the_board(h):
+    checkout(h, "102")  # one room in the queue: ready in about 30 minutes
+    arrival_in(h, "102", 20)
+    assert (board(h)["102"]["late"], board(h, "manager")["102"]["late"]) == (True, True)
+    arrival_in(h, "102", 180)
+    assert board(h)["102"]["late"] is False
+    arrival_in(h, "101", 30)  # guest still in, no cleaning yet: no estimate, so late inside the hour
+    assert board(h)["101"]["late"] is True
+    arrival_in(h, "101", 120)
+    assert board(h)["101"]["late"] is False
+    arrival_in(h, "102", -13 * 60)  # yesterday's time: forgotten
+    assert (board(h)["102"]["arrival_at"], board(h)["102"]["late"]) == (None, False)
+
+
+def test_a_ready_room_is_never_late(h):
+    tid = clean_once(h, "102")
+    assert login(h["supervisor"]).post(f"{API}/tasks/{tid}/pass").status_code == 204
+    work()
+    assert task_status(h, "102") == "ready"
+    arrival_in(h, "102", -5)  # the guest is already here
+    assert board(h)["102"]["late"] is False
+
+
+def test_arrival_refusals(h):
+    assert arrive(cleaner(h), h, "102", "14:00").status_code == 403  # cleaners do not set arrivals
+    for bad in ("25:00", "2pm", "14:30:00", "14:30+05:00", 1430):
+        assert arrive(h["manager"], h, "102", bad).status_code == 400, bad
+    assert login(h["manager"]).post(f"{API}/rooms/{uuid.uuid4()}/arrival", json={"at": "14:00"}).status_code == 404
+    assert arrive(other_hotel()["supervisor"], h, "102", "14:00").status_code == 404
+
+
+def test_needs_cleaning_with_the_guest_in_is_a_stayover(h):
+    assert change(h["supervisor"], h, "101", "needs_cleaning").status_code == 204  # 101: guest still in
+    work()
+    me = cleaner(h)
+    t = me.get(f"{API}/tasks/mine").json()[0]
+    assert (t["number"], t["cleaning_type"]) == ("101", "stayover")  # reason stays "VIP" (101 is VIP); stay-over reason: test_priority
+    assert me.get(f"{API}/tasks/{t['id']}").json()["cleaning_type"] == "stayover"

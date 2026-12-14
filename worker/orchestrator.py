@@ -20,7 +20,8 @@ BLOCKED = ("out_of_order", "out_of_service")
 # Agents are added in P2-T11..T13. Event names: docs/EVENTS.md.
 # Agent #4 (Room Readiness) must be the LAST agent in a route: app.agent stays set until the job step ends.
 ROUTES = {
-    "pms.checkout": ({"occupancy": "vacant", "condition": "dirty"}, (("agent:#2", a02_priority.run), ("agent:#1", a01_assignment.run))),
+    # The guest left, so their Do Not Disturb / refused-service sign goes too (Step 2).
+    "pms.checkout": ({"occupancy": "vacant", "condition": "dirty", "dnd": False, "refused_service": False}, (("agent:#2", a02_priority.run), ("agent:#1", a01_assignment.run))),
     "cleaning_done": ({"condition": "clean"}, (("agent:#4", a04_readiness.run),)),
     "inspection_passed": ({"condition": "inspected"}, (("agent:#4", a04_readiness.run),)),
     "inspection_failed": ({"condition": "dirty"}, (("agent:#1", a01_assignment.run),)),
@@ -34,6 +35,10 @@ ROUTES = {
     "room_out_of_service": ({"condition": "out_of_service"}, (("agent:#4", a04_readiness.run),)),
     "room_back_in_service": ({"condition": "dirty"}, (("agent:#2", a02_priority.run), ("agent:#1", a01_assignment.run))),
     "room_needs_cleaning": ({"condition": "dirty"}, (("agent:#2", a02_priority.run), ("agent:#1", a01_assignment.run))),
+    # Step 2, POST /rooms/{id}/flags: the flag comes from the event; #1 takes the task back (on) or gives it out (off).
+    "room_flag_changed": (lambda p: {p["flag"]: p["on"]}, (("agent:#1", a01_assignment.run),)),
+    # Step 2, POST /rooms/{id}/arrival: only the time is saved; the order is worked out when read, so no agent runs.
+    "arrival_time_set": (lambda p: {"arrival_at": p["at"]}, ()),
 }
 BLOCKS = ("room_out_of_order", "room_out_of_service")
 
@@ -44,6 +49,8 @@ def route(c, hotel_id, payload):
     if ev.event_name not in ROUTES:
         return  # not ours (yet): nothing to do
     changes, agents = ROUTES[ev.event_name]
+    if callable(changes):
+        changes = changes(ev.payload)
     room_id = ev.payload["room_id"]
     cond = c.execute(text("SELECT condition FROM rooms WHERE id = :r AND hotel_id = :h FOR UPDATE"), {"r": room_id, "h": hotel_id}).scalar_one()
     # Never hide a blocked room (D-025): keep the block, still apply occupancy. Only staff blocks and "back in service"

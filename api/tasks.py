@@ -19,6 +19,7 @@ from sqlalchemy import text
 from api.auth import Me, fail, require
 from db import hotel_tx
 from db.events import add_event
+from db.rooms import ARRIVAL
 
 router = APIRouter(prefix="/api/v1")
 
@@ -29,11 +30,11 @@ MUST = {i for i, must in CHECKLIST if must}
 FLAGS = ("vip", "early_arrival", "late_checkout", "dnd", "refused_service", "make_up_room")
 ROOM = "r.number, r.floor, " + ", ".join(f"r.{f}" for f in FLAGS)
 JOIN = "JOIN rooms r ON r.hotel_id = t.hotel_id AND r.id = t.room_id JOIN staff s ON s.hotel_id = t.hotel_id AND s.id = t.staff_id "
-ORDER = "ORDER BY t.priority NULLS LAST, r.floor, length(r.number), r.number"
+ORDER = f"ORDER BY t.priority NULLS LAST, {ARRIVAL} NULLS LAST, r.floor, length(r.number), r.number"  # sooner guest first
 INSPECTORS = ("supervisor", "manager")
-# ponytail: every POC task comes from a checkout, so the cleaning type is always "departure";
-# stayover / pickup / deep clean come with the cleaning_type column (DATA_MODEL, LATER).
-TYPE = {"cleaning_type": "departure"}
+# ponytail: the type follows the room now: guest still in = stayover, else departure.
+# pickup / deep clean come with a real cleaning_type column (DATA_MODEL, LATER).
+TYPE = "CASE WHEN r.occupancy = 'occupied' THEN 'stayover' ELSE 'departure' END AS cleaning_type"
 
 
 class FinishIn(BaseModel):
@@ -43,7 +44,7 @@ class FinishIn(BaseModel):
 
 def my_task(c, me: Me, task_id):
     """The cleaner's own task, locked. Someone else's task (or another hotel's) is 404, the same as a missing one."""
-    row = c.execute(text(f"SELECT t.id, t.room_id, t.status, t.priority, t.priority_reason, {ROOM}, r.version "
+    row = c.execute(text(f"SELECT t.id, t.room_id, t.status, t.priority, t.priority_reason, {ROOM}, r.occupancy, {TYPE}, r.version "
                          f"FROM tasks t {JOIN} WHERE t.id = :t AND s.user_id = :u FOR UPDATE OF t"),
                     {"t": task_id, "u": me.user_id}).mappings().first()  # fmt: skip
     if row is None:
@@ -60,10 +61,10 @@ def set_status(c, task_id, status, me: Me):
 def my_rooms(me: Me = Depends(require("staff"))) -> list[dict]:
     """E-01: my rooms to clean, first one first (priority from agent #2, then floor and number)."""
     with hotel_tx(me.hotel_id) as c:
-        rows = c.execute(text(f"SELECT t.id, t.status, t.priority, t.priority_reason, {ROOM} FROM tasks t {JOIN}"
+        rows = c.execute(text(f"SELECT t.id, t.status, t.priority, t.priority_reason, {ROOM}, {TYPE} FROM tasks t {JOIN}"
                               f"WHERE s.user_id = :u AND t.status IN ('assigned', 'cleaning') {ORDER}"),
                          {"u": me.user_id}).mappings()  # fmt: skip
-        return [dict(r) | TYPE for r in rows]
+        return [dict(r) for r in rows]
 
 
 @router.get("/tasks/mine/done")
@@ -83,8 +84,8 @@ def one_room(task_id: uuid.UUID, me: Me = Depends(require("staff"))) -> dict:
     """E-02: one of my rooms with the fixed checklist."""
     with hotel_tx(me.hotel_id) as c:
         row = dict(my_task(c, me, task_id))
-    del row["version"], row["room_id"]
-    return row | TYPE | {"checklist": [{"id": i, "must": m} for i, m in CHECKLIST]}
+    del row["version"]  # room_id stays: the phone needs it for POST /rooms/{id}/flags
+    return row | {"checklist": [{"id": i, "must": m} for i, m in CHECKLIST]}
 
 
 @router.post("/tasks/{task_id}/start", status_code=204)
@@ -168,20 +169,24 @@ def fail_(task_id: uuid.UUID, me: Me = Depends(require(*INSPECTORS))) -> None:
 
 # ponytail: about 30 minutes per room in the cleaner's queue (the room itself counts); real times from history LATER (PI-15).
 MINUTES_PER_ROOM = 30
-QUEUE = ("SELECT t.id, row_number() OVER (PARTITION BY t.staff_id ORDER BY t.priority NULLS LAST, r.floor, "
-         "length(r.number), r.number) AS n FROM tasks t JOIN rooms r ON r.hotel_id = t.hotel_id AND r.id = t.room_id "
+QUEUE = (f"SELECT t.id, row_number() OVER (PARTITION BY t.staff_id {ORDER}) AS n FROM tasks t JOIN rooms r ON r.hotel_id = t.hotel_id AND r.id = t.room_id "
          "WHERE t.status IN ('assigned', 'cleaning')")
+# Late: the guest's arrival time comes before the room's ready time. No ready time yet (nobody has the room): late
+# within this many minutes of the arrival. ponytail: a fixed margin, per-hotel setting if managers ask.
+LATE_MARGIN_MINUTES = 60
 RUSH_REASONS = ("guest_waiting", "early_arrival", "vip_arrival")  # a pick list, so no guest name is ever saved
 
 
 @router.get("/rooms")
 def rooms(me: Me = Depends(require("manager", "supervisor", "front_desk"))) -> dict:
-    """M-01 and F-01: every room with its newest task (open, or Ready from #4), a code-only ready time, and how many
-    rooms are in each condition. The front desk never sees who cleans (PERMISSIONS: no staff data for front desk)."""
+    """M-01 and F-01: every room with its newest task (open, or Ready from #4), a code-only ready time, the next guest's
+    arrival time and "late" (that guest would wait), and how many rooms are in each condition. The front desk never sees who cleans (PERMISSIONS: no staff data for front desk)."""
     with hotel_tx(me.hotel_id) as c:
         rows = [dict(r) for r in c.execute(text(
             f"SELECT r.id, {ROOM}, r.occupancy, r.condition, t.status AS task_status, s.display_name AS cleaner, "
-            f"q.n * {MINUTES_PER_ROOM} AS ready_in_minutes, coalesce(t.priority = 0 AND t.status <> 'ready', false) AS rushed "
+            f"q.n * {MINUTES_PER_ROOM} AS ready_in_minutes, coalesce(t.priority = 0 AND t.status <> 'ready', false) AS rushed, "
+            f"{ARRIVAL} AS arrival_at, coalesce(t.status IS DISTINCT FROM 'ready' AND now() + interval '1 minute' * "
+            f"coalesce(q.n * {MINUTES_PER_ROOM}, {LATE_MARGIN_MINUTES}) > {ARRIVAL}, false) AS late "
             "FROM rooms r LEFT JOIN LATERAL (SELECT * FROM tasks t WHERE t.hotel_id = r.hotel_id AND t.room_id = r.id "
             "ORDER BY t.id DESC LIMIT 1) t ON true "  # task ids are uuidv7: newest last
             "LEFT JOIN staff s ON s.hotel_id = t.hotel_id AND s.id = t.staff_id "
@@ -249,3 +254,46 @@ def change(room_id: uuid.UUID, body: ChangeIn, me: Me = Depends(require(*INSPECT
             raise fail(409, "WRONG_STATE", "This room cannot change that way now.")
         if not add_event(c, me.hotel_id, f"room_{a}", f"{a}:{r.id}:{r.version}", {"room_id": r.id}, by=str(me.user_id)):
             raise fail(409, "TRY_AGAIN", "This change is already on its way.")  # a double click before the worker ran
+
+
+# Step 2: Do Not Disturb / refused service. The cleaner marks their own room; a supervisor or manager can set or clear any room.
+# Agent #1 takes the task back (pending, no cleaner) and gives it to nobody while a flag is on, even when rushed.
+class FlagIn(BaseModel):
+    flag: Literal["dnd", "refused_service"]
+    on: bool = Field(strict=True)
+
+
+@router.post("/rooms/{room_id}/flags", status_code=204)
+def set_flag(room_id: uuid.UUID, body: FlagIn, me: Me = Depends(require("manager", "supervisor", "staff"))) -> None:
+    """Event room_flag_changed: the Orchestrator sets the flag (with a history row), then agent #1 runs."""
+    mine = ("AND EXISTS (SELECT 1 FROM tasks t JOIN staff s ON s.hotel_id = t.hotel_id AND s.id = t.staff_id "
+            "WHERE t.hotel_id = r.hotel_id AND t.room_id = r.id AND t.status IN ('assigned', 'cleaning') AND s.user_id = :u)")
+    with hotel_tx(me.hotel_id) as c:
+        r = c.execute(text(f"SELECT r.id, r.occupancy, r.dnd, r.refused_service, r.version FROM rooms r WHERE r.id = :r "
+                           f"{mine if me.role == 'staff' else ''} FOR UPDATE OF r"), {"r": room_id, "u": me.user_id}).first()  # fmt: skip
+        if r is None:
+            raise fail(404, "NOT_FOUND", "Room not found.")
+        if getattr(r, body.flag) == body.on or (body.on and r.occupancy == "vacant"):
+            raise fail(409, "WRONG_STATE", "This room cannot change that way now.")
+        if not add_event(c, me.hotel_id, "room_flag_changed", f"flag:{r.id}:{body.flag}:{r.version}",
+                         {"room_id": r.id, "flag": body.flag, "on": body.on}, by=str(me.user_id)):  # fmt: skip
+            raise fail(409, "TRY_AGAIN", "This change is already on its way.")
+
+
+class ArrivalIn(BaseModel):
+    at: str | None = Field(pattern=r"^([01]\d|2[0-3]):[0-5]\d$")  # "HH:MM" today, hotel time; None clears it
+
+
+@router.post("/rooms/{room_id}/arrival", status_code=204)
+def set_arrival(room_id: uuid.UUID, body: ArrivalIn, me: Me = Depends(require("manager", "supervisor", "front_desk"))) -> None:
+    """Event arrival_time_set: when the next guest is expected (a time only, no name). Not a status change, so the front
+    desk may do it. The Orchestrator saves it with a history row; a sooner guest's room is cleaned sooner (ORDER)."""
+    with hotel_tx(me.hotel_id) as c:
+        r = c.execute(text("SELECT r.id, r.version, ((now() AT TIME ZONE h.time_zone)::date + CAST(:t AS time)) "
+                           "AT TIME ZONE h.time_zone AS at FROM rooms r JOIN hotels h ON h.id = r.hotel_id WHERE r.id = :r"),
+                      {"r": room_id, "t": body.at}).first()  # fmt: skip
+        if r is None:
+            raise fail(404, "NOT_FOUND", "Room not found.")
+        if not add_event(c, me.hotel_id, "arrival_time_set", f"arrival:{r.id}:{r.version}",
+                         {"room_id": r.id, "at": r.at and r.at.isoformat()}, by=str(me.user_id)):  # fmt: skip
+            raise fail(409, "TRY_AGAIN", "This change is already on its way.")

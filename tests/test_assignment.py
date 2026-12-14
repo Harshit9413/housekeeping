@@ -8,9 +8,12 @@ import pytest
 from sqlalchemy import text
 
 from db import hotel_tx
+from db.events import add_event
+from db.jobs import run_one
 from db.rooms import change_room
 from tests.conftest import owner
 from tests.test_orchestrator import empty_queue, new_room, send  # noqa: F401 (fixture)
+from worker.orchestrator import route
 
 
 def cleaner(h, name, limit=8, shift="planned", kind="cleaner"):
@@ -201,3 +204,49 @@ def test_rework_in_blocked_room_gets_no_cleaner():
         change_room(c, h, r, "user", "test", "fake: room out of order", condition="out_of_order")
     send(h, r, "inspection_failed", key="f1")
     assert tuple(task(h, r)) == ("pending", None, "room out of order or out of service: no cleaning")
+
+
+def flag(h, r, name, on, key):
+    """The event POST /rooms/{id}/flags writes."""
+    with hotel_tx(h) as c:
+        add_event(c, h, "room_flag_changed", key, {"room_id": str(r), "flag": name, "on": on}, by="test")
+    while run_one({"event.route": route}):
+        pass
+
+
+@pytest.mark.parametrize("name", ["dnd", "refused_service"])
+def test_never_schedules_dnd_or_refused(name):
+    """Step 2: a Do Not Disturb or refused-service room gets no cleaner, even when rushed."""
+    h, r = new_room()
+    send(h, r, "pms.checkout")  # no cleaner yet: the task waits
+    with owner().begin() as c:
+        change_room(c, h, r, "user", "test", "fake: guest is back", occupancy="occupied", **{name: True})
+    cleaner(h, "Fake A")
+    send(h, r, "rush_requested", key="rush")
+    assert task(h, r)[:2] == ("pending", None)
+
+
+@pytest.mark.parametrize("name, why", [("dnd", "guest asked: do not disturb"), ("refused_service", "guest refused service")])
+def test_flag_takes_the_task_back_and_clearing_it_gives_it_out(name, why):
+    h, r = new_room()
+    a = cleaner(h, "Fake A")
+    send(h, r, "pms.checkout")
+    assert task(h, r)[:2] == ("assigned", a)
+    flag(h, r, name, True, "on")
+    assert tuple(task(h, r)) == ("pending", None, why)
+    with hotel_tx(h) as c:
+        assert c.execute(text(f"SELECT {name} FROM rooms WHERE id = :r"), {"r": r}).scalar() is True
+    flag(h, r, name, False, "off")
+    assert task(h, r)[:2] == ("assigned", a)
+
+
+def test_checkout_clears_dnd_and_refused():
+    """The guest left, so their Do Not Disturb sign goes with them; the room gets cleaned."""
+    h, r = new_room()
+    with owner().begin() as c:
+        change_room(c, h, r, "user", "test", "fake: guest hung the sign", dnd=True, refused_service=True)
+    cleaner(h, "Fake A")
+    send(h, r, "pms.checkout")
+    with hotel_tx(h) as c:
+        assert tuple(c.execute(text("SELECT dnd, refused_service FROM rooms WHERE id = :r"), {"r": r}).one()) == (False, False)
+    assert task(h, r).status == "assigned"

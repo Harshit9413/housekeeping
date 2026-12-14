@@ -40,7 +40,8 @@ Agent #3 is built as plain code only (no AI): the supervisor's Pass/Fail button.
 | #1 | Give work to absent staff | Met | `test_assignment_skips_absent_staff` |
 | #1 | Move a room that is being cleaned without the supervisor's OK | Met | `test_assignment_does_not_move_room_in_cleaning_without_ok` |
 | #2 Cleaning Priority | Hide a room with missing data | **Not built** (LATER) | — |
-| #2 | Schedule a "Do not disturb" or refused-service room | **Not built** (LATER: no DND in the POC) | — |
+| #2 | Schedule a "Do not disturb" or refused-service room | Met (Step 2): the task goes back to waiting and no cleaner gets it, even when rushed, until the sign is cleared | `test_never_schedules_dnd_or_refused`, `test_cleaner_marks_dnd_and_supervisor_clears_it` |
+| #2 | Late rooms by guest arrival time | Met (Step 2): the front desk types the next guest's time (no name). A sooner guest is cleaned first, and the board shows **Late** when the room will not be ready in time. A time older than 12 hours is ignored. | `test_sooner_arrival_is_cleaned_first`, `test_late_flag_on_the_board` |
 | #3 Room Inspection (code part) | Pass a room with a must-do item unticked | Met: Finish is refused until every must-do item is ticked | `test_full_loop_checkout_to_ready` (CHECKLIST_OPEN) |
 | #3 | Give a final Pass where the hotel needs a person | Met: there is no AI; only a supervisor can tap Pass, a cleaner cannot | `test_roles_and_hotel_walls` |
 | #4 Room Readiness | Mark a room Ready with a needed check missing | Met | `tests/test_readiness_rules.py`, `test_missing_or_unclear_fact_counts_as_failed` |
@@ -78,7 +79,7 @@ Agent #3 is built as plain code only (no AI): the supervisor's Pass/Fail button.
 **Not built (LATER, after the POC):**
 
 - AI, photos and damage reports, maintenance app, stock, laundry, staff reports, lost and found, full manager dashboard (agent #3 with AI, and agents #5 to #12).
-- In the priority agent: "Do not disturb", refused service, missing-data flags and guest arrival times.
+- In the priority agent: missing-data flags. Arrival times are typed by hand (no PMS arrivals list yet).
 - Working without signal (offline mode).
 - A second language.
 - Time zones per hotel, deleting old data on time, rate limits.

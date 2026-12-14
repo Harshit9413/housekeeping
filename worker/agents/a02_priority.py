@@ -2,13 +2,14 @@
 
 On checkout it gives the room one open task with a priority (1 = first) and a reason.
 Rush (P3-T22): the front desk's "Rush this room" puts the open task first.
-ponytail: flags only; DND/refused, missing data and arrival times come LATER.
+ponytail: flags only; missing data comes LATER. A sooner guest arrival sorts first inside the same priority (read time,
+not a score: db.rooms.ARRIVAL). DND/refused rooms are held by agent #1 (Step 2).
 """
 
 from sqlalchemy import text
 
 
-def priority(vip=False, early_arrival=False, late_checkout=False):
+def priority(vip=False, early_arrival=False, late_checkout=False, occupancy="vacant"):
     """Pure rule, no database: (priority, reason)."""
     if early_arrival:
         return 1, "early arrival"
@@ -16,12 +17,12 @@ def priority(vip=False, early_arrival=False, late_checkout=False):
         return 1, "VIP"
     if late_checkout:
         return 3, "late checkout"
-    return 2, "departure"
+    return 2, "stay-over" if occupancy == "occupied" else "departure"  # "Needs cleaning" with the guest still in
 
 
 def run(c, hotel_id, ev):
     room_id = ev.payload["room_id"]
-    flags = c.execute(text("SELECT vip, early_arrival, late_checkout FROM rooms WHERE id = :r AND hotel_id = :h"),
+    flags = c.execute(text("SELECT vip, early_arrival, late_checkout, occupancy FROM rooms WHERE id = :r AND hotel_id = :h"),
                       {"r": room_id, "h": hotel_id}).one()  # fmt: skip
     n, why = priority(**flags._mapping)
     # A second checkout reuses the room's open task (one open task per room, ISS-032) and refreshes its priority.

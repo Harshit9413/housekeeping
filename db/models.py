@@ -198,6 +198,7 @@ class Room(HotelOwned, Base):
     late_checkout: Mapped[bool] = mapped_column(server_default=text("false"))
     early_arrival: Mapped[bool] = mapped_column(server_default=text("false"))
     vip: Mapped[bool] = mapped_column(server_default=text("false"))
+    arrival_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))  # next guest expected (Step 2), no name
 
     __table_args__ = (
         UniqueConstraint("hotel_id", "number"),

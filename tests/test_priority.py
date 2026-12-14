@@ -19,6 +19,7 @@ from worker.agents.a02_priority import priority
     ({"early_arrival": True}, (1, "early arrival")),
     ({"early_arrival": True, "vip": True, "late_checkout": True}, (1, "early arrival")),
     ({"vip": True, "late_checkout": True}, (1, "VIP")),
+    ({"occupancy": "occupied"}, (2, "stay-over")),
 ])  # fmt: skip
 def test_priority_order_and_reason(flags, expected):
     room = {"vip": False, "early_arrival": False, "late_checkout": False} | flags

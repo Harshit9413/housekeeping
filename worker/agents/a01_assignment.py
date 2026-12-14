@@ -6,14 +6,20 @@ Free = a cleaner with a shift today (hotel's own date) that is not absent, and u
 Rework (inspection_failed, D-025): the same cleaner gets the task back if still on shift.
 A cleaner turned off or moved to another job by the admin (cleaner_turned_off): their unfinished task goes to another cleaner.
 Out of order / Out of service rooms get no normal cleaning (owner decision (a), 2026-12-10).
+Do Not Disturb / refused service (Step 2): the room's task goes back to waiting and gets no cleaner while the flag is on.
+Waiting tasks go out by priority, then the sooner guest arrival (Step 2), then floor and room number.
 A Fail after Ready takes Ready away: the task goes back to rework (owner decision F-2, 2026-12-10).
 ponytail: no home-floor preference and no task_assigned event (removed from scope in the approved plan).
 """
 
 from sqlalchemy import text
 
+from db.rooms import ARRIVAL
+
 TODAY = "(SELECT (now() AT TIME ZONE time_zone)::date FROM hotels WHERE id = :h)"
 BLOCKED = "r.condition IN ('out_of_order', 'out_of_service')"
+HELD = "(r.dnd OR r.refused_service)"  # the guest said no: wait until a cleaner or supervisor clears it
+WHY_HELD = {"dnd": "guest asked: do not disturb", "refused_service": "guest refused service"}
 ON_SHIFT = (f"s.is_active AND EXISTS (SELECT 1 FROM shifts sh WHERE sh.hotel_id = :h AND sh.staff_id = s.id "
             f"AND sh.shift_date = {TODAY} AND sh.status <> 'absent')")  # fmt: skip
 FREEST = text(
@@ -64,9 +70,16 @@ def run(c, hotel_id, ev):
             extra = {"unassigned": {"task_id": str(t.id), "from_staff_id": str(t.staff_id)}, "from_status": t.status}
             c.execute(text("UPDATE tasks SET status = 'pending', staff_id = NULL, assign_reason = :why, updated_at = now(), "
                            "updated_by = 'agent:#1' WHERE hotel_id = :h AND id = :t"), h | {"t": t.id, "why": note + "waiting for a free cleaner"})  # fmt: skip
+    if ev.event_name == "room_flag_changed" and ev.payload["on"]:  # take the room's task back from its cleaner
+        t = c.execute(text("SELECT id, staff_id, status FROM tasks WHERE hotel_id = :h AND room_id = :r "
+                           "AND status IN ('pending', 'assigned', 'cleaning') FOR UPDATE"), h | {"r": ev.payload["room_id"]}).one_or_none()  # fmt: skip
+        if t is not None:
+            extra = {"unassigned": {"task_id": str(t.id), "from_staff_id": t.staff_id and str(t.staff_id)}, "from_status": t.status}
+            c.execute(text("UPDATE tasks SET status = 'pending', staff_id = NULL, assign_reason = :why, updated_at = now(), "
+                           "updated_by = 'agent:#1' WHERE hotel_id = :h AND id = :t"), h | {"t": t.id, "why": WHY_HELD[ev.payload["flag"]]})  # fmt: skip
     waiting = c.execute(text("SELECT t.id FROM tasks t JOIN rooms r ON r.hotel_id = t.hotel_id AND r.id = t.room_id "
-                             f"WHERE t.hotel_id = :h AND t.status = 'pending' AND NOT {BLOCKED} "
-                             "ORDER BY t.priority NULLS LAST, r.floor, length(r.number), r.number FOR UPDATE OF t"),
+                             f"WHERE t.hotel_id = :h AND t.status = 'pending' AND NOT {BLOCKED} AND NOT {HELD} "
+                             f"ORDER BY t.priority NULLS LAST, {ARRIVAL} NULLS LAST, r.floor, length(r.number), r.number FOR UPDATE OF t"),
                         h).scalars().all()  # fmt: skip
     done = []
     for task_id in waiting:
