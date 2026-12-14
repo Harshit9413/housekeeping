@@ -474,14 +474,26 @@ def arrival_in(h, n, minutes):
         c.execute(text("UPDATE rooms SET arrival_at = now() + make_interval(mins => :m) WHERE id = :r"), {"m": minutes, "r": h[n]})
 
 
+def hhmm(h, minutes):
+    """The hotel's wall clock a set number of minutes from now, as "HH:MM" (what the front desk types)."""
+    with hotel_tx(h["id"]) as c:
+        return c.execute(text("SELECT to_char((now() AT TIME ZONE time_zone) + make_interval(mins => :m), 'HH24:MI') "
+                              "FROM hotels WHERE id = :h"), {"m": minutes, "h": h["id"]}).scalar()  # fmt: skip
+
+
+def saved_in_hours(h, n):
+    """How many hours from now the saved arrival time is (negative = in the past)."""
+    with hotel_tx(h["id"]) as c:
+        return c.execute(text("SELECT extract(epoch FROM arrival_at - now()) / 3600 FROM rooms WHERE id = :r"),
+                         {"r": h[n]}).scalar()  # fmt: skip
+
+
 def test_front_desk_sets_and_clears_an_arrival_time(h):
-    assert arrive(h["front_desk"], h, "102", "14:30").status_code == 204
+    assert arrive(h["front_desk"], h, "102", hhmm(h, 90)).status_code == 204
     assert arrive(h["front_desk"], h, "102", "15:00").json()["code"] == "TRY_AGAIN"  # before the worker ran
     work()
+    assert 1 < saved_in_hours(h, "102") < 1.6  # hotel time, today (or just after midnight: tomorrow)
     with hotel_tx(h["id"]) as c:
-        assert c.execute(text("SELECT arrival_at = ((now() AT TIME ZONE z)::date + time '14:30') AT TIME ZONE z "
-                              "FROM rooms, (SELECT time_zone AS z FROM hotels WHERE id = :h) x WHERE id = :r"),
-                         {"h": h["id"], "r": h["102"]}).scalar()  # today, hotel time  # fmt: skip
         assert "arrival_at=" in c.execute(text("SELECT reason FROM room_status_history WHERE room_id = :r "
                                                "ORDER BY created_at DESC LIMIT 1"), {"r": h["102"]}).scalar()  # fmt: skip
     assert arrive(h["supervisor"], h, "102", None).status_code == 204
@@ -540,3 +552,21 @@ def test_needs_cleaning_with_the_guest_in_is_a_stayover(h):
     t = me.get(f"{API}/tasks/mine").json()[0]
     assert (t["number"], t["cleaning_type"]) == ("101", "stayover")  # reason stays "VIP" (101 is VIP); stay-over reason: test_priority
     assert me.get(f"{API}/tasks/{t['id']}").json()["cleaning_type"] == "stayover"
+
+
+def test_arrival_time_over_12_hours_ago_means_tomorrow(h):
+    arrive(h["front_desk"], h, "102", hhmm(h, -13 * 60))  # e.g. 00:30 typed at 13:30... or 09:00 typed at 22:00
+    work()
+    assert 10.9 < saved_in_hours(h, "102") < 11.1  # tomorrow, not lost
+    arrive(h["front_desk"], h, "102", hhmm(h, -120))  # 2 hours ago: the guest is already due, so it stays today
+    work()
+    assert -2.1 < saved_in_hours(h, "102") < -1.9
+    assert board(h)["102"]["late"] is True
+
+
+def test_an_inspected_room_with_no_task_is_never_late(h):
+    with hotel_tx(h["id"]) as c:
+        change_room(c, h["id"], h["102"], "user", "test", "fake: inspected", condition="inspected")
+    arrival_in(h, "102", 10)
+    assert board(h)["102"]["task_status"] is None
+    assert board(h)["102"]["late"] is False  # the screen shows it Ready, so never Late too

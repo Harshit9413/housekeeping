@@ -185,7 +185,8 @@ def rooms(me: Me = Depends(require("manager", "supervisor", "front_desk"))) -> d
         rows = [dict(r) for r in c.execute(text(
             f"SELECT r.id, {ROOM}, r.occupancy, r.condition, t.status AS task_status, s.display_name AS cleaner, "
             f"q.n * {MINUTES_PER_ROOM} AS ready_in_minutes, coalesce(t.priority = 0 AND t.status <> 'ready', false) AS rushed, "
-            f"{ARRIVAL} AS arrival_at, coalesce(t.status IS DISTINCT FROM 'ready' AND now() + interval '1 minute' * "
+            f"{ARRIVAL} AS arrival_at, coalesce(t.status IS DISTINCT FROM 'ready' AND NOT (t.id IS NULL AND r.condition = 'inspected') "
+            f"AND now() + interval '1 minute' * "
             f"coalesce(q.n * {MINUTES_PER_ROOM}, {LATE_MARGIN_MINUTES}) > {ARRIVAL}, false) AS late "
             "FROM rooms r LEFT JOIN LATERAL (SELECT * FROM tasks t WHERE t.hotel_id = r.hotel_id AND t.room_id = r.id "
             "ORDER BY t.id DESC LIMIT 1) t ON true "  # task ids are uuidv7: newest last
@@ -281,7 +282,7 @@ def set_flag(room_id: uuid.UUID, body: FlagIn, me: Me = Depends(require("manager
 
 
 class ArrivalIn(BaseModel):
-    at: str | None = Field(pattern=r"^([01]\d|2[0-3]):[0-5]\d$")  # "HH:MM" today, hotel time; None clears it
+    at: str | None = Field(pattern=r"^([01]\d|2[0-3]):[0-5]\d$")  # "HH:MM" hotel time; None clears it
 
 
 @router.post("/rooms/{room_id}/arrival", status_code=204)
@@ -289,8 +290,12 @@ def set_arrival(room_id: uuid.UUID, body: ArrivalIn, me: Me = Depends(require("m
     """Event arrival_time_set: when the next guest is expected (a time only, no name). Not a status change, so the front
     desk may do it. The Orchestrator saves it with a history row; a sooner guest's room is cleaned sooner (ORDER)."""
     with hotel_tx(me.hotel_id) as c:
-        r = c.execute(text("SELECT r.id, r.version, ((now() AT TIME ZONE h.time_zone)::date + CAST(:t AS time)) "
-                           "AT TIME ZONE h.time_zone AS at FROM rooms r JOIN hotels h ON h.id = r.hotel_id WHERE r.id = :r"),
+        # Today at HH:MM, or tomorrow if that is over 12 hours ago (00:30 typed at 22:00 means tonight, not last night).
+        # ponytail: a time 1-12 hours ago stays today (the guest is already due); a date picker if hotels need days ahead.
+        r = c.execute(text("SELECT r.id, r.version, x.at + CASE WHEN x.at < now() - interval '12 hours' THEN interval '1 day' "
+                           "ELSE interval '0' END AS at FROM rooms r JOIN hotels h ON h.id = r.hotel_id, LATERAL (SELECT "
+                           "((now() AT TIME ZONE h.time_zone)::date + CAST(:t AS time)) AT TIME ZONE h.time_zone AS at) x "
+                           "WHERE r.id = :r"),
                       {"r": room_id, "t": body.at}).first()  # fmt: skip
         if r is None:
             raise fail(404, "NOT_FOUND", "Room not found.")
