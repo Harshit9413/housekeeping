@@ -28,7 +28,7 @@ export default function Login({ onLogin, onBack }: { onLogin: (me: Me) => void; 
 
   return (
     <form onSubmit={submit} className="card mt-6 space-y-4 p-6">
-      <span className="mx-auto grid size-16 animate-pop place-items-center rounded-2xl bg-gradient-to-br from-indigo-500 to-fuchsia-500 text-3xl text-white shadow-lg" aria-hidden>🔑</span>
+      <span className="mx-auto grid size-16 animate-pop place-items-center rounded-2xl bg-indigo-600 text-3xl text-white shadow-lg" aria-hidden>🔑</span>
       <h1 ref={h1} tabIndex={-1} className="heading text-center text-3xl font-extrabold">{t('login.title')}</h1>
       {error && (
         <p role="alert" className="animate-shake rounded-xl border-l-4 border-red-600 bg-red-50 p-3 font-semibold text-red-800">

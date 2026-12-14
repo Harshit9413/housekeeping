@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { api, errorKey } from './api'
-import { Alert, big, CHIP, Done, Flags, Skeleton, TONE, useLoad, usePending, type RoomFlags } from './ui'
+import { Alert, big, CHIP, Done, Flags, RoomBoard, Skeleton, TONE, useLoad, usePending, type RoomFlags } from './ui'
 
 type Waiting = RoomFlags & { id: string; number: string; floor: number; cleaner: string; priority_reason: string | null; passed: boolean }
 // A passed room can come back (still Not ready, ISS-046): a new card, so the old "pending" mark must not hide it.
@@ -37,17 +37,19 @@ export default function Supervisor() {
   return (
     <>
     <section className="space-y-3">
-      <h2 className="heading text-2xl font-extrabold">{t('inspect.title')}</h2>
-      <p className="text-slate-700">{t('inspect.refresh')}</p>
+      <div className="flex flex-wrap items-end justify-between gap-2">
+        <h2 className="heading text-2xl font-extrabold">{t('inspect.title')}</h2>
+        <p className="text-sm text-slate-600">{t('inspect.refresh')}</p>
+      </div>
       <Done text={msg} />
       <Alert text={error || err} />
       {!data && !error && <Skeleton n={2} />}
-      {rows?.length === 0 && <p className="card text-center">✨ {t('inspect.none')}</p>}
-      <ul className="stagger grid gap-3 md:grid-cols-2">
+      {rows?.length === 0 && <p className="card text-center text-slate-700">✨ {t('inspect.none')}</p>}
+      <ul className="stagger grid gap-3 md:grid-cols-2 xl:grid-cols-3">
         {rows?.map((r) => (
-          <li key={key(r)} className={`card space-y-2 ${r.passed ? 'border-l-8 border-l-amber-500' : 'border-l-8 border-l-violet-500'}`}>
-            <p className="text-2xl font-extrabold">{t('room', { number: r.number })}</p>
-            <p>{t('inspect.cleanedBy', { name: r.cleaner })}</p>
+          <li key={key(r)} className={`card space-y-2 ${r.passed ? 'border-l-4 border-l-amber-500' : 'border-l-4 border-l-violet-500'}`}>
+            <p className="text-xl font-extrabold">{t('room', { number: r.number })}</p>
+            <p className="text-slate-700">{t('inspect.cleanedBy', { name: r.cleaner })}</p>
             <Flags room={r} />
             {r.passed && <p id={`note-${r.id}`} className="rounded-lg bg-amber-50 px-2 py-1 font-semibold text-amber-900">{t('inspect.notReady')}</p>}
             <div className="grid grid-cols-2 gap-3">
@@ -101,29 +103,32 @@ function RoomChanges() {
   }
 
   return (
-    <section className="mt-8 space-y-3">
+    <section className="mt-10 space-y-4 border-t border-slate-200 pt-6">
       <h2 className="heading text-2xl font-extrabold">{t('change.title')}</h2>
       <Done text={msg} />
       <Alert text={error || err} />
-      <ul className="stagger grid gap-3 md:grid-cols-2">
-        {data?.rooms.map((r) => {
-          const can = actions(r)
-          const action = can.includes(pick[r.id]) ? pick[r.id] : can[0]
-          return (
-            <li key={r.id} className={`card flex flex-wrap items-center gap-3 ${TONE[r.condition] ?? ''}`}>
-              <p className="min-w-32"><span className="text-xl font-bold">{t('room', { number: r.number })}</span>
-                <br /><span className={`mt-1 inline-block rounded-full px-2 text-sm font-semibold ${CHIP[r.condition] ?? ''}`}>{t(`condition.${r.condition}`)}</span></p>
-              <select className="field mt-0 flex-1 text-base" value={action}
+      {!data && !error && <Skeleton />}
+      {data && <RoomBoard rooms={data.rooms} card={(r) => {
+        const can = actions(r)
+        const action = can.includes(pick[r.id]) ? pick[r.id] : can[0]
+        return (
+          <li key={r.id} className={`card space-y-2 p-3 ${TONE[r.condition] ?? ''}`}>
+            <div className="flex items-center justify-between gap-2">
+              <p className="text-lg font-extrabold">{t('room', { number: r.number })}</p>
+              <span className={`rounded-full px-2.5 text-sm font-semibold ${CHIP[r.condition] ?? ''}`}>{t(`condition.${r.condition}`)}</span>
+            </div>
+            <div className="flex gap-2">
+              <select className="field mt-0 min-w-0 flex-1 px-2 text-sm" value={action}
                       aria-label={t('change.pick', { number: r.number })}
                       onChange={(e) => setPick({ ...pick, [r.id]: e.target.value })}>
                 {can.map((a) => <option key={a} value={a}>{t(`change.${a}`)}</option>)}
               </select>
-              <button className={`${big} btn-dark`} aria-disabled={busy} onClick={() => change(r, action)}
+              <button className="btn btn-dark btn-sm shrink-0" aria-disabled={busy} onClick={() => change(r, action)}
                       aria-label={t('change.room', { number: r.number })}>{t('change.go')}</button>
-            </li>
-          )
-        })}
-      </ul>
+            </div>
+          </li>
+        )
+      }} />}
     </section>
   )
 }

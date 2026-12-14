@@ -144,6 +144,8 @@
     "title": "All rooms",
     "checkout": "Guest checked out",
     "checkoutRoom": "Guest checked out, room {{number}}",
+    "all": "All",
+    "filter": "Show rooms",
     "sending": "Sent. Making the cleaning task…",
     "sent": "Room {{number}}: checkout sent. A cleaning task is being made.",
     "floor": "Floor {{floor}}",

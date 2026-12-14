@@ -27,7 +27,7 @@ export default function UpdateBar() {
   return (
     <div role="status">
       {waiting && (
-        <div className="flex animate-rise flex-wrap items-center gap-3 bg-gradient-to-r from-indigo-700 to-violet-700 p-3 text-white shadow-lg">
+        <div className="flex animate-rise flex-wrap items-center gap-3 bg-indigo-950 p-3 text-white shadow-lg">
           <span className="flex-1">{t('update.text')}</span>
           <button className="btn bg-white text-indigo-900" onClick={reload}>
             {t('update.reload')}

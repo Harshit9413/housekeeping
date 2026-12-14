@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { api, errorKey } from './api'
 
@@ -31,17 +31,46 @@ const FLAG_TONE: Record<(typeof FLAGS)[number], string> = {
 
 /** Card tint + left edge per room condition. Never the only signal: the card says the condition in words too. */
 export const TONE: Record<string, string> = {
-  dirty: 'border-l-8 border-l-rose-500 bg-gradient-to-br from-rose-50 to-white',
-  pickup: 'border-l-8 border-l-orange-500 bg-gradient-to-br from-orange-50 to-white',
-  clean: 'border-l-8 border-l-sky-500 bg-gradient-to-br from-sky-50 to-white',
-  inspected: 'border-l-8 border-l-emerald-500 bg-gradient-to-br from-emerald-50 to-white',
-  out_of_order: 'border-l-8 border-l-slate-400 bg-gradient-to-br from-slate-100 to-white',
-  out_of_service: 'border-l-8 border-l-slate-400 bg-gradient-to-br from-slate-100 to-white',
+  dirty: 'border-l-4 border-l-rose-500 bg-rose-50/60',
+  pickup: 'border-l-4 border-l-orange-500 bg-orange-50/60',
+  clean: 'border-l-4 border-l-sky-500 bg-sky-50/60',
+  inspected: 'border-l-4 border-l-emerald-500 bg-emerald-50/60',
+  out_of_order: 'border-l-4 border-l-slate-400 bg-slate-100/60',
+  out_of_service: 'border-l-4 border-l-slate-400 bg-slate-100/60',
 }
 /** Small coloured pill for a condition word. */
 export const CHIP: Record<string, string> = {
   dirty: 'bg-rose-100 text-rose-900', pickup: 'bg-orange-100 text-orange-900', clean: 'bg-sky-100 text-sky-900',
   inspected: 'bg-emerald-100 text-emerald-900', out_of_order: 'bg-slate-200 text-slate-800', out_of_service: 'bg-slate-200 text-slate-800',
+}
+
+export const CONDITIONS = ['dirty', 'pickup', 'clean', 'inspected', 'out_of_order', 'out_of_service']
+export const ICON: Record<string, string> = { dirty: '🧹', pickup: '🧺', clean: '✨', inspected: '✅', out_of_order: '🔧', out_of_service: '⛔' }
+
+/** Rooms by floor, with filter chips per condition (count in each chip). `card` draws one <li>. */
+export function RoomBoard<R extends { id: string; floor: number; condition: string }>({ rooms, card }: { rooms: R[]; card: (r: R) => ReactNode }) {
+  const { t } = useTranslation()
+  const [pick, setPick] = useState('')
+  const count = (c: string) => rooms.filter((r) => r.condition === c).length
+  const shown = pick ? rooms.filter((r) => r.condition === pick) : rooms
+  return (
+    <>
+      <div role="group" aria-label={t('rooms.filter')} className="flex flex-wrap gap-2">
+        <button className="chip" aria-pressed={!pick} onClick={() => setPick('')}>{t('rooms.all')} <span className="tabular-nums opacity-75">{rooms.length}</span></button>
+        {CONDITIONS.filter((c) => count(c) || pick === c).map((c) => (
+          <button key={c} className="chip" aria-pressed={pick === c} onClick={() => setPick(c)}>
+            <span aria-hidden>{ICON[c]}</span>{t(`condition.${c}`)} <span className="tabular-nums opacity-75">{count(c)}</span>
+          </button>
+        ))}
+      </div>
+      {[...new Set(shown.map((r) => r.floor))].map((f) => (
+        <section key={f} className="space-y-2">
+          <h3 className="text-sm font-bold uppercase tracking-wider text-slate-600">{t('rooms.floor', { floor: f })}</h3>
+          <ul className="stagger grid gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">{shown.filter((r) => r.floor === f).map(card)}</ul>
+        </section>
+      ))}
+    </>
+  )
 }
 
 /** Grey shimmering boxes while the first answer is on its way. */
@@ -61,7 +90,7 @@ export function Done({ text }: { text: string }) {
   useEffect(() => { if (text) ref.current?.focus() }, [text])
   return (
     <div ref={ref} role="status" tabIndex={-1}>
-      {text && <p key={text} className="animate-pop rounded-xl border-l-4 border-emerald-600 bg-gradient-to-r from-emerald-50 to-teal-50 p-3 font-semibold text-emerald-900 shadow-sm">✓ {text}</p>}
+      {text && <p key={text} className="animate-pop rounded-xl border-l-4 border-emerald-600 bg-emerald-50 p-3 font-semibold text-emerald-900 shadow-sm">✓ {text}</p>}
     </div>
   )
 }

@@ -94,7 +94,7 @@ export default function PinLogin({ hotel, onLogin, onEmail }: {
               {users.map((u) => (
                 <li key={u.user_id}>
                   <button className={`${key} flex w-full flex-col items-center gap-1 p-3 text-lg`} onClick={() => { setWho(u); setError('') }}>
-                    <span className="grid size-12 place-items-center rounded-full bg-gradient-to-br from-indigo-500 to-fuchsia-500 text-xl font-bold text-white before:content-[attr(data-initial)]"
+                    <span className="grid size-12 place-items-center rounded-full bg-indigo-600 text-xl font-bold text-white before:content-[attr(data-initial)]"
                           data-initial={u.display_name.slice(0, 1).toUpperCase()} aria-hidden />
                     {u.display_name}
                   </button>
@@ -130,7 +130,7 @@ export default function PinLogin({ hotel, onLogin, onEmail }: {
           <button type="button" className={`${key} min-h-16 text-lg`} disabled={busy || !pin}
                   onClick={() => setPin(pin.slice(0, -1))}>{t('pin.delete')}</button>
           <button type="button" className={`${key} min-h-16 text-2xl`} disabled={busy || pin.length >= 6} onClick={() => setPin(pin + '0')}>0</button>
-          <button type="submit" className={`${pad} min-h-16 border-transparent bg-gradient-to-br from-indigo-600 to-blue-700 text-lg text-white disabled:opacity-50`}
+          <button type="submit" className={`${pad} min-h-16 border-transparent bg-indigo-600 text-lg text-white disabled:opacity-50`}
                   disabled={busy || pin.length < 6}>{t('pin.submit')}</button>
         </div>
       </form>

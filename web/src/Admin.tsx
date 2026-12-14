@@ -45,7 +45,7 @@ export default function Admin() {
       <nav aria-label={t('admin.nav')} className="flex flex-wrap gap-2">
         {parts.map((p) => (
           <button key={p} aria-pressed={part === p} onClick={() => setPart(p)}
-                  className={`${big} ${part === p ? 'btn-primary' : 'btn-ghost'}`}>
+                  className="chip">
             {t(`admin.${p}.title`)}
           </button>
         ))}
@@ -157,7 +157,7 @@ function UsersPart() {
       </form>
       <Done text={a.msg} />
       {secret && (
-        <div className="max-w-xl animate-pop space-y-1 rounded-2xl border-2 border-amber-500 bg-gradient-to-br from-amber-50 to-yellow-50 p-4 shadow-lg" data-testid="secret">
+        <div className="max-w-xl animate-pop space-y-1 rounded-2xl border-2 border-amber-500 bg-amber-50 p-4 shadow-md" data-testid="secret">
           <p className="font-semibold">{t('admin.users.once', { name: secret.who })}</p>
           <p>{secret.login === 'pin' ? t('admin.users.pin') : t('admin.users.password', { email: secret.login })}</p>
           <p className="font-mono text-2xl font-bold">{secret.secret}</p>
@@ -169,7 +169,7 @@ function UsersPart() {
         {data?.map((u) => {
           const group = WEB.includes(u.role) ? WEB : PHONE
           return (
-            <li key={u.id} className={`${box} ${u.is_active ? 'border-l-8 border-l-emerald-500' : 'border-l-8 border-l-slate-400 bg-slate-100'}`}>
+            <li key={u.id} className={`${box} ${u.is_active ? 'border-l-4 border-l-emerald-500' : 'border-l-4 border-l-slate-400 bg-slate-100'}`}>
               <p className="text-lg font-bold">{u.display_name}</p>
               <p>{u.email ?? t('admin.users.phoneLogin')} · {t(u.is_active ? 'admin.users.on' : 'admin.users.off')}{u.locked && ` · ${t('admin.users.locked')}`}</p>
               <label className="block">{t('admin.users.roleOf', { name: u.display_name })}

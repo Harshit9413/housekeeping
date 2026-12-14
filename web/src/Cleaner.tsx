@@ -39,7 +39,7 @@ function MyRooms({ onOpen }: { onOpen: (id: string) => void }) {
   const { data, error } = useLoad<Task[]>('/tasks/mine')
   const done = useLoad<{ done: number }>('/tasks/mine/done').data?.done
   const card = (r: Task, next: boolean) => (
-    <button className={`card flex w-full flex-col items-start gap-1 text-left active:scale-[0.98] ${next ? 'animate-glow border-2 border-indigo-500 bg-gradient-to-br from-indigo-50 to-white' : ''}`}
+    <button className={`card flex w-full flex-col items-start gap-1 text-left active:scale-[0.98] ${next ? 'border-2 border-indigo-500 bg-indigo-50/60 ring-4 ring-indigo-100' : ''}`}
             onClick={() => onOpen(r.id)}>
       <span className="text-2xl font-extrabold text-slate-900">{t('room', { number: r.number })}</span>
       <span>{t(`types.${r.cleaning_type}`)}{r.status === 'cleaning' && <> · <b className="rounded-full bg-amber-100 px-2 text-amber-900">{t('cleaner.inProgress')}</b></>}</span>

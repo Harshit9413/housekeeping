@@ -37,15 +37,14 @@ export default function App() {
   return (
     <>
       <UpdateBar />
-      <div className="blob -top-20 -left-20 size-80 bg-indigo-400" aria-hidden />
-      <div className="blob top-1/3 -right-24 size-96 bg-fuchsia-300 [animation-delay:-5s]" aria-hidden />
-      <header className="sticky top-0 z-10 border-b border-white/40 bg-gradient-to-r from-indigo-700 via-violet-700 to-fuchsia-700 text-white shadow-lg">
-        <p className="mx-auto flex max-w-5xl items-center gap-2 px-4 py-3 text-lg font-bold tracking-wide">
-          <span className="grid size-9 place-items-center rounded-xl bg-white/20 text-xl ring-1 ring-white/40" aria-hidden>✦</span>
+      <div className="blob -top-24 -left-24 size-80 bg-indigo-300" aria-hidden />
+      <header className="sticky top-0 z-10 bg-indigo-950 text-white shadow-md">
+        <p className="mx-auto flex max-w-6xl items-center gap-2 px-4 py-2.5 font-bold tracking-wide">
+          <span className="grid size-8 place-items-center rounded-lg bg-indigo-500 text-lg" aria-hidden>✦</span>
           {t('app.name')}
         </p>
       </header>
-      <main className={`mx-auto animate-rise p-4 ${me && ['manager', 'supervisor', 'front_desk', 'admin'].includes(me.role) ? 'max-w-5xl' : 'max-w-md'}`}>{screen}</main>
+      <main className={`mx-auto animate-rise p-4 sm:p-6 ${me && ['manager', 'supervisor', 'front_desk', 'admin'].includes(me.role) ? 'max-w-6xl' : 'max-w-md'}`}>{screen}</main>
     </>
   )
 }

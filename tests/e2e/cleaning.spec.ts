@@ -95,6 +95,13 @@ test('checkout → clean → fail → clean again → pass → ready', async ({ 
   await expect(card).toContainText(/Vacant · Dirty/, { timeout: 15_000 })
   await expect(card).toContainText(/Given to a cleaner · Cleaner A\d+/, { timeout: 15_000 })
   const cleaner = (await card.textContent())!.match(/Cleaner A\d+/)![0]
+  // Filter buttons: "Clean" hides our now-dirty room, "All" brings it back.
+  const show = page.getByRole('group', { name: 'Show rooms' })
+  await show.getByRole('button', { name: /^Clean \d+$/ }).click()
+  await expect(show.getByRole('button', { name: /^Clean/ })).toHaveAttribute('aria-pressed', 'true')
+  await expect(card).toHaveCount(0)
+  await show.getByRole('button', { name: /^All \d+$/ }).click()
+  await expect(card).toContainText('Vacant · Dirty')
   await shot(page, info, '2-manager-assigned')
   await logOut(page)
 
