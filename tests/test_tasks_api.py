@@ -31,7 +31,7 @@ def work():
 @pytest.fixture
 def h(hotel):  # noqa: F811
     """The test_auth hotel plus: the staff user as a cleaner with a shift today, readiness rules
-    (R2 photos off: not gathered in the POC), and two occupied rooms (101 VIP, 102)."""
+    (R2 photos off; tests/test_photos.py covers photos), and two occupied rooms (101 VIP, 102)."""
     with owner().begin() as c:
         s = add(c, "staff", hotel_id=hotel["id"], user_id=hotel["staff"], display_name="Fake staff", staff_kind="cleaner",
                 max_credits_per_shift=8)  # fmt: skip
@@ -225,9 +225,9 @@ def waiting(sup):
 
 
 def test_fail_is_the_way_out_after_not_ready_and_after_ready(h):
-    with owner().begin() as c:  # R2 (photos) on: never gathered in the POC, so a passed room stays Not ready
+    tid = clean_once(h, "102")  # Finish with R2 off: no photos taken
+    with owner().begin() as c:  # R2 (photos) switched on after Finish: no photos, so a passed room stays Not ready
         add_rules(c, h["id"], 2, ALL_ON)
-    tid = clean_once(h, "102")
     sup, me = login(h["supervisor"]), cleaner(h)
     assert waiting(sup) == [("102", False)]
     assert sup.post(f"{API}/tasks/{tid}/pass").status_code == 204

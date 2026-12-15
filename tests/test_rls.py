@@ -11,7 +11,7 @@ from db import engine, hotel_tx, set_hotel
 from tests.conftest import owner
 
 TABLES = ("hotels", "roles", "users", "staff", "shifts", "audit_log", "rooms", "events_outbox", "jobs", "agent_runs", "room_status_history",
-          "readiness_rule_sets", "tasks")
+          "readiness_rule_sets", "tasks", "photos", "ai_calls")
 
 
 def add(c, table, **cols):
@@ -41,7 +41,9 @@ def two_hotels():
                 from_occupancy="vacant", to_occupancy="vacant", changed_by_type="user", changed_by="test", reason="test")  # fmt: skip
             add(c, "readiness_rule_sets", hotel_id=h, version=1,
                 rules='{"R1": true, "R2": true, "R3": true, "R4": true, "R5": true, "R6": true}')  # fmt: skip
-            add(c, "tasks", hotel_id=h, room_id=rm, staff_id=s)
+            t = add(c, "tasks", hotel_id=h, room_id=rm, staff_id=s)
+            add(c, "photos", hotel_id=h, task_id=t, slot="bed", sha256="0" * 64)
+            add(c, "ai_calls", hotel_id=h, agent="agent:#3", model="claude-opus-5-5", mode="fake", status="ok", ms=0)
             ids.append(h)
     return ids
 

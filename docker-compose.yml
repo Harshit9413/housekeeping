@@ -38,6 +38,8 @@ services:
       PGPASSWORD: ${HK_APP_PASSWORD:?add HK_APP_PASSWORD to .env}
       PGDATABASE: ${POSTGRES_DB}
       SESSION_SECRET: ${SESSION_SECRET:-}
+    volumes:
+      - photos-data:/data/photos  # AI photo check: room photos, shared with the worker
     ports:
       - "127.0.0.1:8000:8000"
     depends_on:
@@ -54,6 +56,10 @@ services:
       PGUSER: hk_app
       PGPASSWORD: ${HK_APP_PASSWORD:?add HK_APP_PASSWORD to .env}
       PGDATABASE: ${POSTGRES_DB}
+      # fake (default): no AI call. live: runs the claude command, which is NOT in this image (see worker/ai_gateway.py).
+      HK_AI_MODE: ${HK_AI_MODE:-fake}
+    volumes:
+      - photos-data:/data/photos
     depends_on:
       migrate:
         condition: service_completed_successfully
@@ -67,3 +73,4 @@ services:
 
 volumes:
   db-data:
+  photos-data:

@@ -1,5 +1,5 @@
 # Thin targets only: each calls Docker Compose or one script.
-.PHONY: up down test seed check e2e
+.PHONY: up down test seed check e2e worker-live
 
 up:
 	test -f .env || { cp .env.example .env && sed -i "s/^SESSION_SECRET=.*/SESSION_SECRET=$$(python3 -c 'import secrets; print(secrets.token_hex(32))')/" .env; }
@@ -20,3 +20,9 @@ e2e:
 
 seed:
 	docker compose run --rm --build migrate sh -c "alembic upgrade head && python -m db.seed"
+
+# AI photo check in live mode: the worker runs here, not in Docker, so it uses this machine's claude login.
+# Needs docker-compose.override.yml (db on 127.0.0.1:55432, photos in ./photos-data). Each checked room costs money.
+worker-live:
+	. ./.env && PGHOST=127.0.0.1 PGPORT=55432 PGUSER=hk_app PGPASSWORD="$$HK_APP_PASSWORD" PGDATABASE="$$POSTGRES_DB" \
+	HK_AI_MODE=live HK_PHOTO_DIR="$$PWD/photos-data" uv run python -m worker

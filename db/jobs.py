@@ -21,15 +21,15 @@ def add_job(c: Connection, hotel_id, kind: str, payload: dict, by: str) -> None:
     )  # fmt: skip
 
 
-def run_one(handlers: dict) -> bool:
-    """Run the oldest pending job of any hotel. False when nothing is pending.
+def run_one(handlers: dict, kinds: list[str] | None = None) -> bool:
+    """Run the oldest pending job of any hotel (only of these kinds, if given). False when nothing is pending.
 
     handlers maps a job kind to fn(c, hotel_id, payload). The handler runs inside the job's hotel wall.
     Success = done. Error or unknown kind = failed, and the handler's changes are undone.
     If the worker dies mid-job, the whole step rolls back and the job stays pending.
     """
     with engine().begin() as c:
-        row = c.execute(text("SELECT id, hotel_id FROM next_job()")).first()
+        row = c.execute(text("SELECT id, hotel_id FROM next_job(:k)"), {"k": kinds}).first()
         if row is None:
             return False
         job_id, hotel_id = row

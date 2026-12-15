@@ -82,7 +82,7 @@ def test_each_rule_failing_alone_is_named():
         "R3": (OK, (), "clean", {}),  # no inspection
         "R4": (OK, ("repair_requested",), "clean", {}),
         "R5": (OK, (), "out_of_order", {}),
-        "R2": (OK, (), "clean", {"R2": True}),  # photos are not gathered in Phase 2: R2 on is never ready
+        "R2": (OK, (), "clean", {"R2": True}),  # R2 on and no photos_ok in cleaning_done: never ready
     }
     for rule, (done, before, cond, rules) in cases.items():
         h, r = hotel(cond, **rules)

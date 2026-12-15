@@ -10,7 +10,7 @@ from sqlalchemy import text
 from sqlalchemy.exc import SQLAlchemyError
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
-from api import admin, auth, logs, tasks
+from api import admin, auth, logs, photos, tasks
 from db import engine
 
 logs.setup()
@@ -20,6 +20,7 @@ app = FastAPI(title="Housekeeping Platform API")
 app.include_router(auth.router)
 app.include_router(tasks.router)
 app.include_router(admin.router)
+app.include_router(photos.router)
 
 
 def error(status: int, code: str, message: str, details: dict | None = None) -> JSONResponse:
@@ -44,7 +45,7 @@ async def bad_input(request: Request, exc: RequestValidationError):
     return error(400, "BAD_INPUT", "Some fields are wrong.", {"errors": errors})
 
 
-MAX_BODY = 64 * 1024  # no route takes more; photos are not uploaded yet
+MAX_BODY = 64 * 1024  # no route takes more, except the photo upload (photos.MAX_PHOTO)
 HEADERS = {
     "X-Content-Type-Options": "nosniff",
     "Content-Security-Policy": "default-src 'none'; frame-ancestors 'none'",  # the API only sends JSON
@@ -63,7 +64,9 @@ async def guard(request: Request, call_next):
     ):
         response = error(403, "CROSS_SITE", "This action must come from the app itself.")
     # ponytail: Content-Length only; a chunked body without it gets through. Cap at the proxy for that.
-    elif int(request.headers.get("content-length") or 0) > MAX_BODY:
+    elif int(request.headers.get("content-length") or 0) > (
+        photos.MAX_PHOTO if request.method == "PUT" and "/photos/" in request.url.path else MAX_BODY
+    ):
         response = error(413, "TOO_BIG", "The request is too big.")
     else:
         response = await call_next(request)

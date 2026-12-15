@@ -5,6 +5,7 @@ Migrations run as the table owner. The app code under test logs in as hk_app, so
 """
 
 import os
+import tempfile
 from functools import cache
 from pathlib import Path
 
@@ -33,7 +34,7 @@ def alembic_cfg() -> Config:
 def database(alembic_cfg):
     with PostgresContainer("pgvector/pgvector:0.8.7-pg18", driver="psycopg") as pg:
         url = pg.get_connection_url()
-        os.environ |= {"MIGRATE_DATABASE_URL": url, "HK_APP_PASSWORD": APP_PASSWORD}
+        os.environ |= {"MIGRATE_DATABASE_URL": url, "HK_APP_PASSWORD": APP_PASSWORD, "HK_PHOTO_DIR": tempfile.mkdtemp()}
         command.upgrade(alembic_cfg, "head")
         app = make_url(url).set(username="hk_app", password=APP_PASSWORD)
         os.environ["DATABASE_URL"] = app.render_as_string(hide_password=False)

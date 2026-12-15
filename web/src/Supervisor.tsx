@@ -1,13 +1,18 @@
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { api, errorKey } from './api'
+import { SLOTS } from './Cleaner'
 import { Alert, big, CHIP, Done, FlagOff, Flags, RoomBoard, Skeleton, TONE, useLoad, usePending, type RoomFlags } from './ui'
 
-type Waiting = RoomFlags & { id: string; number: string; floor: number; cleaner: string; priority_reason: string | null; passed: boolean }
+/** Agent #3's output: checked (6 checks), missing_photo, or ai_error (verdict null). */
+type Ai = { outcome: 'checked' | 'missing_photo' | 'ai_error'; verdict: 'PASS' | 'FAIL' | 'UNVERIFIABLE' | null; missing?: string[]
+  checks?: { checklist_item: string; result: string; explanation?: string; corrective_action?: string }[] }
+type Waiting = RoomFlags & { id: string; number: string; floor: number; cleaner: string; priority_reason: string | null; passed: boolean
+  photos?: Record<string, string> | null; ai?: Ai | null }
 // A passed room can come back (still Not ready, ISS-046): a new card, so the old "pending" mark must not hide it.
 const key = (r: Waiting) => `${r.id}:${r.passed}`
 
-/** P3-T09 + P3-T18: rooms waiting for inspection (refreshes every 10 s), and Pass / Fail. A person decides, no AI. */
+/** P3-T09 + P3-T18: rooms waiting for inspection (refreshes every 10 s), and Pass / Fail. A person decides; the photo check only advises. */
 export default function Supervisor() {
   const { t } = useTranslation()
   const { data, error, load } = useLoad<Waiting[]>('/inspections')
@@ -15,6 +20,7 @@ export default function Supervisor() {
   const [msg, setMsg] = useState('')
   const [err, setErr] = useState('')
   const [busy, setBusy] = useState(false)
+  const [reason, setReason] = useState<Record<string, string>>({})
 
   async function decide(r: Waiting, passed: boolean) {
     if (busy) return
@@ -22,7 +28,7 @@ export default function Supervisor() {
     setErr('')
     setMsg('')
     try {
-      await api(`/tasks/${r.id}/${passed ? 'pass' : 'fail'}`, {})
+      await api(`/tasks/${r.id}/${passed ? 'pass' : 'fail'}`, passed && reason[r.id]?.trim() ? { reason: reason[r.id].trim() } : {})
       add(key(r))
       setMsg(t(passed ? 'inspect.passed' : 'inspect.failed', { number: r.number, cleaner: r.cleaner }))
       setTimeout(load, 2000) // the worker needs about a second to move the room
@@ -51,6 +57,16 @@ export default function Supervisor() {
             <p className="text-xl font-extrabold">{t('room', { number: r.number })}</p>
             <p className="text-slate-700">{t('inspect.cleanedBy', { name: r.cleaner })}</p>
             <Flags room={r} />
+            {r.photos && Object.keys(r.photos).length > 0 && <PhotoRow r={r} />}
+            {r.ai && <Advice ai={r.ai} />}
+            {!r.ai && r.photos && Object.keys(r.photos).length > 0 && <p aria-live="polite" className="rounded-lg bg-slate-100 px-2 py-1 font-semibold text-slate-700">⏳ {t('ai.running')}</p>}
+            {!r.passed && r.ai?.verdict === 'FAIL' && (
+              <label className="block text-sm font-semibold text-slate-700">
+                {t('ai.reason')}
+                <input className="field" maxLength={200} value={reason[r.id] ?? ''} aria-label={t('ai.reasonRoom', { number: r.number })}
+                       onChange={(e) => setReason({ ...reason, [r.id]: e.target.value })} />
+              </label>
+            )}
             {r.passed && <p id={`note-${r.id}`} className="rounded-lg bg-amber-50 px-2 py-1 font-semibold text-amber-900">{t('inspect.notReady')}</p>}
             <div className="grid grid-cols-2 gap-3">
               {!r.passed && <button className={`${big} btn-go`} aria-disabled={busy} onClick={() => decide(r, true)}
@@ -65,6 +81,52 @@ export default function Supervisor() {
     </section>
     <RoomChanges />
     </>
+  )
+}
+
+/** The cleaner's photos of this round, small; a tap opens one full size in a new tab. */
+function PhotoRow({ r }: { r: Waiting }) {
+  const { t } = useTranslation()
+  return (
+    <ul className="grid grid-cols-5 gap-1">
+      {SLOTS.filter((s) => r.photos?.[s]).map((s) => {
+        const slot = t(`photos.slots.${s}`)
+        return (
+          <li key={s}>
+            <a href={`/api/v1/photos/${r.photos![s]}`} target="_blank" rel="noopener" className="block rounded-lg focus-visible:ring-4 focus-visible:ring-indigo-300"
+               aria-label={t('photos.open', { slot, number: r.number })}>
+              <img src={`/api/v1/photos/${r.photos![s]}`} alt={t('photos.photoOf', { slot, number: r.number })} loading="lazy"
+                   className="aspect-square w-full rounded-lg object-cover ring-1 ring-slate-300" />
+            </a>
+          </li>
+        )
+      })}
+    </ul>
+  )
+}
+
+const VERDICT: Record<string, string> = { PASS: 'bg-emerald-50 text-emerald-900 ring-emerald-400', FAIL: 'bg-red-50 text-red-900 ring-red-400' }
+/** Agent #3's summary in words (never colour alone). Advice only: it never blocks Pass or Fail. */
+function Advice({ ai }: { ai: Ai }) {
+  const { t } = useTranslation()
+  const v = ai.verdict ?? 'UNVERIFIABLE'
+  const bad = ai.checks?.filter((c) => c.result !== 'PASS') ?? []
+  return (
+    <div className={`rounded-lg px-2 py-1 ring-1 ${VERDICT[v] ?? 'bg-amber-50 text-amber-900 ring-amber-400'}`}>
+      <p className="text-sm">{t('ai.title')}</p>
+      <p className="font-bold">{v === 'PASS' ? '✓' : '⚠'} {ai.outcome === 'ai_error' ? t('ai.error') : t(`ai.${v}`)}</p>
+      {ai.missing?.length ? <p className="text-sm">{t('ai.missing', { list: ai.missing.map((s) => t(`photos.slots.${s}`, s)).join(', ') })}</p> : null}
+      {bad.length ? (
+        <ul className="list-disc pl-5 text-sm">
+          {bad.map((c) => (
+            <li key={c.checklist_item}>
+              {t(`ai.items.${c.checklist_item}`, c.checklist_item)} ({t(`ai.${c.result}`, c.result)}){c.explanation ? `: ${c.explanation}` : ''}
+              {c.corrective_action ? ` ${c.corrective_action}` : ''}
+            </li>
+          ))}
+        </ul>
+      ) : null}
+    </div>
   )
 }
 

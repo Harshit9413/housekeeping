@@ -11,7 +11,9 @@ type Task = RoomFlags & {
   priority_reason: string | null
   cleaning_type: string
 }
-type Detail = Task & { room_id: string; occupancy: string; checklist: { id: string; must: boolean }[] }
+// photos / photos_needed: from the AI photo check backend; old servers leave them out (then photos show, never block).
+type Detail = Task & { room_id: string; occupancy: string; checklist: { id: string; must: boolean }[]; photos?: Record<string, string>; photos_needed?: boolean }
+export const SLOTS = ['bed', 'bathroom', 'mirror', 'floor', 'overview'] as const
 
 /** E-01 My rooms and E-02 Room / checklist (UI_SPEC §6). Two pages, one shown at a time. */
 export default function Cleaner() {
@@ -146,6 +148,7 @@ function Room({ id, onBack }: { id: string; onBack: (msg: string) => void }) {
               <span>{t('cleaner.restocked')}</span>
             </label>
           </fieldset>
+          {data.photos_needed !== false && <Photos id={id} cleaning={cleaning} saved={data.photos ?? {}} onSent={() => setErr('')} />}
           <button className={`${big} min-h-16 w-full text-2xl ${cleaning ? 'btn-go' : 'btn-primary'}`}
                   aria-disabled={busy} onClick={act}>
             {cleaning ? t('cleaner.finish') : t('cleaner.start')}
@@ -161,5 +164,56 @@ function Room({ id, onBack }: { id: string; onBack: (msg: string) => void }) {
         </>
       )}
     </section>
+  )
+}
+
+/** AI photo check: one photo per slot while cleaning. The back camera opens; each photo is sent at once (a new one replaces it). */
+function Photos({ id, cleaning, saved, onSent }: { id: string; cleaning: boolean; saved: Record<string, string>; onSent: () => void }) {
+  const { t } = useTranslation()
+  const [mine, setMine] = useState<Record<string, string>>({}) // slot -> local preview, this visit only (cleaners cannot load photos back)
+  const [sending, setSending] = useState('')
+  const [err, setErr] = useState('')
+  const taken = (s: string) => s in mine || s in saved
+  async function send(slot: string, file: File | undefined) {
+    if (!file || sending) return
+    setSending(slot)
+    setErr('')
+    try {
+      await api(`/tasks/${id}/photos/${slot}`, file)
+      setMine((m) => { if (m[slot]) URL.revokeObjectURL(m[slot]); return { ...m, [slot]: URL.createObjectURL(file) } })
+      onSent() // an old "take every photo" warning is out of date now
+    } catch (e) {
+      setErr(errorKey(e))
+    } finally {
+      setSending('')
+    }
+  }
+  const done = SLOTS.filter(taken).length
+  return (
+    <fieldset className="card space-y-2">
+      <legend className="mb-2 text-lg font-bold">{t('photos.title')}</legend>
+      <p className="text-slate-700">{cleaning ? t('photos.hint') : t('photos.startFirst')}</p>
+      <p className="font-semibold" role="status">{t('photos.count', { done, total: SLOTS.length })}</p>
+      <Alert text={err} />
+      <ul className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+        {SLOTS.map((s) => {
+          const name = t(`photos.slots.${s}`)
+          return (
+            <li key={s}>
+              {/* the label is the 48 dp button; the real file input is hidden but still reachable by keyboard */}
+              <label className={`flex min-h-24 cursor-pointer flex-col items-center justify-center gap-1 rounded-xl border-2 p-2 text-center font-semibold has-focus-visible:ring-4 has-focus-visible:ring-indigo-300 has-disabled:cursor-default has-disabled:opacity-60 ${taken(s) ? 'border-emerald-400 bg-emerald-50' : 'border-dashed border-slate-400 bg-white/85'}`}>
+                <input type="file" accept="image/*" capture="environment" className="sr-only" disabled={!cleaning || !!sending}
+                       aria-label={t(taken(s) ? 'photos.retake' : 'photos.take', { slot: name })}
+                       onChange={(e) => { send(s, e.target.files?.[0]); e.target.value = '' }} />
+                {mine[s] ? <img src={mine[s]} alt="" className="h-16 w-full rounded-lg object-cover" />
+                         : <span aria-hidden className="text-2xl">📷</span>}
+                <span>{name}</span>
+                <span className="text-sm">{sending === s ? t('photos.sending') : taken(s) ? `✓ ${t('photos.taken')}` : ''}</span>
+              </label>
+            </li>
+          )
+        })}
+      </ul>
+    </fieldset>
   )
 }

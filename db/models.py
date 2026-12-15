@@ -5,6 +5,7 @@ Hotel separation with row-level security comes in P1-T06.
 
 import uuid
 from datetime import date, datetime
+from decimal import Decimal
 
 from sqlalchemy import (
     CheckConstraint,
@@ -14,6 +15,7 @@ from sqlalchemy import (
     ForeignKeyConstraint,
     Index,
     MetaData,
+    Numeric,
     UniqueConstraint,
     func,
     text,
@@ -278,6 +280,7 @@ class Task(HotelOwned, Base):
         CheckConstraint(one_of("status", ("pending", "assigned", "cleaning", "inspecting", "ready", "not_ready")), name="status"),
         # One open task per room (migration 0010).
         Index("uq_tasks_one_open_per_room", "hotel_id", "room_id", unique=True, postgresql_where=text("status <> 'ready'")),
+        UniqueConstraint("hotel_id", "id"),  # target for same-hotel foreign keys (photos, 0015)
     )
 
 
@@ -333,4 +336,40 @@ class AgentRun(HotelOwned, Base):
         UniqueConstraint("hotel_id", "agent_name", "input_event_id"),  # the same agent never runs twice on one event
         CheckConstraint(one_of("status", ("ok", "needs_review", "error")), name="status"),
         CheckConstraint("agent_name <> ''", name="not_empty"),
+    )
+
+
+class Photo(HotelOwned, Base):
+    """AI photo check (0015): one add-only row per uploaded photo. The file is PHOTO_DIR/<id>.jpg (db/photos.py)."""
+
+    __tablename__ = "photos"
+
+    task_id: Mapped[uuid.UUID]
+    slot: Mapped[str]
+    sha256: Mapped[str]
+
+    __table_args__ = (
+        ForeignKeyConstraint(["hotel_id", "task_id"], ["tasks.hotel_id", "tasks.id"]),
+        CheckConstraint(one_of("slot", ("bed", "bathroom", "mirror", "floor", "overview")), name="slot"),
+    )
+
+
+class AiCall(HotelOwned, Base):
+    """AI photo check (0015): one add-only row per AI call. Never the prompt or the answer text."""
+
+    __tablename__ = "ai_calls"
+
+    agent: Mapped[str]  # for example agent:#3
+    model: Mapped[str]
+    mode: Mapped[str]  # fake / live
+    status: Mapped[str]  # ok / error
+    tokens_in: Mapped[int | None]
+    tokens_out: Mapped[int | None]
+    cost_usd: Mapped[Decimal | None] = mapped_column(Numeric(10, 6))
+    ms: Mapped[int]
+    error: Mapped[str | None]  # a short code, never a message
+
+    __table_args__ = (
+        CheckConstraint(one_of("mode", ("fake", "live")), name="mode"),
+        CheckConstraint(one_of("status", ("ok", "error")), name="status"),
     )

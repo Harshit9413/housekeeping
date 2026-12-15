@@ -1,8 +1,8 @@
 """Agent #4 Room Readiness (P2-T13). The ONLY code that sets a task to Ready (safety rule 3). Code only, no AI.
 
 Facts come from events (D-025): only events after the room's newest checkout count, only the newest
-cleaning_done, and only an inspection newer than that cleaning_done. R2 (photos) is not gathered in
-Phase 2, so a hotel with R2 on is never ready (safe). Must run LAST in a route: app.agent stays set.
+cleaning_done, and only an inspection newer than that cleaning_done. R2 (photos) = the Finish had every photo
+(photos_ok, set by the API); the AI photo check only advises and is not a fact here. Must run LAST in a route: app.agent stays set.
 ponytail: R4 is one open/closed switch per room; per-issue repairs come with agent #6.
 """
 
@@ -47,6 +47,7 @@ def run(c, hotel_id, ev):
     cond = c.execute(text("SELECT condition FROM rooms WHERE hotel_id = :h AND id = :r"), h).scalar_one()
     facts = {
         "R1": (done or {}).get("checklist_ok"),
+        "R2": (done or {}).get("photos_ok"),
         "R3": inspection == "inspection_passed",
         "R4": not repair_open,
         "R5": cond not in ("out_of_order", "out_of_service"),

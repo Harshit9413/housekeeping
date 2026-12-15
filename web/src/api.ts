@@ -14,13 +14,15 @@ export class ApiError extends Error {
   }
 }
 
+/** GET without a body, POST with JSON, PUT with a photo (a File / Blob is sent as it is). */
 export async function api<T>(path: string, body?: unknown): Promise<T> {
+  const file = body instanceof Blob
   let res: Response
   try {
     res = await fetch(`/api/v1${path}`, {
-      method: body === undefined ? 'GET' : 'POST',
-      headers: body === undefined ? {} : { 'Content-Type': 'application/json' },
-      body: body === undefined ? undefined : JSON.stringify(body),
+      method: body === undefined ? 'GET' : file ? 'PUT' : 'POST',
+      headers: body === undefined ? {} : { 'Content-Type': file ? body.type || 'image/jpeg' : 'application/json' },
+      body: body === undefined ? undefined : file ? body : JSON.stringify(body),
       credentials: 'same-origin',
     })
   } catch {
@@ -34,7 +36,8 @@ export async function api<T>(path: string, body?: unknown): Promise<T> {
 }
 
 const KNOWN = ['INVALID_LOGIN', 'INVALID_PIN', 'PIN_LOCKED', 'BAD_INPUT', 'NETWORK', 'NOT_FOUND', 'WRONG_STEP', 'CHECKLIST_OPEN', 'ALREADY_INSPECTED', 'ALREADY_VACANT', 'RESTOCK_OPEN',
-  'NOTHING_TO_RUSH', 'ALREADY_RUSHED', 'BAD_TIME_ZONE', 'EMAIL_TAKEN', 'NOT_YOURSELF', 'ROLE_GROUP', 'ROOM_NUMBER_TAKEN', 'TRY_AGAIN', 'WRONG_STATE', 'FORBIDDEN', 'CROSS_SITE']
+  'NOTHING_TO_RUSH', 'ALREADY_RUSHED', 'BAD_TIME_ZONE', 'EMAIL_TAKEN', 'NOT_YOURSELF', 'ROLE_GROUP', 'ROOM_NUMBER_TAKEN', 'TRY_AGAIN', 'WRONG_STATE', 'FORBIDDEN', 'CROSS_SITE',
+  'PHOTOS_MISSING', 'REASON_NEEDED', 'BAD_PHOTO', 'TOO_BIG', 'SAME_PHOTO', 'TOO_MANY_PHOTOS']
 
 /** i18n key for an error; anything unexpected shows the plain "something went wrong". */
 export const errorKey = (e: unknown) =>

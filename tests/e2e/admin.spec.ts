@@ -2,8 +2,7 @@ import { expect, test, type Page, type TestInfo } from '@playwright/test'
 import { logIn, noSeriousAxe } from './helpers'
 
 // Admin setup screen on the real app, at desktop and phone size. Each screen size uses its own new user and room.
-// The readiness-rule switches are only looked at here: flipping them would change cleaning.spec's run at the same time
-// (pytest tests/test_admin.py flips them).
+// The readiness-rule switches are only looked at here (photos.spec flips R2 and puts it back; pytest tests/test_admin.py flips them).
 const said = (page: Page) => page.getByRole('status').filter({ hasText: /\S/ })
 
 async function shot(page: Page, info: TestInfo, name: string) {
@@ -90,9 +89,9 @@ test('admin sets up the hotel, users, rooms, and sees rules and checklist', asyn
   await expect(page.getByRole('alert').filter({ hasText: 'This hotel already has a room with this number.' })).toBeVisible()
   await shot(page, info, '3-rooms')
 
-  // Rules: the seed's version 2 has R2 (photos) off and R3 (inspection) on.
+  // Rules: R2 (photos) off and R3 (inspection) on, as the seed made them (photos.spec turns R2 on and off: a new version each time).
   await part('Readiness rules').click()
-  await expect(page.getByText('Rules version 2')).toBeVisible()
+  await expect(page.getByText(/^Rules version \d+$/)).toBeVisible()
   await expect(page.getByRole('switch', { name: 'Turn R2 on' })).toHaveAttribute('aria-checked', 'false')
   await expect(page.getByRole('switch', { name: 'Turn R3 off' })).toHaveAttribute('aria-checked', 'true')
   await shot(page, info, '4-rules')

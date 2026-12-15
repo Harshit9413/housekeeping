@@ -8,5 +8,5 @@ COPY api api
 COPY worker worker
 COPY db db
 ENV PATH=/app/.venv/bin:$PATH
-RUN useradd --create-home --uid 10001 app
+RUN useradd --create-home --uid 10001 app && mkdir -p /data/photos && chown app /data/photos
 USER app

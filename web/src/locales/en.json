@@ -68,7 +68,13 @@
     "FORBIDDEN": "Your role cannot do this.",
     "CROSS_SITE": "Please reload the page and try again.",
     "UNKNOWN": "Something went wrong. Try again.",
-    "WRONG_STATE": "This room cannot change that way now. The list updates in a few seconds."
+    "WRONG_STATE": "This room cannot change that way now. The list updates in a few seconds.",
+    "PHOTOS_MISSING": "Take every photo first.",
+    "REASON_NEEDED": "The photo check found a problem. Write why the room passes.",
+    "BAD_PHOTO": "This photo cannot be read. Take it again.",
+    "TOO_BIG": "The photo is too big. Take it again.",
+    "SAME_PHOTO": "This is the same photo as another one. Take a new photo.",
+    "TOO_MANY_PHOTOS": "Too many photos for this room. Ask your supervisor."
   },
   "room": "Room {{number}}",
   "flags": {
@@ -246,7 +252,7 @@
       "version": "Rules version {{version}}",
       "always": "Always on: the guest has left, the cleaning is done, the restock is done, and the room has no open problem.",
       "R2": "R2: photos of the cleaned room",
-      "R2note": "Photos are not built yet. While R2 is on, no room can become Ready.",
+      "R2note": "While R2 is on, cleaners take 5 photos of each room before Finish.",
       "R3": "R3: a supervisor inspection passed",
       "on": "On",
       "off": "Off",
@@ -270,5 +276,43 @@
     "out_of_order": "Out of order",
     "out_of_service": "Out of service",
     "back_in_service": "Back in service (needs cleaning)"
+  },
+  "photos": {
+    "title": "Photos",
+    "hint": "Take one photo of each. Tap again to take it again.",
+    "startFirst": "Press Start, then take the photos.",
+    "take": "Take photo: {{slot}}",
+    "retake": "Take again: {{slot}}",
+    "sending": "Sending…",
+    "taken": "Taken",
+    "count": "{{done}} of {{total}} photos taken",
+    "photoOf": "{{slot}} photo, room {{number}}",
+    "open": "Open the {{slot}} photo of room {{number}} full size",
+    "slots": {
+      "bed": "Bed",
+      "bathroom": "Bathroom",
+      "mirror": "Mirror",
+      "floor": "Floor",
+      "overview": "Whole room"
+    }
+  },
+  "ai": {
+    "title": "AI summary (advice only, you decide)",
+    "running": "AI check running… (refreshes by itself)",
+    "PASS": "Looks fine",
+    "FAIL": "Found a problem",
+    "UNVERIFIABLE": "Not sure: look yourself",
+    "error": "Check the photos by eye",
+    "missing": "Photos missing: {{list}}",
+    "reason": "Why does the room pass?",
+    "reasonRoom": "Why does room {{number}} pass?",
+    "items": {
+      "bed": "Bed",
+      "bathroom": "Bathroom",
+      "towels": "Towels",
+      "floor": "Floor",
+      "bin": "Bin",
+      "dust": "Dust"
+    }
   }
 }

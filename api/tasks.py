@@ -1,7 +1,7 @@
 """P3-T20 (simple POC, D-025): the calls behind the cleaner, supervisor and manager screens. Code only, no AI.
 
 Cleaner (phone): my rooms, one room with its checklist, Start, Finish.
-Supervisor: rooms waiting for inspection, Pass, Fail (a person decides; no AI, P3-T18).
+Supervisor: rooms waiting for inspection, Pass, Fail. A person decides; the AI photo check (agent #3) only advises.
 Manager: every room with counts by condition, and "Guest checked out" (stands in for the PMS, owner's rule).
 Front desk (P3-T22): the same rooms without cleaner names, a ready time, and "Rush this room".
 A person's action is saved as an event; the Orchestrator then changes the room and runs agents #1 #2 #4.
@@ -19,6 +19,8 @@ from sqlalchemy import text
 from api.auth import Me, fail, require
 from db import hotel_tx
 from db.events import add_event
+from db.jobs import add_job
+from db.photos import SLOTS, current_photos
 from db.rooms import ARRIVAL
 
 router = APIRouter(prefix="/api/v1")
@@ -35,6 +37,10 @@ INSPECTORS = ("supervisor", "manager")
 # ponytail: the type follows the room now: guest still in = stayover, else departure.
 # pickup / deep clean come with a real cleaning_type column (DATA_MODEL, LATER).
 TYPE = "CASE WHEN r.occupancy = 'occupied' THEN 'stayover' ELSE 'departure' END AS cleaning_type"
+
+
+class PassIn(BaseModel):
+    reason: str = Field(default="", max_length=200)  # needed when the AI photo check said FAIL
 
 
 class FinishIn(BaseModel):
@@ -81,11 +87,13 @@ def my_done_today(me: Me = Depends(require("staff"))) -> dict:
 
 @router.get("/tasks/{task_id}")
 def one_room(task_id: uuid.UUID, me: Me = Depends(require("staff"))) -> dict:
-    """E-02: one of my rooms with the fixed checklist."""
+    """E-02: one of my rooms with the fixed checklist, the photos taken this round and whether Finish needs them."""
     with hotel_tx(me.hotel_id) as c:
         row = dict(my_task(c, me, task_id))
+        photos = current_photos(c, me.hotel_id, row["id"])
+        needed = c.execute(text(PHOTO_SETTINGS), {"h": me.hotel_id}).one().r2
     del row["version"]  # room_id stays: the phone needs it for POST /rooms/{id}/flags
-    return row | {"checklist": [{"id": i, "must": m} for i, m in CHECKLIST]}
+    return row | {"checklist": [{"id": i, "must": m} for i, m in CHECKLIST], "photos": photos, "photos_needed": needed}
 
 
 @router.post("/tasks/{task_id}/start", status_code=204)
@@ -110,19 +118,35 @@ def finish(task_id: uuid.UUID, body: FinishIn, me: Me = Depends(require("staff")
             raise fail(409, "WRONG_STEP", "Press Start first.")
         if MUST - done:
             raise fail(409, "CHECKLIST_OPEN", "Tick every must-do item first.")
+        h = c.execute(text(PHOTO_SETTINGS), {"h": me.hotel_id}).one()
+        photos = current_photos(c, me.hotel_id, t["id"])
+        if h.r2 and set(SLOTS) - set(photos):
+            raise fail(409, "PHOTOS_MISSING", "Take every photo first.")
         set_status(c, t["id"], "inspecting", me)
         # The room version goes up on every room change, so each cleaning round (after a Fail) gets its own key.
         add_event(c, me.hotel_id, "cleaning_done", f"{t['id']}:done:{t['version']}",
                   {"room_id": t["room_id"], "task_id": str(t["id"]), "checklist_ids": sorted(done),
-                   "checklist_ok": True, "restock_ok": body.restocked}, by=str(me.user_id))  # fmt: skip
+                   "checklist_ok": True, "restock_ok": body.restocked, "photos": photos,
+                   "photos_ok": set(photos) == set(SLOTS)}, by=str(me.user_id))  # fmt: skip
+        if h.ai:  # advice for the supervisor, in the background; it never sets a status (agent #3)
+            add_job(c, me.hotel_id, "photo.check", {"task_id": str(t["id"])}, by=str(me.user_id))
+
+
+# R2 (photos) counts as on when the hotel has a rule set and R2 is not switched off (same as rules.check_ready).
+# No rule set: no photos are asked for; agent #4 never makes such a room ready anyway.
+PHOTO_SETTINGS = ("SELECT coalesce(h.inspection_mode = 'ai', false) AS ai, coalesce((SELECT coalesce(s.rules->>'R2', 'true') <> 'false' "
+                  "FROM readiness_rule_sets s WHERE s.hotel_id = h.id ORDER BY s.version DESC LIMIT 1), false) AS r2 "
+                  "FROM hotels h WHERE h.id = :h")
 
 
 # ISS-046: only the room's newest task counts (an older task of the same room is never inspected again).
 NEWEST = "NOT EXISTS (SELECT 1 FROM tasks n WHERE n.hotel_id = t.hotel_id AND n.room_id = t.room_id AND n.id > t.id)"
 # The task's newest Finish: an inspection belongs to that cleaning (D-025).
-LAST_DONE = ("SELECT e.id, (e.payload->>'restock_ok')::boolean AS restock_ok FROM events_outbox e "
+LAST_DONE = ("SELECT e.id, (e.payload->>'restock_ok')::boolean AS restock_ok, e.payload->'photos' AS photos FROM events_outbox e "
              "WHERE e.hotel_id = t.hotel_id AND e.event_name = 'cleaning_done' AND e.payload->>'task_id' = t.id::text "
              "ORDER BY e.created_at DESC, e.id DESC LIMIT 1")
+# Agent #3's advice on that Finish (one run per Finish), or NULL while it runs or when the hotel has no AI check.
+AI = "(SELECT a.output FROM agent_runs a WHERE a.hotel_id = t.hotel_id AND a.agent_name = 'agent:#3' AND a.input_event_id = d.id)"
 
 
 @router.get("/inspections")
@@ -130,18 +154,18 @@ def to_inspect(me: Me = Depends(require(*INSPECTORS))) -> list[dict]:
     """S-03: rooms waiting for Pass or Fail (Clean, task open), and rooms passed but still Not ready (Fail only, ISS-046)."""
     with hotel_tx(me.hotel_id) as c:
         rows = c.execute(text(f"SELECT t.id, t.priority_reason, {ROOM}, s.display_name AS cleaner, "
-                              f"r.condition = 'inspected' AS passed FROM tasks t {JOIN}CROSS JOIN LATERAL ({LAST_DONE}) d "
+                              f"r.condition = 'inspected' AS passed, d.photos, {AI} AS ai FROM tasks t {JOIN}CROSS JOIN LATERAL ({LAST_DONE}) d "
                               f"WHERE {NEWEST} AND ((r.condition = 'clean' AND t.status <> 'ready') "
                               f"OR (r.condition = 'inspected' AND t.status = 'not_ready')) {ORDER}")).mappings()  # fmt: skip
         return [dict(r) for r in rows]
 
 
-def inspect(task_id, me: Me, passed: bool) -> None:
+def inspect(task_id, me: Me, passed: bool, reason: str = "") -> None:
     # Pass: a Clean room whose task is open. Fail: also a passed room, Ready or not (D-026 F-2: a Fail after Ready is rework).
     rule = "r.condition = 'clean' AND t.status <> 'ready'" if passed else "r.condition IN ('clean', 'inspected')"
     with hotel_tx(me.hotel_id) as c:
         # lock order r, t matches the worker (room first, then task), so the two cannot deadlock
-        t = c.execute(text("SELECT t.id, t.room_id, r.condition, d.id AS done_id, d.restock_ok FROM tasks t "
+        t = c.execute(text(f"SELECT t.id, t.room_id, r.condition, d.id AS done_id, d.restock_ok, {AI}->>'verdict' AS ai FROM tasks t "
                            f"JOIN rooms r ON r.hotel_id = t.hotel_id AND r.id = t.room_id CROSS JOIN LATERAL ({LAST_DONE}) d "
                            f"WHERE t.id = :t AND {rule} AND {NEWEST} FOR UPDATE OF r, t"), {"t": task_id}).first()  # fmt: skip
         if t is None:  # no such task, an old task, no Finish yet, or not waiting
@@ -149,17 +173,20 @@ def inspect(task_id, me: Me, passed: bool) -> None:
         # ISS-044 (owner): no Pass while restocking is open, or agent #4 (R6) would leave the room stuck at Not ready.
         if passed and t.restock_ok is not True:
             raise fail(409, "RESTOCK_OPEN", "Restocking is not done. Fail the room so the cleaner can restock.")
+        # The AI only advises: a person may Pass over an AI FAIL, but says why (kept in the event).
+        if passed and t.ai == "FAIL" and not reason.strip():
+            raise fail(409, "REASON_NEEDED", "The photo check found a problem. Say why the room passes.")
         # One Pass or Fail per cleaning; after a Pass, one more Fail (its own key) can still send the room back.
         name = "inspection_passed" if passed else "inspection_failed"
         key = "fail" if t.condition == "inspected" else "inspection"
-        if not add_event(c, me.hotel_id, name, f"{key}:{t.done_id}", {"room_id": t.room_id, "task_id": str(t.id)},
-                         by=str(me.user_id)):  # fmt: skip
+        payload = {"room_id": t.room_id, "task_id": str(t.id)} | ({"reason": reason.strip()} if reason.strip() else {})
+        if not add_event(c, me.hotel_id, name, f"{key}:{t.done_id}", payload, by=str(me.user_id)):
             raise fail(409, "ALREADY_INSPECTED", "This cleaning was already inspected.")
 
 
 @router.post("/tasks/{task_id}/pass", status_code=204)
-def pass_(task_id: uuid.UUID, me: Me = Depends(require(*INSPECTORS))) -> None:
-    inspect(task_id, me, True)
+def pass_(task_id: uuid.UUID, body: PassIn | None = None, me: Me = Depends(require(*INSPECTORS))) -> None:
+    inspect(task_id, me, True, body.reason if body else "")
 
 
 @router.post("/tasks/{task_id}/fail", status_code=204)
