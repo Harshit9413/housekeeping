@@ -85,8 +85,7 @@ Log in as **Supervisor A**. Under **Change a room**, find **room 115** (it shows
 ### Minute 14–15: Close
 - **Admin A** (optional, 30 seconds): **Setup parts** — users, rooms, readiness rules, the checklist.
   Do not change the readiness rules during the demo.
-- What this demo version does **not** do yet: talk to a real booking system (PMS), photos of the cleaned room,
-  AI checks, offline use on weak signal, a second language, more than one hotel on screen, stock and laundry,
+- What this demo version does **not** do yet: talk to a real booking system (PMS), offline use on weak signal, a second language, more than one hotel on screen, stock and laundry,
   staff reports, lost and found.
 
 ---
