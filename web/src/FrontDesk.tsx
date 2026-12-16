@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { api, errorKey } from './api'
+import LostFound from './LostFound'
 import { Alert, Arrival, Done, Flags, isReady, RoomBoard, Skeleton, TONE, useLoad, type RoomFlags } from './ui'
 
 type Row = RoomFlags & {
@@ -65,6 +66,7 @@ export default function FrontDesk() {
 
   const arrivals = data?.rooms.filter((r) => (r.occupancy === 'arrival_today' || r.arrival_at) && !isReady(r))
   return (
+    <>
     <section className="space-y-4">
       <Done text={msg} />
       <Alert text={error || err} />
@@ -86,5 +88,7 @@ export default function FrontDesk() {
       </div>
       {data && <RoomBoard rooms={data.rooms} card={card} />}
     </section>
+    <LostFound role="front_desk" />
+    </>
   )
 }

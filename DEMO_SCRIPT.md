@@ -85,8 +85,27 @@ Log in as **Supervisor A**. Under **Change a room**, find **room 115** (it shows
 ### Minute 14–15: Close
 - **Admin A** (optional, 30 seconds): **Setup parts** — users, rooms, readiness rules, the checklist.
   Do not change the readiness rules during the demo.
-- What this demo version does **not** do yet: talk to a real booking system (PMS), offline use on weak signal, a second language, more than one hotel on screen, stock and laundry,
-  staff reports, lost and found.
+- What this demo version does **not** do yet: talk to a real booking system (PMS), offline use on weak signal, a second language, more than one hotel on screen, stock and laundry.
+
+### Extra (about 4 minutes, if there is time): lost and found and the daily report
+1. As **Front Desk A**, under **Lost and found**, open **Log a found item**. Type *Blue umbrella*, kind **Other**,
+   where **Lobby**, kept at **Desk safe**, then **Save item**: *Item saved. Keep it until ...* (30 days; a valuable 90).
+   A cleaner can do the same on the phone with **Found an item** in their room.
+2. Open **A guest lost something**. Type *Blue umbrella*, kind **Other**, a booking reference (for example *BK-4471*),
+   then **Find matching items**. The umbrella shows under **Possible matches** with its points.
+   Say: *"Only the booking reference is kept. No guest name, and never a photo of an ID."*
+3. Press **Give back to a guest**, type the booking reference, tick **I checked the guest's ID**,
+   then **Ask manager to approve**. Say: *"One person cannot give an item away alone."*
+4. Log in as **Manager A**: the item shows **Approve return** and **Reject return**. Press **Approve return**.
+   The item moves to **Given back**. Say: *"If the manager asked for it themselves, they cannot approve it.
+   Another manager, or the admin in a one-manager hotel, does."* Open **Guest loss reports**: the umbrella
+   report is gone from the open list, because it was matched (a **Reject return** would put it back).
+   **Close report** ends one with no match.
+5. Still as **Manager A**, tap **Daily report** at the top of the page to open it: cleanings, inspections passed and failed, rooms set Ready,
+   late rooms and lost items, each with a **How:** line saying how it is counted, and a **Per cleaner** table.
+   Change **Day** to see another day. Below it, **Last 7 days** shows small bar charts (cleanings, pass rate,
+   checkout to Ready, late rooms) with the best and worst day. Today may be empty: pick a seeded day to see numbers.
+
 
 ---
 

@@ -10,7 +10,7 @@ from sqlalchemy import text
 from sqlalchemy.exc import SQLAlchemyError
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
-from api import admin, auth, logs, photos, tasks
+from api import admin, auth, logs, lost_found, photos, reports, tasks
 from db import engine
 
 logs.setup()
@@ -21,6 +21,8 @@ app.include_router(auth.router)
 app.include_router(tasks.router)
 app.include_router(admin.router)
 app.include_router(photos.router)
+app.include_router(lost_found.router)
+app.include_router(reports.router)
 
 
 def error(status: int, code: str, message: str, details: dict | None = None) -> JSONResponse:

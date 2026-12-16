@@ -11,7 +11,7 @@ from db import engine, hotel_tx, set_hotel
 from tests.conftest import owner
 
 TABLES = ("hotels", "roles", "users", "staff", "shifts", "audit_log", "rooms", "events_outbox", "jobs", "agent_runs", "room_status_history",
-          "readiness_rule_sets", "tasks", "photos", "ai_calls")
+          "readiness_rule_sets", "tasks", "photos", "ai_calls", "lost_items", "loss_reports")
 
 
 def add(c, table, **cols):
@@ -44,6 +44,9 @@ def two_hotels():
             t = add(c, "tasks", hotel_id=h, room_id=rm, staff_id=s)
             add(c, "photos", hotel_id=h, task_id=t, slot="bed", sha256="0" * 64)
             add(c, "ai_calls", hotel_id=h, agent="agent:#3", model="claude-opus-5-5", mode="fake", status="ok", ms=0)
+            li = add(c, "lost_items", hotel_id=h, room_id=rm, description="Black phone", category="electronics",
+                     hold_until="2027-01-15 00:00+00")  # fmt: skip
+            add(c, "loss_reports", hotel_id=h, description="Black phone", category="electronics", status="matched", lost_item_id=li)
             ids.append(h)
     return ids
 
@@ -134,3 +137,31 @@ def test_app_cannot_delete_a_room(two_hotels):
 def test_app_cannot_make_a_hotel():
     with pytest.raises(DBAPIError, match="permission denied"), engine().begin() as c:
         add(c, "hotels", name="Sneaky Hotel", time_zone="Asia/Kolkata")
+
+
+def test_lost_and_found_stays_inside_the_hotel(two_hotels):
+    """Lost & Found (0016): A cannot see, add into, change, re-link or delete B's items and reports."""
+    a, b = two_hotels
+    with owner().connect() as c:
+        b_item = c.execute(text("SELECT id FROM lost_items WHERE hotel_id = :b"), {"b": b}).scalar_one()
+    with hotel_tx(a) as c:
+        assert c.execute(text("UPDATE lost_items SET status = 'held' WHERE hotel_id = :b"), {"b": b}).rowcount == 0
+        assert c.execute(text("UPDATE loss_reports SET status = 'closed' WHERE hotel_id = :b"), {"b": b}).rowcount == 0
+    with pytest.raises(DBAPIError, match="row-level security"), hotel_tx(a) as c:
+        add(c, "lost_items", hotel_id=b, place="lobby", description="Ring", category="jewellery", hold_until="2027-03-15 00:00+00")
+    with pytest.raises(DBAPIError, match="row-level security"), hotel_tx(a) as c:
+        add(c, "loss_reports", hotel_id=b, description="Ring", category="jewellery")
+    with pytest.raises(DBAPIError, match="fk_loss_reports_hotel_id_lost_item_id"), hotel_tx(a) as c:
+        c.execute(text("UPDATE loss_reports SET status = 'matched', lost_item_id = :i"), {"i": b_item})
+    with pytest.raises(DBAPIError, match="fk_photos_hotel_id_lost_item_id"), hotel_tx(a) as c:
+        add(c, "photos", hotel_id=a, lost_item_id=b_item, slot="item", sha256="0" * 64)
+
+
+@pytest.mark.parametrize("sql", ["DELETE FROM lost_items", "DELETE FROM loss_reports",
+                                 "UPDATE lost_items SET description = 'x'", "UPDATE lost_items SET hold_until = now()",
+                                 "UPDATE lost_items SET valuable = true", "UPDATE loss_reports SET description = 'x'"])
+def test_app_cannot_delete_lost_and_found_or_change_what_was_found(two_hotels, sql):
+    """Rows are kept for the record; what was found and its hold date are fixed once written."""
+    a, _ = two_hotels
+    with pytest.raises(DBAPIError, match="permission denied"), hotel_tx(a) as c:
+        c.execute(text(sql))

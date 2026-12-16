@@ -2,6 +2,8 @@ import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { api, errorKey } from './api'
 import { SLOTS } from './Cleaner'
+import DailyReport from './DailyReport'
+import LostFound from './LostFound'
 import { Alert, big, CHIP, Done, FlagOff, Flags, RoomBoard, Skeleton, TONE, useLoad, usePending, type RoomFlags } from './ui'
 
 /** Agent #3's output: checked (6 checks), missing_photo, or ai_error (verdict null). */
@@ -42,6 +44,7 @@ export default function Supervisor() {
   const rows = data?.filter((r) => !pending.includes(key(r)))
   return (
     <>
+    <DailyReport />
     <section className="space-y-3">
       <div className="flex flex-wrap items-end justify-between gap-2">
         <h2 className="heading text-2xl font-extrabold">{t('inspect.title')}</h2>
@@ -80,6 +83,7 @@ export default function Supervisor() {
       </ul>
     </section>
     <RoomChanges />
+    <LostFound role="supervisor" />
     </>
   )
 }

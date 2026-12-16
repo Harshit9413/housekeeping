@@ -15,14 +15,16 @@ const AXE_TAGS = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa', 'best-
 export async function noSeriousAxe(page: Page) {
   // Let colour fades end first: halfway through one, a button's colours are briefly too faint (a false contrast fail).
   // Endless ones (the loading shimmer) never end, so they are skipped.
-  await page.evaluate(() =>
-    Promise.all(
-      document
-        .getAnimations()
-        .filter((a) => a.effect?.getComputedTiming().iterations !== Infinity)
-        .map((a) => a.finished.catch(() => {})),
-    ),
-  )
+  // At most 2 s (the longest fade is 0.6 s): a phone run once hung here for minutes on an animation that never ended.
+  // Then name what is still moving, so the next time shows the cause; axe still runs and still fails on a real problem.
+  const stuck = await page.evaluate(() => {
+    const finite = document.getAnimations().filter((a) => a.effect?.getComputedTiming().iterations !== Infinity)
+    const done = Promise.all(finite.map((a) => a.finished.catch(() => {})))
+    return Promise.race([done, new Promise((r) => setTimeout(r, 2000))]).then(() =>
+      finite.filter((a) => a.playState === 'running' || a.playState === 'paused')
+        .map((a) => `${(a as CSSAnimation).animationName ?? (a as CSSTransition).transitionProperty} ${a.playState} on ${((a.effect as KeyframeEffect).target as Element)?.outerHTML.slice(0, 120)}`))
+  })
+  if (stuck.length) console.warn('animations still running before axe:', stuck)
   const { violations } = await new AxeBuilder({ page }).withTags(AXE_TAGS).analyze()
   expect(violations.filter((v) => v.impact === 'serious' || v.impact === 'critical').map((v) => v.id)).toEqual([])
 }

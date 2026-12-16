@@ -174,17 +174,23 @@ export function Done({ text }: { text: string }) {
   )
 }
 
-/** Load now and every 10 seconds (D-025: a plain refresh, no live stream in the POC). `load` refreshes at once. */
+/** Load now and every 10 seconds (D-025: a plain refresh, no live stream in the POC). `load` refreshes at once.
+ *  A new path shows nothing until its own answer comes; a late answer for an old path is dropped. */
 export function useLoad<T>(path: string, every = 10_000) {
-  const [data, setData] = useState<T | null>(null)
-  const [error, setError] = useState('')
-  const load = useCallback(() => api<T>(path).then((d) => { setData(d); setError('') }, (e) => setError(errorKey(e))), [path])
+  const [got, setGot] = useState<{ path: string; data: T | null; error: string }>({ path, data: null, error: '' })
+  const now = useRef(path)
+  const load = useCallback(() => api<T>(path).then(
+    (data) => { if (now.current === path) setGot({ path, data, error: '' }) },
+    (e) => { if (now.current === path) setGot((g) => ({ path, data: g.path === path ? g.data : null, error: errorKey(e) })) },
+  ), [path])
   useEffect(() => {
+    now.current = path
     load()
     const id = setInterval(load, every)
     return () => clearInterval(id)
-  }, [load, every])
-  return { data, error, load }
+  }, [path, load, every])
+  const fresh = got.path === path
+  return { data: fresh ? got.data : null, error: fresh ? got.error : '', load }
 }
 
 /** Ids acted on but not yet changed by the worker (about 1 second). They stay hidden until the server stops listing them. */
@@ -193,6 +199,27 @@ export function usePending(listed: string[] | undefined) {
   const key = listed?.join() ?? ''
   useEffect(() => setPending((p) => p.filter((id) => listed?.includes(id))), [key]) // eslint-disable-line react-hooks/exhaustive-deps
   return { pending, add: (id: string) => setPending((p) => [...p, id]) }
+}
+
+/** Runs one action: clears old messages, shows the success text or the error. */
+export function useAction() {
+  const [msg, setMsg] = useState('')
+  const [err, setErr] = useState('')
+  const [busy, setBusy] = useState(false)
+  async function run(fn: () => Promise<string>) {
+    if (busy) return
+    setBusy(true)
+    setErr('')
+    setMsg('')
+    try {
+      setMsg(await fn())
+    } catch (e) {
+      setErr(errorKey(e))
+    } finally {
+      setBusy(false)
+    }
+  }
+  return { msg, err, busy, run }
 }
 
 export const big = 'btn'

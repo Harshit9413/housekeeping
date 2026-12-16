@@ -344,13 +344,81 @@ class Photo(HotelOwned, Base):
 
     __tablename__ = "photos"
 
-    task_id: Mapped[uuid.UUID]
+    task_id: Mapped[uuid.UUID | None]
+    lost_item_id: Mapped[uuid.UUID | None]  # Lost & Found (0016): an item photo instead of a task photo
     slot: Mapped[str]
     sha256: Mapped[str]
 
     __table_args__ = (
         ForeignKeyConstraint(["hotel_id", "task_id"], ["tasks.hotel_id", "tasks.id"]),
-        CheckConstraint(one_of("slot", ("bed", "bathroom", "mirror", "floor", "overview")), name="slot"),
+        ForeignKeyConstraint(["hotel_id", "lost_item_id"], ["lost_items.hotel_id", "lost_items.id"]),
+        CheckConstraint(one_of("slot", ("bed", "bathroom", "mirror", "floor", "overview", "item")), name="slot"),
+        CheckConstraint("num_nonnulls(task_id, lost_item_id) = 1 AND (lost_item_id IS NULL) = (slot <> 'item')", name="one_owner"),
+    )
+
+
+LOST_CATEGORY = ("electronics", "jewellery", "money", "documents", "clothing", "keys", "other")
+
+
+class LostItem(HotelOwned, Base):
+    """Lost & Found (0016): one row per found item. Never an ID image or a guest name (guest_ref = PMS reservation ref)."""
+
+    __tablename__ = "lost_items"
+
+    room_id: Mapped[uuid.UUID | None]
+    place: Mapped[str | None]  # where found when not in a room
+    description: Mapped[str]
+    category: Mapped[str]
+    valuable: Mapped[bool] = mapped_column(server_default=text("false"))
+    storage_place: Mapped[str | None]
+    hold_until: Mapped[datetime] = mapped_column(DateTime(timezone=True))  # 30 days, valuable 90 (set by the app)
+    status: Mapped[str] = mapped_column(server_default="held")
+    guest_ref: Mapped[str | None]
+    return_requested_by: Mapped[str | None]
+    return_requested_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    id_checked: Mapped[bool] = mapped_column(server_default=text("false"))  # seen, never stored
+    return_approved_by: Mapped[str | None]
+    return_approved_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    returned_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    disposed_by: Mapped[str | None]
+    disposed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+    __table_args__ = (
+        ForeignKeyConstraint(["hotel_id", "room_id"], ["rooms.hotel_id", "rooms.id"]),
+        UniqueConstraint("hotel_id", "id"),  # target for same-hotel foreign keys
+        CheckConstraint(one_of("status", ("held", "returned", "disposed")), name="status"),
+        CheckConstraint(one_of("category", LOST_CATEGORY), name="category"),
+        CheckConstraint("btrim(description) <> ''", name="description"),
+        CheckConstraint("num_nonnulls(room_id, place) >= 1", name="where"),
+        CheckConstraint("return_approved_by IS NULL OR (return_requested_by IS NOT NULL "
+                        "AND return_approved_by <> return_requested_by)", name="two_people"),
+        CheckConstraint("status <> 'returned' OR (id_checked AND return_approved_by IS NOT NULL AND returned_at IS NOT NULL)",
+                        name="returned"),
+        CheckConstraint("status <> 'disposed' OR (disposed_by IS NOT NULL AND disposed_at IS NOT NULL "
+                        "AND disposed_at >= hold_until)", name="disposed"),
+    )
+
+
+class LossReport(HotelOwned, Base):
+    """Lost & Found (0016): a guest's "I lost something". No guest name or phone (guest_ref = PMS reservation ref)."""
+
+    __tablename__ = "loss_reports"
+
+    description: Mapped[str]
+    category: Mapped[str]
+    room_id: Mapped[uuid.UUID | None]
+    lost_on: Mapped[date | None]
+    guest_ref: Mapped[str | None]
+    status: Mapped[str] = mapped_column(server_default="open")
+    lost_item_id: Mapped[uuid.UUID | None]
+
+    __table_args__ = (
+        ForeignKeyConstraint(["hotel_id", "room_id"], ["rooms.hotel_id", "rooms.id"]),
+        ForeignKeyConstraint(["hotel_id", "lost_item_id"], ["lost_items.hotel_id", "lost_items.id"]),
+        CheckConstraint(one_of("status", ("open", "matched", "closed")), name="status"),
+        CheckConstraint(one_of("category", LOST_CATEGORY), name="category"),
+        CheckConstraint("btrim(description) <> ''", name="description"),
+        CheckConstraint("status <> 'matched' OR lost_item_id IS NOT NULL", name="matched"),
     )
 
 

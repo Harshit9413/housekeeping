@@ -1,6 +1,8 @@
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { api, errorKey } from './api'
+import DailyReport from './DailyReport'
+import LostFound from './LostFound'
 import { Alert, CHIP, Done, FlagOff, Flags, isReady, RoomBoard, Skeleton, TONE, useLoad, usePending, type RoomFlags } from './ui'
 
 type Row = RoomFlags & {
@@ -42,6 +44,8 @@ export default function Manager() {
   const arrivals = data?.rooms.filter((r) => r.occupancy === 'arrival_today') ?? []
   const ready = arrivals.filter(isReady).length
   return (
+    <>
+    <DailyReport />
     <section className="space-y-4">
       <div className="flex flex-wrap items-end justify-between gap-2">
         <h2 className="heading text-2xl font-extrabold">{t('rooms.title')}</h2>
@@ -73,5 +77,7 @@ export default function Manager() {
         </li>
       )} />}
     </section>
+    <LostFound role="manager" />
+    </>
   )
 }

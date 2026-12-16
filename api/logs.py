@@ -10,7 +10,7 @@ import structlog
 
 SECRET_KEYS = {
     "password", "password_hash", "pin", "pin_hash", "token", "secret", "api_key",
-    "authorization", "cookie", "email", "phone", "guest", "guest_name", "guest_id",
+    "authorization", "cookie", "email", "phone", "guest", "guest_name", "guest_id", "guest_ref",
 }  # fmt: skip
 
 

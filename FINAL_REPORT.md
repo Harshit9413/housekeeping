@@ -1,6 +1,6 @@
 # Final report — Hotel Housekeeping POC
 
-Date: 2026-12-15. Branch: `phase-3-main`, pushed to GitHub (not yet joined to main).
+Date: 2026-12-16. Branch: `phase-3-main`, pushed to GitHub (not yet joined to main).
 
 A POC (proof of concept) is a small working version that shows the idea works.
 The owner cut the POC to one demo story (decision D-025). This report says, for
@@ -15,8 +15,13 @@ each success measure in the plan, whether we met it, and lists what is "POC only
 - AI photo check (Step 3) is built: the cleaner takes 5 photos before Finish, and the AI gives the
   supervisor advice (pass or fail, with a reason). A person still makes the final Pass. It runs in
   practice mode (fake AI) by default; the real AI has not yet been tried on 50 photos.
+- Lost and found and a Daily report are built (extra area, after Step 3). Staff log a found item; the
+  front desk finds it for a guest; giving it back takes two people (the desk checks the ID and asks, a
+  manager approves; never their own request). The desk sees a list of guest loss reports and closes or
+  matches them. The Daily report counts one hotel day, and every number shows how it is counted. It sits at the top
+  of the manager and supervisor pages, closed until tapped, with a **Last 7 days** chart for 4 numbers (best and worst day, and a table view).
 - The real booking system (PMS) is not connected. A "Guest checked out" button stands in for it.
-- Tests: **276 server tests pass** and **34 screen tests pass** (desktop and phone size).
+- Tests: **312 server tests pass** and **42 screen tests pass** (desktop and phone size).
 
 ## 1. Success measures from the plan
 
@@ -29,7 +34,7 @@ Plan §9 has six success measures. "Met" means a passing test proves it.
 | 3 | Every "must never" rule has a passing test | **Met for the parts we built.** Not met for agents we did not build. See section 2. | section 2 |
 | 4 | AI photo check agrees with a person on at least 80% of 50 photos | **Built, not measured yet.** The photo check works end to end in practice mode (fake AI always says pass). The 50-photo test with the real AI has not been run (it costs money). | `tests/test_photos.py`, `tests/e2e/photos.spec.ts` |
 | 5 | AI cost per room per day is measured and shown | **Half met.** Every AI call and its cost is saved (`ai_calls`). It is not yet added up per room per day or shown on a screen. | `tests/test_photos.py` |
-| 6 | Every screen passes Playwright tests (automatic screen tests) on desktop and phone sizes | **Met for every screen we built:** login, cleaner phone, supervisor, manager, front desk, admin. The maintenance app was not built. | `tests/e2e/` — 24 tests, each run on desktop and phone |
+| 6 | Every screen passes Playwright tests (automatic screen tests) on desktop and phone sizes | **Met for every screen we built:** login, cleaner phone, supervisor, manager, front desk, admin, lost and found, daily report. The maintenance app was not built. | `tests/e2e/` — 21 tests, each run on desktop and phone |
 
 ## 2. "Must never" rules
 
@@ -48,6 +53,10 @@ Agent #3 now looks at the 5 photos with AI, but only gives advice: the superviso
 | #3 Room Inspection (code part) | Pass a room with a must-do item unticked | Met: Finish is refused until every must-do item is ticked | `test_full_loop_checkout_to_ready` (CHECKLIST_OPEN) |
 | #3 | Give a final Pass where the hotel needs a person | Met: the AI only advises; only a supervisor can tap Pass, and a Pass over an AI fail needs a written reason | `test_roles_and_hotel_walls`, `tests/test_photos.py` |
 | #4 Room Readiness | Mark a room Ready with a needed check missing | Met | `tests/test_readiness_rules.py`, `test_missing_or_unclear_fact_counts_as_failed` |
+| Lost and found (no AI) | Give an item back on one person's word | Met: the front desk ticks "I checked the guest's ID" and asks; a manager (never the same person) approves. The screen hides **Approve** on your own request. In a hotel with one manager, an admin approves or rejects a return that manager asked for (an admin cannot decide other returns). A rejected request keeps the item, and the desk can ask again. | `tests/test_lost_found_api.py`, `tests/e2e/lostfound.spec.ts` |
+| Lost and found | Throw an item away too early | Met: disposal only after the holding time (30 days, valuables 90), by a manager, never while a return waits. The database refuses it too. | `tests/test_lost_found_db.py`, `tests/test_lost_found_api.py` |
+| Lost and found | Keep guest details or ID photos | Met: only the booking reference is kept (no name, phone or email; letters, numbers, `-`, `_`, `/`, at most 50; it is not copied into the history); the screens warn never to photograph an ID; item photos have their hidden data (EXIF) removed and only the front desk and manager can open them; cleaners and supervisors never see the booking reference. | `tests/test_lost_found_api.py` |
+| Daily report | Show a number without saying how it is counted | Met: every number comes with its formula, counted from the saved events for one day in the hotel's own time zone. Checked by hand against a small set of events. | `tests/test_reports_api.py`, `tests/e2e/lostfound.spec.ts` |
 | #5 to #12 | (their rules) | **Not built** — POC scope (D-025) | — |
 
 ## 3. Quality and security targets (plan §8)
@@ -61,12 +70,12 @@ Agent #3 now looks at the 5 photos with AI, but only gives advice: the superviso
 | Passwords and PINs are stored hashed (scrambled, never readable) | Met (`test_no_secret_is_stored_in_plain_text`) |
 | Every API checks the role and the hotel | Met (`test_every_route_has_permission_check`, `tests/test_rls.py`) |
 | Hotel walls: one hotel never sees another hotel's data | Met (`test_every_hotel_table_has_a_forced_wall` and other hotel-wall tests) |
-| Audit log (a record of who changed what) | Met for logins, PIN resets and admin changes. The app cannot delete or change it (`test_audit_log_is_append_only_for_the_app`). |
+| Audit log (a record of who changed what) | Met for logins, PIN resets, admin changes and every lost-and-found step (the admin can read an item's history). The app cannot delete or change it (`test_audit_log_is_append_only_for_the_app`). |
 | Guest data: fake only, no guest names in logs | Met (`test_logs_have_no_guest_names`) |
 | Wrong-PIN lock | Met: 5 wrong PINs lock the person for 5 minutes (`test_five_wrong_pins_lock_...`) |
 | HTTPS (safe connection) | **Not done.** The POC runs on one computer only. |
 | Rate limits (stop too many requests) | **Not done** (LATER). Only the wrong-PIN lock exists. |
-| Security review (OWASP Top 10) | **Still to do:** the next code + security review. |
+| Security review (OWASP Top 10) | **Done for lost and found and the daily report** (2026-12-16): no blockers. One leak was found and fixed (a supervisor could open an item photo through the cleaning-photo link). Open points are in section 4. |
 
 ## 4. What is "POC only"
 
@@ -82,24 +91,41 @@ Agent #3 now looks at the 5 photos with AI, but only gives advice: the superviso
 
 **Not built (LATER, after the POC):**
 
-- Real-AI test on 50 photos, AI cost on a screen, damage triage by AI, a full maintenance app, stock, laundry, staff reports, lost and found, full manager dashboard (agents #5 to #12).
+- Real-AI test on 50 photos, AI cost on a screen, damage triage by AI, a full maintenance app, stock, laundry, full manager dashboard (agents #5 to #12). Lost and found has no AI matching (plain points: same room, found near the date, shared words).
 - In the priority agent: missing-data flags. Arrival times are typed by hand (no PMS arrivals list yet).
 - Working without signal (offline mode).
 - A second language.
-- Time zones per hotel, deleting old data on time, rate limits.
+- Deleting old data on time. Today booking references and item photos are kept forever, and room photos too
+  (the admin's "keep photos" days setting, default 90, is not used by any code yet). Proposal, the owner picks
+  the number of days: N days after an item is given back or thrown away, blank its booking reference (item and
+  guest report) and delete its photos; keep the item row, dates and history. Blanking a guest report's
+  reference needs one small database permission change. Rate limits.
+- Room photos (cleaning photo check) still save the file before the database save, so a failed save can leave a
+  stray file. Item photos were fixed; room photos were left alone (other feature).
+- Small lost and found points from the security review, left open: the admin check looks at the asker's role
+  today, not their role when they asked; a guest report can be matched to an item of another kind; a manager can
+  reject (cancel) their own return request; if saving an item photo file fails, the photo still counts toward the
+  5 and shows as missing (upload it again); the "no ID photo" rule is only enforced for documents.
 - Drag to move a room to another cleaner.
-- More than one hotel at a time in the demo (Hotel B was removed, D-032).
+- More than one hotel at a time in the demo (Hotel B was removed).
 
 ## 5. How we checked
 
-- `make test`: 276 passed (server tests on a real throwaway database).
-- `make e2e`: 34 passed (screen tests: seed logins, cleaning story, front desk, admin, room change, Do not disturb, late rooms, all roles at once, photo check; each on desktop and phone).
+- `make test`: 313 passed (server tests on a real throwaway database).
+- `make e2e`: 42 passed (screen tests: seed logins, cleaning story, front desk, admin, room change, Do not disturb, late rooms, all roles at once, photo check, lost and found, cleaner logs a found item, one-manager hotel, daily report; each on desktop and phone).
+- One code review and one security review of lost and found and the daily report (2026-12-16). Fixed after it: the photo leak above, late rooms counting the earlier guest's arrival time, items with a return waiting still offered as matches, the "keep until" date in UTC instead of hotel time.
+- Second round (2026-12-16, owner's points): admin decides a manager's return, Approve hidden on your own request,
+  guest loss report list, booking reference check, photo link shows at once, item photo file written only after
+  the save, more other-hotel tests (approve and loss reports), the cleaner screen test moved to the lost and found
+  file. Security review repeated: no blockers. Fixed after it: rejecting a return now puts the guest's loss report
+  back on the open list (before, it stayed "matched" for good); booking references are hidden in the server log.
+  Small points left open (see section 4).
 - Not done: the demo script was not walked through by hand on a live app. It follows the tested flows.
 - Known: in `make check`, the "phase files" step fails because the old phase files moved to `archive/`. This is expected.
 
 ## 6. Still open
 
-The plan in `CLAUDE.md`, step by step. **All three steps are done** (Step 3: the owner picked the AI photo check).
+The plan in `CLAUDE.md`, step by step. **All three steps are done** (Step 3: the owner picked the AI photo check). Lost and found and the daily report were added after that.
 
 1. Finish the current screens work: one code + security review, then a short report to the owner.
 2. Fill the demo gaps the owner picks: "Do not disturb" and refused-service buttons, damage report, late rooms by guest arrival time.

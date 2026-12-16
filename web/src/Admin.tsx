@@ -1,7 +1,8 @@
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { api, errorKey } from './api'
-import { Alert, big, Done, useLoad } from './ui'
+import { api } from './api'
+import { Alert, big, Done, Skeleton, useAction, useLoad } from './ui'
+import { day, fold, type Item } from './LostFound'
 
 type Hotel = { name: string; time_zone: string; photo_keep_days: number; lost_item_hold_days: number | null; pms_writeback_as: string }
 type User = { id: string; display_name: string; role: string; email: string | null; is_active: boolean; has_pin: boolean; locked: boolean }
@@ -14,31 +15,10 @@ const field = 'field'
 const box = 'card space-y-3'
 const ZONES = typeof Intl.supportedValuesOf === 'function' ? Intl.supportedValuesOf('timeZone') : []
 
-/** Runs one admin action: clears old messages, shows the success text or the error. */
-function useAction() {
-  const [msg, setMsg] = useState('')
-  const [err, setErr] = useState('')
-  const [busy, setBusy] = useState(false)
-  async function run(fn: () => Promise<string>) {
-    if (busy) return
-    setBusy(true)
-    setErr('')
-    setMsg('')
-    try {
-      setMsg(await fn())
-    } catch (e) {
-      setErr(errorKey(e))
-    } finally {
-      setBusy(false)
-    }
-  }
-  return { msg, err, busy, run }
-}
-
-/** A-01 setup only: hotel, users, rooms, readiness rules, checklist (view). Every save writes an audit_log row. */
+/** A-01 setup only: hotel, users, rooms, readiness rules, checklist (view), lost and found (view). Every save writes an audit_log row. */
 export default function Admin() {
   const { t } = useTranslation()
-  const parts = ['hotel', 'users', 'rooms', 'rules', 'checklist'] as const
+  const parts = ['hotel', 'users', 'rooms', 'rules', 'checklist', 'lost'] as const
   const [part, setPart] = useState<(typeof parts)[number]>('hotel')
   return (
     <div className="space-y-4">
@@ -55,6 +35,7 @@ export default function Admin() {
       {part === 'rooms' && <RoomsPart />}
       {part === 'rules' && <RulesPart />}
       {part === 'checklist' && <ChecklistPart />}
+      {part === 'lost' && <LostPart />}
     </div>
   )
 }
@@ -292,6 +273,85 @@ function ChecklistPart() {
         {data?.map((i) => (
           <li key={i.id} className="card py-3">
             {t(`checklist.${i.id}`)} · <span className="font-semibold">{t(i.must ? 'cleaner.must' : 'admin.checklist.optional')}</span>
+          </li>
+        ))}
+      </ul>
+    </section>
+  )
+}
+
+type Change = { id: string; action: string; at: string; description: string; who: string; after: Record<string, unknown> | null; before: Record<string, unknown> | null }
+
+/** Audit rows, loaded only when the fold is opened. Values are shown as plain text, never as HTML. */
+function History({ path, label, name }: { path: string; label: string; name?: string }) {
+  const [open, setOpen] = useState(false)
+  return (
+    <details onToggle={(e) => setOpen(e.currentTarget.open)}>
+      <summary className={fold} aria-label={name}>{label}</summary>
+      {open && <Changes path={path} all={!name} />}
+    </details>
+  )
+}
+
+function Changes({ path, all }: { path: string; all: boolean }) {
+  const { t } = useTranslation()
+  const { data, error } = useLoad<Change[]>(path, 60_000)
+  const show = (v: unknown) => (v === null || v === undefined ? '—' : String(v))
+  return (
+    <div className="pt-2">
+      <Alert text={error} />
+      {!data && !error && <Skeleton />}
+      {data?.length === 0 && <p>{t('admin.lost.noHistory')}</p>}
+      <ol className="space-y-2">
+        {data?.map((c) => (
+          <li key={c.id} className="wrap-anywhere">
+            <span className="font-semibold">{t(`admin.lost.actions.${c.action.replace('lost_item.', '')}`)}</span>
+            {all && ` · ${c.description}`} · {c.who} · {new Date(c.at).toLocaleString()}
+            {c.after && <span className="block text-sm text-slate-600">
+              {Object.entries(c.after).map(([k, v]) => (c.before && k in c.before ? `${k}: ${show(c.before[k])} → ${show(v)}` : `${k}: ${show(v)}`)).join(' · ')}
+            </span>}
+          </li>
+        ))}
+      </ol>
+    </div>
+  )
+}
+
+/** Records, return requests and who changed what. The admin decides only a return a manager asked for (one-manager hotels). */
+function LostPart() {
+  const { t } = useTranslation()
+  const [view, setView] = useState('held')
+  const { data, error, load } = useLoad<Item[]>(`/lost-items?status=${view}`, 60_000)
+  const act = useAction()
+  const send = (path: string, ok: string) => act.run(async () => { await api(path, undefined, 'POST'); load(); return t(ok) })
+  return (
+    <section className="space-y-3">
+      <h2 className="heading text-2xl font-extrabold">{t('admin.lost.title')}</h2>
+      <p className="text-slate-700">{t('admin.lost.note')}</p>
+      <Alert text={error} />
+      <Done text={act.msg} />
+      <Alert text={act.err} />
+      <History path="/lost-items/audit" label={t('admin.lost.all')} />
+      <div role="group" aria-label={t('lost.show')} className="flex flex-wrap gap-2">
+        {['held', 'returned', 'disposed'].map((v) => <button key={v} className="chip" aria-pressed={view === v} onClick={() => setView(v)}>{t(`lost.status.${v}`)}</button>)}
+      </div>
+      {!data && !error && <Skeleton />}
+      {data?.length === 0 && <p>{t('lost.none')}</p>}
+      <ul className="stagger grid gap-3 md:grid-cols-2">
+        {data?.map((i) => (
+          <li key={i.id} className={`${box} wrap-anywhere`}>
+            <p className="font-bold">{i.valuable && `💎 ${t('lost.valuableBadge')} · `}{i.description}</p>
+            <p>{t(`lost.categories.${i.category}`)} · {t('lost.where', { place: i.number ? t('room', { number: i.number }) : i.place })}</p>
+            {i.storage_place && <p>{t('lost.keptAt', { place: i.storage_place })}</p>}
+            {i.status === 'held' && <p>{t('lost.until', { date: day(i.hold_until) })}</p>}
+            {i.return_requested_at && <p className="font-semibold">{t('admin.lost.asked', { date: new Date(i.return_requested_at).toLocaleString() })}</p>}
+            {i.status === 'held' && i.return_requested_at && i.asked_by_manager && <div className="flex flex-wrap gap-2">
+              <button className="btn btn-go btn-sm" aria-disabled={act.busy} aria-label={t('lost.approveItem', { item: i.description })}
+                      onClick={() => send(`/lost-items/${i.id}/approve-return`, 'lost.approved')}>{t('lost.approve')}</button>
+              <button className="btn btn-stop btn-sm" aria-disabled={act.busy} aria-label={t('lost.rejectItem', { item: i.description })}
+                      onClick={() => send(`/lost-items/${i.id}/reject-return`, 'lost.rejected')}>{t('lost.reject')}</button>
+            </div>}
+            <History path={`/lost-items/audit?item_id=${i.id}`} label={t('admin.lost.history')} name={t('admin.lost.historyItem', { item: i.description })} />
           </li>
         ))}
       </ul>

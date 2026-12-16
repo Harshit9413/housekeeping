@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { api, errorKey } from './api'
+import { FoundItem } from './LostFound'
 import { Alert, big, Done, Flags, Skeleton, useLoad, type RoomFlags } from './ui'
 
 type Task = RoomFlags & {
@@ -161,6 +162,7 @@ function Room({ id, onBack }: { id: string; onBack: (msg: string) => void }) {
               <button className="btn btn-ghost" aria-disabled={busy} onClick={() => flag('refused_service')}><span aria-hidden>✋</span> {t('flags.refused_service')}</button>
             </div>
           </section>}
+          <FoundItem roomId={data.room_id} />
         </>
       )}
     </section>

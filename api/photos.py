@@ -94,7 +94,7 @@ def cleaning(c, me: Me, task_id):
 def photo(photo_id: uuid.UUID, me: Me = Depends(require(*INSPECTORS))) -> FileResponse:
     """The photo, for a supervisor or manager of the same hotel. Another hotel's photo is 404 (hotel wall)."""
     with hotel_tx(me.hotel_id) as c:
-        found = c.execute(text("SELECT 1 FROM photos WHERE id = :p"), {"p": photo_id}).first()
+        found = c.execute(text("SELECT 1 FROM photos WHERE id = :p AND task_id IS NOT NULL"), {"p": photo_id}).first()
     path = photo_path(photo_id)
     if not found or not path.exists():
         raise fail(404, "NOT_FOUND", "Photo not found.")
