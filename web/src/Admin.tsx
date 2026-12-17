@@ -1,4 +1,5 @@
-import { useState } from 'react'
+import QRCode from 'qrcode'
+import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { api } from './api'
 import { Alert, big, Done, Skeleton, useAction, useLoad } from './ui'
@@ -18,7 +19,7 @@ const ZONES = typeof Intl.supportedValuesOf === 'function' ? Intl.supportedValue
 /** A-01 setup only: hotel, users, rooms, readiness rules, checklist (view), lost and found (view). Every save writes an audit_log row. */
 export default function Admin() {
   const { t } = useTranslation()
-  const parts = ['hotel', 'users', 'rooms', 'rules', 'checklist', 'lost'] as const
+  const parts = ['hotel', 'users', 'rooms', 'rules', 'checklist', 'lost', 'qr'] as const
   const [part, setPart] = useState<(typeof parts)[number]>('hotel')
   return (
     <div className="space-y-4">
@@ -36,6 +37,7 @@ export default function Admin() {
       {part === 'rules' && <RulesPart />}
       {part === 'checklist' && <ChecklistPart />}
       {part === 'lost' && <LostPart />}
+      {part === 'qr' && <QrPart />}
     </div>
   )
 }
@@ -133,7 +135,7 @@ function UsersPart() {
         {web
           ? <label className="block">{t('login.email')}
               <input className={field} type="email" required value={email} onChange={(e) => setEmail(e.target.value)} /></label>
-          : <p className="text-slate-700">{t('admin.users.phoneNote')}</p>}
+          : <p className="text-stone-700">{t('admin.users.phoneNote')}</p>}
         <button className={`${big} btn-primary`} aria-disabled={a.busy}>{t('admin.users.addButton')}</button>
       </form>
       <Done text={a.msg} />
@@ -150,7 +152,7 @@ function UsersPart() {
         {data?.map((u) => {
           const group = WEB.includes(u.role) ? WEB : PHONE
           return (
-            <li key={u.id} className={`${box} ${u.is_active ? 'border-l-4 border-l-emerald-500' : 'border-l-4 border-l-slate-400 bg-slate-100'}`}>
+            <li key={u.id} className={`${box} ${u.is_active ? 'border-l-4 border-l-emerald-500' : 'border-l-4 border-l-stone-400 bg-stone-100'}`}>
               <p className="text-lg font-bold">{u.display_name}</p>
               <p>{u.email ?? t('admin.users.phoneLogin')} · {t(u.is_active ? 'admin.users.on' : 'admin.users.off')}{u.locked && ` · ${t('admin.users.locked')}`}</p>
               <label className="block">{t('admin.users.roleOf', { name: u.display_name })}
@@ -204,7 +206,7 @@ function RoomsPart() {
                  onChange={(e) => setR({ ...r, floor: Number(e.target.value) })} /></label>
         <label className="block">{t('admin.rooms.type')}
           <input className={field} required maxLength={40} value={r.room_type} onChange={(e) => setR({ ...r, room_type: e.target.value })} /></label>
-        <p className="text-slate-700">{t('admin.rooms.note')}</p>
+        <p className="text-stone-700">{t('admin.rooms.note')}</p>
         <div className="flex flex-wrap gap-2">
           <button className={`${big} btn-primary`} aria-disabled={a.busy}>{t('admin.save')}</button>
           {edit && <button type="button" className={`${big} btn-ghost`} onClick={() => { setEdit(null); setR(blank) }}>{t('admin.cancel')}</button>}
@@ -243,14 +245,14 @@ function RulesPart() {
     <section className="max-w-xl space-y-3">
       <h2 className="heading text-2xl font-extrabold">{t('admin.rules.title')}</h2>
       <p>{t('admin.rules.version', { version: data?.version ?? 0 })}</p>
-      <p className="text-slate-700">{t('admin.rules.always')}</p>
+      <p className="text-stone-700">{t('admin.rules.always')}</p>
       <Done text={a.msg} />
       <Alert text={error || a.err} />
       {data && (['R2', 'R3'] as const).map((k) => (
         <div key={k} className={box}>
           <p className="font-bold">{t(`admin.rules.${k}`)}</p>
           <p>{t(now[k] ? 'admin.rules.on' : 'admin.rules.off')}</p>
-          {k === 'R2' && <p className="text-slate-700">{t('admin.rules.R2note')}</p>}
+          {k === 'R2' && <p className="text-stone-700">{t('admin.rules.R2note')}</p>}
           <button role="switch" aria-checked={now[k]} aria-disabled={a.busy} onClick={() => flip(k)}
                   className={`${big} ${now[k] ? 'btn-go' : 'btn-ghost'}`}>
             {t(now[k] ? 'admin.rules.turnOff' : 'admin.rules.turnOn', { rule: k })}
@@ -267,7 +269,7 @@ function ChecklistPart() {
   return (
     <section className="max-w-xl space-y-3">
       <h2 className="heading text-2xl font-extrabold">{t('admin.checklist.title')}</h2>
-      <p className="text-slate-700">{t('admin.checklist.note')}</p>
+      <p className="text-stone-700">{t('admin.checklist.note')}</p>
       <Alert text={error} />
       <ul className="stagger space-y-2">
         {data?.map((i) => (
@@ -307,7 +309,7 @@ function Changes({ path, all }: { path: string; all: boolean }) {
           <li key={c.id} className="wrap-anywhere">
             <span className="font-semibold">{t(`admin.lost.actions.${c.action.replace('lost_item.', '')}`)}</span>
             {all && ` · ${c.description}`} · {c.who} · {new Date(c.at).toLocaleString()}
-            {c.after && <span className="block text-sm text-slate-600">
+            {c.after && <span className="block text-sm text-stone-600">
               {Object.entries(c.after).map(([k, v]) => (c.before && k in c.before ? `${k}: ${show(c.before[k])} → ${show(v)}` : `${k}: ${show(v)}`)).join(' · ')}
             </span>}
           </li>
@@ -327,7 +329,7 @@ function LostPart() {
   return (
     <section className="space-y-3">
       <h2 className="heading text-2xl font-extrabold">{t('admin.lost.title')}</h2>
-      <p className="text-slate-700">{t('admin.lost.note')}</p>
+      <p className="text-stone-700">{t('admin.lost.note')}</p>
       <Alert text={error} />
       <Done text={act.msg} />
       <Alert text={act.err} />
@@ -352,6 +354,46 @@ function LostPart() {
                       onClick={() => send(`/lost-items/${i.id}/reject-return`, 'lost.rejected')}>{t('lost.reject')}</button>
             </div>}
             <History path={`/lost-items/audit?item_id=${i.id}`} label={t('admin.lost.history')} name={t('admin.lost.historyItem', { item: i.description })} />
+          </li>
+        ))}
+      </ul>
+    </section>
+  )
+}
+
+type Qr = { room_id: string; number: string; token: string }
+
+/** One QR sticker per room. The code is the page link with the room's secret after # (the browser never sends it). */
+function QrImg({ r }: { r: Qr }) {
+  const { t } = useTranslation()
+  const [src, setSrc] = useState('')
+  useEffect(() => { QRCode.toDataURL(`${location.origin}/guest/#${r.token}`, { width: 240, margin: 1 }).then(setSrc) }, [r.token])
+  return src ? <img src={src} width={160} height={160} alt={t('admin.qr.alt', { number: r.number })} className="mx-auto" /> : <div className="skeleton h-40" />
+}
+
+function QrPart() {
+  const { t } = useTranslation()
+  const { data, error, load } = useLoad<Qr[]>('/admin/guest-qr', 600_000)
+  const act = useAction()
+  return (
+    <section className="space-y-3">
+      <h2 className="heading text-2xl font-extrabold">{t('admin.qr.title')}</h2>
+      <p className="text-stone-700">{t('admin.qr.note')}</p>
+      <Alert text={error || act.err} />
+      <Done text={act.msg} />
+      <button className="btn btn-primary" onClick={() => window.print()}>{t('admin.qr.print')}</button>
+      {!data && !error && <Skeleton />}
+      <ul className="qr-sheet grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
+        {data?.map((r) => (
+          <li key={r.room_id} className={`${box} text-center`}>
+            <p className="text-xl font-extrabold">{t('room', { number: r.number })}</p>
+            <QrImg r={r} />
+            <a className="btn btn-ghost btn-sm no-print" href={`/guest/#${r.token}`} target="_blank" rel="noopener"
+               aria-label={t('admin.qr.openLabel', { number: r.number })}>{t('admin.qr.open')}</a>
+            <button className="btn btn-ghost btn-sm no-print" aria-disabled={act.busy} aria-label={t('admin.qr.renewLabel', { number: r.number })}
+                    onClick={() => act.run(async () => { await api(`/admin/rooms/${r.room_id}/guest-token`, {}); load(); return t('admin.qr.renewed', { number: r.number }) })}>
+              {t('admin.qr.renew')}
+            </button>
           </li>
         ))}
       </ul>

@@ -6,7 +6,8 @@ type Report = {
   date: string
   time_zone: string
   numbers: Record<string, { value: number | null; formula: string }>
-  cleaners: { name: string; cleanings_finished: number; avg_cleaning_minutes: number | null; inspections_failed: number }[]
+  cleaners: { name: string; cleanings_finished: number; avg_cleaning_minutes: number | null; inspections_failed: number
+    inspections_passed: number; pass_rate: number | null; rooms_per_hour: number | null }[]
 }
 
 /** Daily report for manager and supervisor. Every number shows how it is counted (no hidden scores). */
@@ -16,20 +17,20 @@ export default function DailyReport() {
   const { data: shown, error } = useLoad<Report>(`/reports/daily${date ? `?date=${date}` : ''}`, 60_000)
   const n = (v: number | null) => v ?? t('report.empty')
   return (
-    <details className="mb-10 space-y-4 border-b border-slate-200 pb-6">
+    <details className="space-y-4 open:w-full">
       <summary className="cursor-pointer py-3"><h2 className="heading inline text-2xl font-extrabold">{t('report.title')}</h2></summary>
       <label className="block w-fit">{t('report.date')}
         <input type="date" className="field" value={date || shown?.date || ''} onChange={(e) => setDate(e.target.value)} /></label>
       <Alert text={error} />
       {!shown && !error && <Skeleton />}
       {shown && <>
-        <p className="text-sm text-slate-600">{t('report.timeZone', { zone: shown.time_zone })}</p>
+        <p className="text-sm text-stone-600">{t('report.timeZone', { zone: shown.time_zone })}</p>
         <dl className="stagger grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
           {Object.entries(shown.numbers).map(([k, { value, formula }]) => (
             <div key={k} className="card">
               <dt className="font-semibold">{t(`report.names.${k}`)}</dt>
               <dd className="text-3xl font-extrabold">{n(value)}</dd>
-              <dd className="text-sm text-slate-600">{t('report.how', { formula })}</dd>
+              <dd className="text-sm text-stone-600">{t('report.how', { formula })}</dd>
             </div>
           ))}
         </dl>
@@ -37,20 +38,24 @@ export default function DailyReport() {
         {shown.cleaners.length === 0 ? <p>{t('report.noCleaners')}</p> : (
           <div className="card overflow-x-auto p-0" tabIndex={0} role="region" aria-label={t('report.cleaners')}>
             <table className="w-full text-left">
-              <thead><tr>{['cleaner', 'finished', 'avg', 'failed'].map((h) => <th key={h} scope="col" className="p-3">{t(`report.${h}`)}</th>)}</tr></thead>
+              <thead><tr>{['cleaner', 'finished', 'avg', 'perHour', 'passed', 'failed', 'passRate'].map((h) => <th key={h} scope="col" className="p-3">{t(`report.${h}`)}</th>)}</tr></thead>
               <tbody>
                 {shown.cleaners.map((c, i) => (
-                  <tr key={i} className="border-t border-slate-200">
+                  <tr key={i} className="border-t border-stone-200">
                     <th scope="row" className="p-3">{c.name}</th>
                     <td className="p-3">{c.cleanings_finished}</td>
                     <td className="p-3">{n(c.avg_cleaning_minutes)}</td>
+                    <td className="p-3">{n(c.rooms_per_hour)}</td>
+                    <td className="p-3">{c.inspections_passed}</td>
                     <td className="p-3">{c.inspections_failed}</td>
+                    <td className="p-3">{n(c.pass_rate)}</td>
                   </tr>
                 ))}
               </tbody>
             </table>
           </div>
         )}
+        {shown.cleaners.length > 0 && <p className="text-sm text-stone-600">{t('report.cleanersHow')}</p>}
       </>}
       <Week date={date} />
     </details>
@@ -81,17 +86,17 @@ function Week({ date }: { date: string }) {
             return (
               <figure key={k} className="card space-y-2">
                 <figcaption className="font-semibold">{t(`report.names.${k}`)}</figcaption>
-                <div className="flex h-28 items-end gap-0.5 border-b border-slate-300" aria-hidden>
+                <div className="flex h-28 items-end gap-0.5 border-b border-stone-300" aria-hidden>
                   {days.map((d, i) => (
                     <div key={d.date} className="flex h-full flex-1 items-end" title={`${day(d.date)}: ${n(vals[i])}`}>
-                      {vals[i] != null && <div className="w-full rounded-t bg-indigo-600" style={{ height: `${Math.max(2, (vals[i]! / top) * 100)}%` }} />}
+                      {vals[i] != null && <div className="w-full rounded-t bg-brand-600" style={{ height: `${Math.max(2, (vals[i]! / top) * 100)}%` }} />}
                     </div>
                   ))}
                 </div>
-                <div className="flex gap-0.5 text-center text-xs text-slate-600" aria-hidden>
+                <div className="flex gap-0.5 text-center text-xs text-stone-600" aria-hidden>
                   {days.map((d) => <span key={d.date} className="flex-1">{day(d.date).split(' ')[0]}</span>)}
                 </div>
-                <p className="text-sm text-slate-700">{new Set(known).size > 1
+                <p className="text-sm text-stone-700">{new Set(known).size > 1
                   ? t('report.bestWorst', { best: pick(low ? Math.min : Math.max), worst: pick(low ? Math.max : Math.min) })
                   : t('report.flat')}</p>
               </figure>
@@ -107,7 +112,7 @@ function Week({ date }: { date: string }) {
                 {TREND.map(([k]) => <th key={k} scope="col" className="p-2">{t(`report.names.${k}`)}</th>)}</tr></thead>
               <tbody>
                 {days.map((d) => (
-                  <tr key={d.date} className="border-t border-slate-200">
+                  <tr key={d.date} className="border-t border-stone-200">
                     <th scope="row" className="p-2">{day(d.date)}</th>
                     {TREND.map(([k]) => <td key={k} className="p-2">{n(d.numbers[k].value)}</td>)}
                   </tr>
@@ -140,7 +145,7 @@ function WeekCleaners({ days }: { days: Report[] }) {
             <thead><tr>{['cleaner', 'finished', 'share', 'failed', 'rework'].map((h) => <th key={h} scope="col" className="p-3">{t(`report.${h}`)}</th>)}</tr></thead>
             <tbody>
               {[...sum].map(([name, r]) => (
-                <tr key={name} className="border-t border-slate-200">
+                <tr key={name} className="border-t border-stone-200">
                   <th scope="row" className="p-3">{name}</th>
                   <td className="p-3">{r.done}</td>
                   <td className="p-3">{pct(r.done, total)}</td>
@@ -152,7 +157,7 @@ function WeekCleaners({ days }: { days: Report[] }) {
           </table>
         </div>
       )}
-      <p className="text-sm text-slate-600">{t('report.weekCleanersHow')}</p>
+      <p className="text-sm text-stone-600">{t('report.weekCleanersHow')}</p>
     </>
   )
 }

@@ -27,7 +27,7 @@ export default function App() {
   let screen
   if (me === undefined) screen = (
     <p className="flex items-center gap-3 p-6 text-lg" role="status">
-      <span className="size-6 animate-spin rounded-full border-4 border-indigo-200 border-t-indigo-600" aria-hidden />{t('app.loading')}
+      <span className="size-6 animate-spin rounded-full border-4 border-brand-200 border-t-brand-600" aria-hidden />{t('app.loading')}
     </p>
   )
   else if (me) screen = <RoleHome me={me} onLogout={() => { setMe(null); setEmail(false); setHotel(phoneHotel()) }} />
@@ -37,11 +37,15 @@ export default function App() {
   return (
     <>
       <UpdateBar />
-      <div className="blob -top-24 -left-24 size-80 bg-indigo-300" aria-hidden />
-      <header className="sticky top-0 z-10 bg-indigo-950 text-white shadow-md">
-        <p className="mx-auto flex max-w-6xl items-center gap-2 px-4 py-2.5 font-bold tracking-wide">
-          <span className="grid size-8 place-items-center rounded-lg bg-indigo-500 text-lg" aria-hidden>✦</span>
-          {t('app.name')}
+      <header className="sticky top-0 z-10 border-b border-stone-200 bg-white/90 backdrop-blur-md">
+        <p className="mx-auto flex max-w-6xl items-center gap-3 px-4 py-2.5">
+          {/* A hotel desk bell: the app's logo. */}
+          <span className="grid size-10 animate-pop place-items-center rounded-xl bg-brand-50 text-brand-600 ring-1 ring-brand-100" aria-hidden>
+            <svg viewBox="0 0 24 24" className="size-6" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+              <path d="M4 17a8 8 0 0 1 16 0" /><path d="M2 20h20" /><path d="M12 9V6" /><path d="M10 6h4" />
+            </svg>
+          </span>
+          <span className="font-display text-xl font-extrabold tracking-tight text-stone-800 sm:text-2xl">{t('app.name')}</span>
         </p>
       </header>
       <main className={`mx-auto animate-rise p-4 sm:p-6 ${me && ['manager', 'supervisor', 'front_desk', 'admin'].includes(me.role) ? 'max-w-6xl' : 'max-w-md'}`}>{screen}</main>

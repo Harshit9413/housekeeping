@@ -11,7 +11,7 @@ from db import engine, hotel_tx, set_hotel
 from tests.conftest import owner
 
 TABLES = ("hotels", "roles", "users", "staff", "shifts", "audit_log", "rooms", "events_outbox", "jobs", "agent_runs", "room_status_history",
-          "readiness_rule_sets", "tasks", "photos", "ai_calls", "lost_items", "loss_reports")
+          "readiness_rule_sets", "tasks", "photos", "ai_calls", "lost_items", "loss_reports", "guest_requests", "minibar_uses")
 
 
 def add(c, table, **cols):
@@ -47,6 +47,8 @@ def two_hotels():
             li = add(c, "lost_items", hotel_id=h, room_id=rm, description="Black phone", category="electronics",
                      hold_until="2027-01-15 00:00+00")  # fmt: skip
             add(c, "loss_reports", hotel_id=h, description="Black phone", category="electronics", status="matched", lost_item_id=li)
+            add(c, "guest_requests", hotel_id=h, room_id=rm, item="towels", qty=2, staff_id=s)
+            add(c, "minibar_uses", hotel_id=h, room_id=rm, task_id=t, item="water", qty=1, cleaning_type="stayover")
             ids.append(h)
     return ids
 
@@ -159,7 +161,10 @@ def test_lost_and_found_stays_inside_the_hotel(two_hotels):
 
 @pytest.mark.parametrize("sql", ["DELETE FROM lost_items", "DELETE FROM loss_reports",
                                  "UPDATE lost_items SET description = 'x'", "UPDATE lost_items SET hold_until = now()",
-                                 "UPDATE lost_items SET valuable = true", "UPDATE loss_reports SET description = 'x'"])
+                                 "UPDATE lost_items SET valuable = true", "UPDATE loss_reports SET description = 'x'",
+                                 "DELETE FROM guest_requests", "UPDATE guest_requests SET item = 'pillows'",
+                                 "UPDATE guest_requests SET room_id = room_id", "UPDATE guest_requests SET qty = 1",
+                                 "DELETE FROM minibar_uses", "UPDATE minibar_uses SET qty = 1", "UPDATE minibar_uses SET item = 'beer'"])
 def test_app_cannot_delete_lost_and_found_or_change_what_was_found(two_hotels, sql):
     """Rows are kept for the record; what was found and its hold date are fixed once written."""
     a, _ = two_hotels

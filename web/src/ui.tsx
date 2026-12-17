@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { api, errorKey } from './api'
 
-export const FLAGS = ['vip', 'early_arrival', 'late_checkout', 'dnd', 'refused_service', 'make_up_room'] as const
+export const FLAGS = ['vip', 'early_arrival', 'late_checkout', 'dnd', 'refused_service', 'make_up_room', 'green'] as const
 export type RoomFlags = Partial<Record<(typeof FLAGS)[number], boolean>>
 /** Ready only as the server said it: agent #4's Ready task, or an Inspected room with no task (demo data). */
 export const isReady = (r: { task_status: string | null; condition: string }) =>
@@ -20,7 +20,7 @@ export function Flags({ room }: { room: RoomFlags }) {
   )
 }
 
-/** Supervisor and manager: switch a guest's Do not disturb / Refused service off. The worker applies it in a few seconds. */
+/** Supervisor and manager: switch a guest's Do not disturb / Refused service / green option off. The worker applies it in a few seconds. */
 export function FlagOff({ room, done }: { room: RoomFlags & { id: string; number: string }; done: (msg: string, err: string) => void }) {
   const { t } = useTranslation()
   const [busy, setBusy] = useState(false)
@@ -38,7 +38,7 @@ export function FlagOff({ room, done }: { room: RoomFlags & { id: string; number
       setBusy(false)
     }
   }
-  return (['dnd', 'refused_service'] as const).filter((f) => room[f]).map((f) => (
+  return (['dnd', 'refused_service', 'green'] as const).filter((f) => room[f]).map((f) => (
     <button key={f} className="btn btn-ghost btn-sm w-full" aria-disabled={busy || sent.includes(f)} onClick={() => off(f)}
             aria-label={t('flagOff.room', { flag: t(`flags.${f}`), number: room.number })}>
       <span aria-hidden>✓</span> {t('flagOff.go', { flag: t(`flags.${f}`) })}
@@ -70,7 +70,7 @@ export function Arrival({ room, done }: { room: { id: string; number: string; ar
   return (
     <div className="space-y-1.5">
       {room.arrival_at && (
-        <p className="flex flex-wrap items-center gap-1.5 text-sm font-semibold text-slate-800">
+        <p className="flex flex-wrap items-center gap-1.5 text-sm font-semibold text-stone-800">
           <span aria-hidden>🛎</span> {t('arrival.at', { time: hm(room.arrival_at) })}
           {room.late && <span className="animate-pop rounded-full bg-red-100 px-2.5 font-bold text-red-800 ring-1 ring-red-400">⚠ {t('arrival.late')}</span>}
         </p>
@@ -79,7 +79,7 @@ export function Arrival({ room, done }: { room: { id: string; number: string; ar
       <details>
         <summary className="btn btn-ghost btn-sm w-fit list-none [&::-webkit-details-marker]:hidden"><span aria-hidden>🛎</span> {t('arrival.open')}</summary>
         <div className="mt-2 flex flex-wrap items-end gap-2">
-        <label className="min-w-32 flex-1 text-sm font-semibold text-slate-700">
+        <label className="min-w-32 flex-1 text-sm font-semibold text-stone-700">
           {t('arrival.label')}
           <input type="time" className="field" value={at} onChange={(e) => setAt(e.target.value)}
                  aria-label={t('arrival.room', { number: room.number })} />
@@ -103,6 +103,7 @@ const FLAG_TONE: Record<(typeof FLAGS)[number], string> = {
   dnd: 'bg-rose-100 text-rose-900 ring-rose-400',
   refused_service: 'bg-orange-100 text-orange-900 ring-orange-400',
   make_up_room: 'bg-teal-100 text-teal-900 ring-teal-400',
+  green: 'bg-green-100 text-green-900 ring-green-500',
 }
 
 /** Card tint + left edge per room condition. Never the only signal: the card says the condition in words too. */
@@ -111,13 +112,13 @@ export const TONE: Record<string, string> = {
   pickup: 'border-l-4 border-l-orange-500 bg-orange-50/60',
   clean: 'border-l-4 border-l-sky-500 bg-sky-50/60',
   inspected: 'border-l-4 border-l-emerald-500 bg-emerald-50/60',
-  out_of_order: 'border-l-4 border-l-slate-400 bg-slate-100/60',
-  out_of_service: 'border-l-4 border-l-slate-400 bg-slate-100/60',
+  out_of_order: 'border-l-4 border-l-stone-400 bg-stone-100/60',
+  out_of_service: 'border-l-4 border-l-stone-400 bg-stone-100/60',
 }
 /** Small coloured pill for a condition word. */
 export const CHIP: Record<string, string> = {
   dirty: 'bg-rose-100 text-rose-900', pickup: 'bg-orange-100 text-orange-900', clean: 'bg-sky-100 text-sky-900',
-  inspected: 'bg-emerald-100 text-emerald-900', out_of_order: 'bg-slate-200 text-slate-800', out_of_service: 'bg-slate-200 text-slate-800',
+  inspected: 'bg-emerald-100 text-emerald-900', out_of_order: 'bg-stone-200 text-stone-800', out_of_service: 'bg-stone-200 text-stone-800',
 }
 
 export const CONDITIONS = ['dirty', 'pickup', 'clean', 'inspected', 'out_of_order', 'out_of_service']
@@ -141,9 +142,9 @@ export function RoomBoard<R extends { id: string; floor: number; condition: stri
       </div>
       {[...new Set(shown.map((r) => r.floor))].map((f) => (
         <section key={f} className="space-y-2">
-          <div className="sticky top-13 z-[5] -mx-2 flex items-baseline gap-2 rounded-lg bg-slate-50/90 px-2 py-1.5 backdrop-blur">
-            <h3 className="text-sm font-bold uppercase tracking-wider text-slate-700">{t('rooms.floor', { floor: f })}</h3>
-            <span className="text-sm tabular-nums text-slate-600">{t('rooms.floorCount', { count: shown.filter((r) => r.floor === f).length })}</span>
+          <div className="sticky top-13 z-[5] -mx-2 flex items-baseline gap-2 rounded-lg bg-stone-50/90 px-2 py-1.5 backdrop-blur">
+            <h3 className="text-sm font-bold uppercase tracking-wider text-stone-700">{t('rooms.floor', { floor: f })}</h3>
+            <span className="text-sm tabular-nums text-stone-600">{t('rooms.floorCount', { count: shown.filter((r) => r.floor === f).length })}</span>
           </div>
           <ul className="stagger grid gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">{shown.filter((r) => r.floor === f).map(card)}</ul>
         </section>
@@ -223,3 +224,5 @@ export function useAction() {
 }
 
 export const big = 'btn'
+/** The closed headings at the top of a page (Daily report, Lost and found) sit side by side; an opened one takes the full width. */
+export const topBar = 'mb-10 flex flex-wrap items-start gap-x-8 border-b border-stone-200 pb-6'

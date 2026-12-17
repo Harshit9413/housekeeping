@@ -1,70 +1,102 @@
 @import "tailwindcss";
 
-/* Shared look for every screen: calm background, white cards, solid buttons, gentle motion. */
+/* Light and simple: white cards on a soft mint-grey page, one calm teal for actions. One place for every screen. */
 @theme {
-  --animate-rise: rise 0.45s cubic-bezier(0.22, 1, 0.36, 1) both;
-  --animate-pop: pop 0.35s cubic-bezier(0.34, 1.56, 0.64, 1) both;
+  /* Lagoon teal: the main colour. White text passes 4.5:1 from 600 up. */
+  --color-brand-50: #eef7f5;
+  --color-brand-100: #d5ece7;
+  --color-brand-200: #aed8cf;
+  --color-brand-300: #7fbfb2;
+  --color-brand-400: #4ea293;
+  --color-brand-500: #2f8677;
+  --color-brand-600: #146b5f;
+  --color-brand-700: #0f574e;
+  --color-brand-800: #0d463f;
+  --color-brand-900: #0c3a35;
+  --color-brand-950: #062421;
+  --color-page: #f4f8f7;
+
+  --ease-out-expo: cubic-bezier(0.16, 1, 0.3, 1);
+  --animate-rise: rise 0.6s var(--ease-out-expo) both;
+  --animate-drop: drop 0.5s var(--ease-out-expo) both;
+  --animate-pop: pop 0.45s cubic-bezier(0.34, 1.56, 0.64, 1) both;
   --animate-shake: shake 0.4s ease-in-out both;
   --animate-glow: glow 2s ease-in-out infinite;
   --animate-shimmer: shimmer 1.4s linear infinite;
 }
 
+/* Fonts are self-hosted by next/font (layout.tsx), so they work offline. */
+@theme inline {
+  --font-sans: var(--ff), ui-sans-serif, system-ui, sans-serif;
+  --font-display: var(--ff), ui-sans-serif, system-ui, sans-serif;
+}
+
 /* No opacity fade: half-faded text fails the contrast check, so entrances only move. */
-@keyframes rise { from { transform: translateY(14px) } to { transform: none } }
-@keyframes pop { from { transform: scale(0.9) } to { transform: none } }
+@keyframes rise { from { transform: translateY(18px) } to { transform: none } }
+@keyframes drop { from { transform: translateY(-100%) } to { transform: none } }
+@keyframes pop { from { transform: scale(0.85) rotate(-4deg) } to { transform: none } }
 @keyframes shake { 20%, 60% { transform: translateX(-6px) } 40%, 80% { transform: translateX(6px) } }
-@keyframes glow { 50% { box-shadow: 0 0 0 6px rgb(37 99 235 / 0.18), 0 10px 30px -10px rgb(37 99 235 / 0.5) } }
+@keyframes glow { 50% { box-shadow: 0 0 0 6px rgb(20 107 95 / 0.15) } }
 @keyframes shimmer { to { background-position: -200% 0 } }
-@keyframes drift { 50% { transform: translate(30px, -20px) scale(1.05) } }
 
 body {
   min-height: 100dvh;
-  color: var(--color-slate-900);
-  background:
-    radial-gradient(60rem 26rem at 15% -10%, rgb(99 102 241 / 0.10), transparent 60%),
-    radial-gradient(40rem 26rem at 100% 0%, rgb(20 184 166 / 0.08), transparent 60%),
-    var(--color-slate-50);
-  background-attachment: fixed;
+  color: var(--color-stone-900);
+  /* Phones (fractional pixel ratio) rounded each letter to a whole pixel: "Ho tel", "att endant". */
+  text-rendering: geometricPrecision;
+  background: var(--color-page);
 }
+
+h1, h2, h3 { font-family: var(--font-display); letter-spacing: -0.015em; }
 
 /* The sticky header and floor bar must never hide the focused button (WCAG 2.4.11). */
 html { scroll-padding-top: 6rem; }
 
-:focus-visible { outline: 3px solid var(--color-indigo-600); outline-offset: 2px; }
+:focus-visible { outline: 3px solid var(--color-brand-600); outline-offset: 2px; }
+/* Headings get focus on page load only so screen readers read them; Tab never lands there, so no box. */
+[tabindex="-1"]:focus-visible { outline: none; }
 
 @layer components {
-  /* A white card that lifts a little on hover. */
+  /* A white card with a soft shadow that lifts a little on hover. */
   .card {
-    @apply rounded-2xl border border-slate-200/80 bg-white p-4 shadow-[0_1px_3px_rgb(15_23_42/0.06),0_6px_16px_-8px_rgb(15_23_42/0.12)]
-           transition duration-200 hover:shadow-[0_2px_4px_rgb(15_23_42/0.06),0_14px_28px_-12px_rgb(15_23_42/0.22)];
+    @apply rounded-2xl border border-stone-200/80 bg-white p-4 shadow-[0_1px_3px_rgb(41_37_36/0.06)]
+           transition duration-300 ease-out-expo hover:-translate-y-0.5 hover:border-brand-200 hover:shadow-md;
   }
-  /* Buttons: lift on hover, press-in on tap. Solid colours keep white text above 4.5:1. */
+  /* Buttons: lift on hover, press-in on tap. Main action is solid teal (white text 4.5:1); the rest are light tints with dark text. */
   .btn {
-    @apply relative inline-flex min-h-12 items-center justify-center gap-2 overflow-hidden rounded-xl px-4 text-lg font-semibold
-           shadow-sm transition duration-200 hover:-translate-y-0.5 hover:shadow-md active:translate-y-0 active:scale-[0.97]
+    @apply relative inline-flex min-h-12 items-center justify-center gap-2 overflow-hidden rounded-xl px-5 text-lg font-bold tracking-wide
+           transition duration-300 ease-out-expo hover:-translate-y-0.5 hover:shadow-lg active:translate-y-0 active:scale-[0.96] active:duration-100
            aria-disabled:pointer-events-none aria-disabled:opacity-50 disabled:pointer-events-none disabled:opacity-50;
   }
-  .btn-primary { @apply bg-indigo-600 text-white hover:bg-indigo-700; }
-  .btn-go { @apply bg-emerald-700 text-white hover:bg-emerald-800; }
-  .btn-stop { @apply bg-red-700 text-white hover:bg-red-800; }
-  .btn-dark { @apply bg-slate-800 text-white hover:bg-slate-900; }
-  .btn-ghost { @apply border-2 border-slate-300 bg-white text-slate-800 shadow-none hover:border-indigo-500 hover:text-indigo-800; }
+  .btn-primary { @apply bg-brand-600 text-white hover:bg-brand-700; }
+  .btn-go { @apply border-2 border-emerald-300 bg-emerald-50 text-emerald-800 hover:bg-emerald-100; }
+  .btn-stop { @apply border-2 border-red-300 bg-red-50 text-red-700 hover:bg-red-100; }
+  .btn-dark { @apply border-2 border-brand-200 bg-brand-50 text-brand-800 hover:bg-brand-100; }
+  .btn-ghost { @apply border-2 border-stone-200 bg-white text-stone-700 hover:border-brand-300 hover:text-brand-800; }
   /* Smaller button for busy boards: same 48px height (gloves), less shouting. */
   .btn-sm { @apply px-3 text-base; }
   /* Filter chip: a toggle button; aria-pressed shows (and says) which one is on. */
   .chip {
-    @apply inline-flex min-h-12 items-center gap-2 rounded-full border-2 border-slate-200 bg-white px-4 font-semibold text-slate-700 transition
-           hover:border-indigo-400 aria-pressed:border-indigo-700 aria-pressed:bg-indigo-700 aria-pressed:text-white;
+    @apply inline-flex min-h-12 items-center gap-2 rounded-full border-2 border-stone-200 bg-white px-4 font-semibold text-stone-700
+           transition duration-200 hover:-translate-y-0.5 hover:border-brand-300 active:scale-95
+           aria-pressed:border-brand-500 aria-pressed:bg-brand-100 aria-pressed:text-brand-900;
   }
   .field {
-    @apply mt-1 block min-h-12 w-full rounded-xl border-2 border-slate-300 bg-white px-3 text-lg transition
-           focus:border-indigo-500 focus:ring-4 focus:ring-indigo-200 focus:outline-none;
+    @apply mt-1 block min-h-12 w-full rounded-xl border-2 border-stone-200 bg-white px-3 text-lg transition
+           focus:border-brand-600 focus:ring-4 focus:ring-brand-100 focus:outline-none;
   }
-  .heading { @apply tracking-tight text-slate-900; }
+  .heading { @apply tracking-tight text-stone-800; }
   .skeleton {
-    @apply h-24 rounded-2xl bg-[linear-gradient(90deg,var(--color-slate-200)_25%,var(--color-slate-100)_50%,var(--color-slate-200)_75%)] bg-[length:200%_100%] animate-shimmer;
+    @apply h-24 rounded-2xl bg-[linear-gradient(90deg,var(--color-stone-200)_25%,var(--color-stone-100)_50%,var(--color-stone-200)_75%)] bg-[length:200%_100%] animate-shimmer;
   }
 }
+
+/* Page load: the header drops in, then the screen's blocks rise one after another. */
+header { animation: var(--animate-drop); }
+main > section > * { animation: var(--animate-rise); }
+main > section > :nth-child(2) { animation-delay: 80ms }
+main > section > :nth-child(3) { animation-delay: 160ms }
+main > section > :nth-child(n+4) { animation-delay: 240ms }
 
 /* Lists: each card rises in, one after another. */
 .stagger > * { animation: var(--animate-rise); }
@@ -75,15 +107,22 @@ html { scroll-padding-top: 6rem; }
 .stagger > :nth-child(6) { animation-delay: 200ms }
 .stagger > :nth-child(n+7) { animation-delay: 240ms }
 
-/* Progress bar for the cleaner. */
-progress { appearance: none; border-radius: 999px; overflow: hidden; background: var(--color-slate-200); border: 0; }
-progress::-webkit-progress-bar { background: var(--color-slate-200); }
-progress::-webkit-progress-value { background: linear-gradient(90deg, var(--color-teal-500), var(--color-indigo-600)); border-radius: 999px; transition: width 0.6s; }
-progress::-moz-progress-bar { background: linear-gradient(90deg, var(--color-teal-500), var(--color-indigo-600)); border-radius: 999px; }
-
-.blob { position: fixed; z-index: -1; border-radius: 999px; filter: blur(60px); opacity: 0.35; animation: drift 14s ease-in-out infinite; pointer-events: none; }
+/* Progress bar: one calm teal. */
+progress { appearance: none; border-radius: 999px; overflow: hidden; background: var(--color-stone-200); border: 0; }
+progress::-webkit-progress-bar { background: var(--color-stone-200); }
+progress::-webkit-progress-value { background: var(--color-brand-500); border-radius: 999px; transition: width 0.8s var(--ease-out-expo); }
+progress::-moz-progress-bar { background: var(--color-brand-500); border-radius: 999px; }
 
 /* People who ask for less motion get none (WCAG 2.3.3). */
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; }
+}
+
+/* Admin "Room QR codes": print only the stickers. */
+@media print {
+  body * { visibility: hidden; }
+  .qr-sheet, .qr-sheet * { visibility: visible; }
+  .qr-sheet { position: absolute; inset: 0; }
+  .qr-sheet .no-print { display: none; }
+  .qr-sheet li { break-inside: avoid; box-shadow: none; }
 }

@@ -20,8 +20,8 @@ BLOCKED = ("out_of_order", "out_of_service")
 # Agents are added in P2-T11..T13. Event names: docs/EVENTS.md.
 # Agent #4 (Room Readiness) must be the LAST agent in a route: app.agent stays set until the job step ends.
 ROUTES = {
-    # The guest left, so their Do Not Disturb / refused-service sign goes too (Step 2).
-    "pms.checkout": ({"occupancy": "vacant", "condition": "dirty", "dnd": False, "refused_service": False}, (("agent:#2", a02_priority.run), ("agent:#1", a01_assignment.run))),
+    # The guest left, so their Do Not Disturb / refused-service sign and green option go too.
+    "pms.checkout": ({"occupancy": "vacant", "condition": "dirty", "dnd": False, "refused_service": False, "green_on": None}, (("agent:#2", a02_priority.run), ("agent:#1", a01_assignment.run))),
     "cleaning_done": ({"condition": "clean"}, (("agent:#4", a04_readiness.run),)),
     "inspection_passed": ({"condition": "inspected"}, (("agent:#4", a04_readiness.run),)),
     "inspection_failed": ({"condition": "dirty"}, (("agent:#1", a01_assignment.run),)),
@@ -41,6 +41,8 @@ ROUTES = {
     "room_flag_changed": (lambda p: {p["flag"]: p["on"]}, (("agent:#1", a01_assignment.run),)),
     # Step 2, POST /rooms/{id}/arrival: only the time is saved; the order is worked out when read, so no agent runs.
     "arrival_time_set": (lambda p: {"arrival_at": p["at"]}, ()),
+    # POST /guest/green (QR page): the guest skips cleaning today; #1 takes the task back (on) or gives it out (off).
+    "green_option_set": (lambda p: {"green_on": p["day"] if p["on"] else None}, (("agent:#1", a01_assignment.run),)),
 }
 BLOCKS = ("room_out_of_order", "room_out_of_service")
 
@@ -63,6 +65,9 @@ def route(c, hotel_id, payload):
         changes = {k: v for k, v in changes.items() if k != "condition"}
     if changes:
         change_room(c, hotel_id, room_id, "orchestrator", "orchestrator", f"{ev.event_name} event", ev.id, **changes)
+    if ev.event_name == "pms.checkout":  # the guest left: the next guest must not get their towels (api/guest.py)
+        c.execute(text("UPDATE guest_requests SET status = 'cancelled', updated_at = now(), updated_by = 'orchestrator' "
+                       "WHERE hotel_id = :h AND room_id = :r AND status = 'open'"), {"h": hotel_id, "r": room_id})  # fmt: skip
     for name, fn in agents:
         started = datetime.now(timezone.utc)
         status, output = fn(c, hotel_id, ev)

@@ -25,23 +25,39 @@ NEWEST = ("SELECT {col} FROM events_outbox o WHERE o.hotel_id = e.hotel_id AND o
 
 COUNTS = f"SELECT e.event_name, count(*) FROM events_outbox e WHERE {IN_DAY} GROUP BY 1"
 
-# One row per cleaner: cleanings finished, minutes from Start to Finish (the newest Start before that Finish, so a
-# second round after a Fail is timed on its own), and Fails of work that cleaner finished.
-CLEANERS = f"""
-WITH done AS (
-  SELECT e.created_by AS who, 1 AS done, 0 AS fails, extract(epoch FROM e.created_at - s.created_at) / 60 AS mins
+# Each Finish with its minutes from the newest Start before it (a second round after a Fail is timed on its own).
+DONE = f"""SELECT e.created_by AS who, e.payload AS p, extract(epoch FROM e.created_at - s.created_at) / 60 AS mins
   FROM events_outbox e LEFT JOIN LATERAL ({NEWEST.format(col="created_at", name="cleaning_started", key="task_id")}) s ON true
-  WHERE {IN_DAY} AND e.event_name = 'cleaning_done'
-), fails AS (
-  SELECT d.created_by, 0, 1, NULL::numeric
+  WHERE {IN_DAY} AND e.event_name = 'cleaning_done'"""
+
+# One row per cleaner: cleanings finished and timed, and the Passes and Fails of work that cleaner finished last.
+CLEANERS = f"""
+WITH x AS (
+  SELECT who, 1 AS done, 0 AS fails, 0 AS passes, mins FROM ({DONE}) d
+  UNION ALL
+  SELECT d.created_by, 0, (e.event_name = 'inspection_failed')::int, (e.event_name = 'inspection_passed')::int, NULL::numeric
   FROM events_outbox e JOIN LATERAL ({NEWEST.format(col="created_by", name="cleaning_done", key="task_id")}) d ON true
-  WHERE {IN_DAY} AND e.event_name = 'inspection_failed'
+  WHERE {IN_DAY} AND e.event_name IN ('inspection_failed', 'inspection_passed')
 )
-SELECT coalesce(u.display_name, '?') AS name, sum(x.done) AS done, sum(x.fails) AS fails, sum(x.mins) AS mins,
-       count(x.mins) AS timed
-FROM (SELECT * FROM done UNION ALL SELECT * FROM fails) x
-LEFT JOIN users u ON u.hotel_id = :h AND u.id::text = x.who
+SELECT coalesce(u.display_name, '?') AS name, sum(x.done) AS done, sum(x.fails) AS fails, sum(x.passes) AS passes,
+       sum(x.mins) AS mins, count(x.mins) AS timed
+FROM x LEFT JOIN users u ON u.hotel_id = :h AND u.id::text = x.who
 GROUP BY x.who, u.display_name ORDER BY 1"""
+
+# Productivity: minutes by cleaning type (Finishes saved before the type was added are left out), minibar items,
+# Passes with no Fail of the same task before them, and rooms whose guest chose the green option.
+EXTRAS = f"""
+SELECT sum(mins) FILTER (WHERE p->>'cleaning_type' = 'stayover') AS stay_mins,
+       count(mins) FILTER (WHERE p->>'cleaning_type' = 'stayover') AS stay_n,
+       sum(mins) FILTER (WHERE p->>'cleaning_type' = 'departure') AS dep_mins,
+       count(mins) FILTER (WHERE p->>'cleaning_type' = 'departure') AS dep_n,
+       coalesce(sum((p->>'minibar_items')::int), 0) AS minibar,
+       (SELECT count(*) FROM events_outbox e WHERE {IN_DAY} AND e.event_name = 'inspection_passed'
+          AND NOT EXISTS (SELECT 1 FROM events_outbox f WHERE f.hotel_id = e.hotel_id AND f.event_name = 'inspection_failed'
+                          AND f.payload->>'task_id' = e.payload->>'task_id' AND f.created_at < e.created_at)) AS first_pass,
+       (SELECT count(DISTINCT e.payload->>'room_id') FROM events_outbox e WHERE {IN_DAY}
+          AND e.event_name = 'green_option_set' AND (e.payload->>'on')::boolean) AS green
+FROM ({DONE}) d"""
 
 # One row per turnover: a Ready with a checkout of the same room before it and no other Ready in between.
 # Late: the newest arrival time set before Ready is earlier than Ready (and not older than 12 hours, as on the board)
@@ -68,6 +84,9 @@ class CleanerRow(BaseModel):
     cleanings_finished: int
     avg_cleaning_minutes: float | None
     inspections_failed: int
+    inspections_passed: int
+    pass_rate: float | None
+    rooms_per_hour: float | None
 
 
 class DailyReport(BaseModel):
@@ -93,27 +112,35 @@ def daily(date: datetime.date | None = None, me: Me = Depends(require("manager",
         n = dict(c.execute(text(COUNTS), p).all())
         people = c.execute(text(CLEANERS), p).all()
         turns = c.execute(text(TURNOVERS), p).all()
+        x = c.execute(text(EXTRAS), p).one()
     done, ok, bad = n.get("cleaning_done", 0), n.get("inspection_passed", 0), n.get("inspection_failed", 0)
     turned = [t.mins for t in turns]
     numbers = {
         "cleanings_finished": Num(value=done, formula="count of Finish presses (cleaning_done)"),
         "avg_cleaning_minutes": Num(value=avg(sum(r.mins or 0 for r in people), sum(r.timed for r in people)),
                                     formula="average of (Finish time - newest Start time of the same task)"),
+        "avg_stayover_minutes": Num(value=avg(x.stay_mins, x.stay_n), formula="average cleaning minutes of stay-over rooms (guest stays on); old Finishes saved without a type are left out"),
+        "avg_departure_minutes": Num(value=avg(x.dep_mins, x.dep_n), formula="average cleaning minutes of departure rooms (guest left); old Finishes saved without a type are left out"),
         "inspections_passed": Num(value=ok, formula="count of Pass (inspection_passed)"),
         "inspections_failed": Num(value=bad, formula="count of Fail (inspection_failed)"),
         "pass_rate": Num(value=pct(ok, ok + bad), formula="Pass / (Pass + Fail) x 100"),
+        "first_time_pass_rate": Num(value=pct(x.first_pass, ok), formula="Passes with no Fail of the same cleaning before them / all Passes x 100"),
         "rework_rate": Num(value=pct(bad, done), formula="Fail / cleanings finished x 100 (a Fail today of a cleaning finished yesterday counts, so it can pass 100)"),
         "rooms_ready": Num(value=n.get("room_ready", 0), formula="count of times a room was set Ready (room_ready); a room set Ready twice counts twice"),
         "checkout_to_ready_minutes": Num(value=avg(sum(turned), len(turned)),
                                          formula="average of (Ready time - newest checkout time of the same room)"),
         "late_rooms": Num(value=sum(t.late for t in turns),
                           formula="rooms set Ready after the next guest's arrival time"),
+        "green_skips": Num(value=x.green, formula="rooms whose guest chose to skip cleaning (green option), even if they undid it later"),
+        "minibar_items": Num(value=x.minibar, formula="minibar items the cleaners logged at Finish, added up"),
         "items_found": Num(value=n.get("item_found", 0), formula="count of found items logged (item_found)"),
         "items_returned": Num(value=n.get("item_returned", 0), formula="count of items given back (item_returned)"),
         "items_disposed": Num(value=n.get("item_disposed", 0), formula="count of items disposed (item_disposed)"),
     }  # fmt: skip
     cleaners = [CleanerRow(name=r.name, cleanings_finished=r.done, avg_cleaning_minutes=avg(r.mins, r.timed),
-                           inspections_failed=r.fails) for r in people]  # fmt: skip
+                           inspections_failed=r.fails, inspections_passed=r.passes,
+                           pass_rate=pct(r.passes, r.passes + r.fails),
+                           rooms_per_hour=None if not r.mins else round(60 * r.timed / float(r.mins), 1)) for r in people]  # fmt: skip
     return DailyReport(date=w.day, time_zone=w.tz, numbers=numbers, cleaners=cleaners)
 
 

@@ -2,7 +2,8 @@ import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { api, errorKey } from './api'
 import LostFound from './LostFound'
-import { Alert, Arrival, Done, Flags, isReady, RoomBoard, Skeleton, TONE, useLoad, type RoomFlags } from './ui'
+import { GuestRequests, Minibar } from './GuestRequests'
+import { Alert, Arrival, Done, Flags, isReady, RoomBoard, Skeleton, TONE, topBar, useLoad, type RoomFlags } from './ui'
 
 type Row = RoomFlags & {
   id: string
@@ -53,8 +54,8 @@ export default function FrontDesk() {
         <p className="text-lg font-extrabold">{t('room', { number: r.number })}</p>
         {r.rushed && <span className="animate-pop rounded-full bg-red-100 px-2.5 text-sm font-semibold text-red-800 ring-1 ring-red-400">⚡ {t('desk.rushedBadge')}</span>}
       </div>
-      <p className={`font-semibold ${isReady(r) ? 'text-emerald-800' : 'text-slate-700'}`}>{isReady(r) ? '✓ ' : ''}{status(r)}</p>
-      {r.ready_in_minutes != null && <p className="text-sm text-indigo-800">⏱ {t('desk.readyIn', { minutes: r.ready_in_minutes })}</p>}
+      <p className={`font-semibold ${isReady(r) ? 'text-emerald-800' : 'text-stone-700'}`}>{isReady(r) ? '✓ ' : ''}{status(r)}</p>
+      {r.ready_in_minutes != null && <p className="text-sm text-brand-800">⏱ {t('desk.readyIn', { minutes: r.ready_in_minutes })}</p>}
       <Flags room={r} />
       <Arrival room={r} done={(m, e) => { setMsg(m); setErr(e); if (m) setTimeout(load, 2000) }} />
       {!isReady(r) && r.task_status && OPEN.includes(r.task_status) && !r.rushed && (
@@ -67,12 +68,15 @@ export default function FrontDesk() {
   const arrivals = data?.rooms.filter((r) => (r.occupancy === 'arrival_today' || r.arrival_at) && !isReady(r))
   return (
     <>
+    <div className={topBar}><LostFound role="front_desk" /></div>
+    <div className="mb-10"><GuestRequests /></div>
+    <div className="mb-10 empty:hidden"><Minibar /></div>
     <section className="space-y-4">
       <Done text={msg} />
       <Alert text={error || err} />
       <div className="flex flex-wrap items-end justify-between gap-3">
         <h2 className="heading text-2xl font-extrabold">{t('desk.arrivals')}</h2>
-        <label className="flex flex-wrap items-center gap-2 text-sm font-semibold text-slate-700">
+        <label className="flex flex-wrap items-center gap-2 text-sm font-semibold text-stone-700">
           {t('desk.reason')}
           <select className="field mt-0 w-auto" value={reason} onChange={(e) => setReason(e.target.value)}>
             {REASONS.map((x) => <option key={x} value={x}>{t(`desk.reasons.${x}`)}</option>)}
@@ -80,15 +84,14 @@ export default function FrontDesk() {
         </label>
       </div>
       {!data && !error && <Skeleton />}
-      {arrivals?.length === 0 && <p className="card text-center text-slate-700">✨ {t('desk.noArrivals')}</p>}
+      {arrivals?.length === 0 && <p className="card text-center text-stone-700">✨ {t('desk.noArrivals')}</p>}
       {!!arrivals?.length && <ul className="stagger grid gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">{arrivals.map(card)}</ul>}
       <div className="flex flex-wrap items-end justify-between gap-2 pt-2">
         <h2 className="heading text-2xl font-extrabold">{t('rooms.title')}</h2>
-        <p className="text-sm text-slate-600">{t('inspect.refresh')} {t('desk.guess')}</p>
+        <p className="text-sm text-stone-600">{t('inspect.refresh')} {t('desk.guess')}</p>
       </div>
       {data && <RoomBoard rooms={data.rooms} card={card} />}
     </section>
-    <LostFound role="front_desk" />
     </>
   )
 }

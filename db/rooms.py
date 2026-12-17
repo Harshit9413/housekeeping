@@ -10,7 +10,7 @@ from sqlalchemy import Connection, text
 # The next guest's arrival time, ignored once it is 12 hours old, so yesterday's time never makes a room look late.
 # ponytail: no PMS arrivals yet; a person types the time. Cleared by hand or forgotten after 12 hours.
 ARRIVAL = "(CASE WHEN r.arrival_at > now() - interval '12 hours' THEN r.arrival_at END)"
-FIELDS = {"occupancy", "condition", "dnd", "refused_service", "make_up_room", "late_checkout", "early_arrival", "vip", "arrival_at"}
+FIELDS = {"occupancy", "condition", "dnd", "refused_service", "make_up_room", "late_checkout", "early_arrival", "vip", "arrival_at", "green_on"}
 
 
 def change_room(c: Connection, hotel_id, room_id, by_type: str, by: str, reason: str, event_id=None, **changes):

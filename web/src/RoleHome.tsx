@@ -33,13 +33,13 @@ export default function RoleHome({ me, onLogout }: { me: Me; onLogout: () => voi
 
   return (
     <section className="space-y-5" data-role={me.role}>
-      <div className="flex items-center gap-3 border-b border-slate-200 pb-4">
-        <span className="grid size-11 shrink-0 animate-pop place-items-center rounded-full bg-indigo-600 text-lg font-bold text-white" aria-hidden>
+      <div className="flex items-center gap-3 border-b border-stone-200 pb-4">
+        <span className="grid size-11 shrink-0 animate-pop place-items-center rounded-full bg-brand-100 text-lg font-bold text-brand-800" aria-hidden>
           {me.display_name.slice(0, 1).toUpperCase()}
         </span>
         <div className="min-w-0 flex-1">
           <h1 ref={h1} tabIndex={-1} className="heading truncate text-xl font-extrabold sm:text-2xl">{t('home.hello', { name: me.display_name })}</h1>
-          <p className="text-sm text-slate-600">{t('home.hotel', { hotel: me.hotel_name })} · {t('home.role', { role: t(`roles.${me.role}`) })}</p>
+          <p className="text-sm text-stone-600">{t('home.hotel', { hotel: me.hotel_name })} · {t('home.role', { role: t(`roles.${me.role}`) })}</p>
         </div>
         <button className="btn btn-ghost btn-sm shrink-0" onClick={logout}><span aria-hidden>⎋</span> {t('home.logout')}</button>
       </div>

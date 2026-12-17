@@ -38,6 +38,7 @@ services:
       PGPASSWORD: ${HK_APP_PASSWORD:?add HK_APP_PASSWORD to .env}
       PGDATABASE: ${POSTGRES_DB}
       SESSION_SECRET: ${SESSION_SECRET:-}
+      HK_COOKIE_SECURE: ${HK_COOKIE_SECURE:-1}
     volumes:
       - photos-data:/data/photos  # AI photo check: room photos, shared with the worker
     ports:
@@ -67,7 +68,7 @@ services:
   web:
     build: ./web
     ports:
-      - "127.0.0.1:5173:5173"
+      - "${HK_WEB_BIND:-127.0.0.1}:5173:5173"  # HK_WEB_BIND=0.0.0.0 in .env: open from other devices on your network
     depends_on:
       - api
 

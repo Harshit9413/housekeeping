@@ -38,6 +38,7 @@ test('found item: match, return asked, manager rejects, asked again, manager app
   // 1. Front desk: log the item, then a guest reports it lost and the match shows up.
   await logIn(page, 'Front Desk A')
   await expect(page.getByRole('heading', { name: 'Lost and found' })).toBeVisible({ timeout: 15_000 })
+  await page.getByRole('heading', { name: 'Lost and found' }).click() // closed until tapped
   await page.getByText('Log a found item').click()
   const log = page.locator('form').filter({ has: page.getByRole('button', { name: 'Save item' }) })
   await log.getByLabel('What is it?').fill(item)
@@ -68,6 +69,7 @@ test('found item: match, return asked, manager rejects, asked again, manager app
 
   // 2. Supervisor: sees the item and the Daily report, but no Approve or Reject, and no guest name.
   await logIn(page, 'Supervisor A')
+  await page.getByRole('heading', { name: 'Lost and found' }).click() // closed until tapped
   await expect(card).toContainText('Return asked for guest —', { timeout: 15_000 })
   await expect(approve).toHaveCount(0)
   await expect(reject).toHaveCount(0)
@@ -76,6 +78,7 @@ test('found item: match, return asked, manager rejects, asked again, manager app
 
   // 3. Manager: rejects. The item stays kept, both buttons go, the return can be asked again.
   await logIn(page, 'Manager A')
+  await page.getByRole('heading', { name: 'Lost and found' }).click() // closed until tapped
   await expect(reject).toBeVisible({ timeout: 15_000 })
   await expect(approve).toBeVisible()
   await shot(page, info, '2-manager-asked')
@@ -89,6 +92,7 @@ test('found item: match, return asked, manager rejects, asked again, manager app
 
   // 4. Front desk asks again (from the kept list this time). The reject put the guest's report back on the open list.
   await logIn(page, 'Front Desk A')
+  await page.getByRole('heading', { name: 'Lost and found' }).click() // closed until tapped
   await expect(card).toBeVisible({ timeout: 15_000 })
   await page.getByText('Guest loss reports').click()
   await expect(page.getByRole('button', { name: `Close report: ${item}` })).toBeVisible()
@@ -97,6 +101,7 @@ test('found item: match, return asked, manager rejects, asked again, manager app
 
   // 5. Manager approves: the item leaves the kept list and shows under "Given back".
   await logIn(page, 'Manager A')
+  await page.getByRole('heading', { name: 'Lost and found' }).click() // closed until tapped
   await expect(approve).toBeVisible({ timeout: 15_000 })
   await approve.click()
   await expect(said(page).filter({ hasText: 'Return approved. The item is given back.' })).toBeVisible()
@@ -169,6 +174,7 @@ test('one-manager hotel: the manager asks a return, cannot approve it, the admin
   const card = page.getByRole('listitem').filter({ hasText: item })
   const approve = page.getByRole('button', { name: `Approve return of: ${item}` })
   await logIn(page, 'Manager A')
+  await page.getByRole('heading', { name: 'Lost and found' }).click() // closed until tapped
   await page.getByText('Log a found item').click()
   const log = page.locator('form').filter({ has: page.getByRole('button', { name: 'Save item' }) })
   await log.getByLabel('What is it?').fill(item)

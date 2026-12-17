@@ -7,8 +7,11 @@ from sqlalchemy import text
 
 from tests.conftest import owner
 from tests.test_auth import client, hotel, login  # noqa: F401 (fixture)
+from tests.test_guest_requests_api import stayover_task
 from tests.test_lost_found_api import as_, new_item
-from tests.test_tasks_api import API, MUST, cleaner, clean_once, h, other_hotel, work  # noqa: F401 (fixture)
+from tests.test_minibar_api import finish
+from tests.test_orchestrator import empty_queue  # noqa: F401 (fixture)
+from tests.test_tasks_api import API, MUST, checkout, cleaner, clean_once, h, other_hotel, work  # noqa: F401 (fixture)
 
 DAY = "2026-03-10"
 TZ = "Asia/Kolkata"
@@ -76,13 +79,16 @@ def test_daily_numbers_by_hand(h):
     assert (r.json()["date"], r.json()["time_zone"]) == (DAY, TZ)
     assert values(r) == {
         "cleanings_finished": 3, "avg_cleaning_minutes": 20.0,  # (30 + 20 + 10) / 3
+        "avg_stayover_minutes": None, "avg_departure_minutes": 20.0,  # all three after a checkout
         "inspections_passed": 2, "inspections_failed": 1, "pass_rate": 66.7, "rework_rate": 33.3,
-        "rooms_ready": 2, "checkout_to_ready_minutes": 50.0, "late_rooms": 1,
+        "first_time_pass_rate": 50.0,  # 101 passed first time, 102 after a Fail
+        "rooms_ready": 2, "checkout_to_ready_minutes": 50.0, "late_rooms": 1, "green_skips": 0, "minibar_items": 0,
         "items_found": 0, "items_returned": 0, "items_disposed": 0,
     }  # fmt: skip
     assert all(v["formula"] for v in r.json()["numbers"].values())
     assert r.json()["cleaners"] == [{"name": "Fake staff", "cleanings_finished": 3, "avg_cleaning_minutes": 20.0,
-                                     "inspections_failed": 1}]  # fmt: skip
+                                     "inspections_failed": 1, "inspections_passed": 2, "pass_rate": 66.7,
+                                     "rooms_per_hour": 3.0}]  # 3 rooms in 60 timed minutes  # fmt: skip
     assert report(h["supervisor"]).json() == r.json()
 
     # The day before: nothing, and a rate with nothing to divide by is null, not 0.
@@ -91,6 +97,30 @@ def test_daily_numbers_by_hand(h):
     # Another hotel's manager sees none of it.
     assert values(report(other_hotel()["manager"]))["cleanings_finished"] == 0
     assert report(other_hotel()["supervisor"]).json()["cleaners"] == []
+
+
+def test_productivity_by_cleaning_type_green_and_minibar(h, empty_queue):  # noqa: F811
+    stayover_task(h, "102")
+    assert finish(h, {"juice": 1}).status_code == 204
+    work()
+    checkout(h, "101")
+    assert finish(h, {"water": 2}).status_code == 204
+    work()
+    stamp(h, "102", "cleaning_started", "10:00")
+    stamp(h, "102", "cleaning_done", "10:15")  # stay-over: 15 min
+    stamp(h, "101", "cleaning_started", "09:00")
+    stamp(h, "101", "cleaning_done", "09:40")  # departure: 40 min
+    with owner().begin() as c:  # 102 chose green twice (one room), 101 only turned it off
+        for i, (n, on) in enumerate((("102", "true"), ("102", "true"), ("101", "false"))):
+            c.execute(text("INSERT INTO events_outbox (hotel_id, event_name, idempotency_key, payload, created_at, created_by, updated_by) "
+                           f"VALUES (:h, 'green_option_set', 'test-green-{i}', CAST(:p AS jsonb), :c, 'guest', 'guest')"),
+                      {"h": h["id"], "p": f'{{"room_id": "{h[n]}", "on": {on}, "day": "{DAY}"}}', "c": at(c, "08:00")})  # fmt: skip
+    v = values(report(h["manager"]))
+    assert (v["avg_stayover_minutes"], v["avg_departure_minutes"], v["green_skips"], v["minibar_items"]) == (15.0, 40.0, 1, 3)
+    assert v["first_time_pass_rate"] is None  # no Pass: nothing to divide by
+    assert report(h["manager"]).json()["cleaners"] == [{
+        "name": "Fake staff", "cleanings_finished": 2, "avg_cleaning_minutes": 27.5, "inspections_failed": 0,
+        "inspections_passed": 0, "pass_rate": None, "rooms_per_hour": 2.2}]  # 2 rooms in 55 min  # fmt: skip
 
 
 def test_the_day_follows_the_hotel_clock(h):

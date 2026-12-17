@@ -4,7 +4,7 @@
   "description": "Hotel housekeeping: rooms, tasks and status.",
   "start_url": "/",
   "scope": "/",
-  "theme_color": "#1d4ed8",
+  "theme_color": "#f4f8f7",
   "background_color": "#ffffff",
   "display": "standalone",
   "icons": [

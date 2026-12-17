@@ -16,6 +16,7 @@ from sqlalchemy import (
     Index,
     MetaData,
     Numeric,
+    SmallInteger,
     UniqueConstraint,
     func,
     text,
@@ -201,8 +202,12 @@ class Room(HotelOwned, Base):
     early_arrival: Mapped[bool] = mapped_column(server_default=text("false"))
     vip: Mapped[bool] = mapped_column(server_default=text("false"))
     arrival_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))  # next guest expected (Step 2), no name
+    green_on: Mapped[date | None]  # 0018: the hotel day the guest skipped cleaning (green option); counts only that day
+    # The room's QR sticker code (0017): 122 random bits, never the room number. Admin can make a new one.
+    guest_token: Mapped[str] = mapped_column(unique=True, server_default=text("replace(gen_random_uuid()::text, '-', '')"))
 
     __table_args__ = (
+        CheckConstraint("guest_token ~ '^[0-9a-f]{32}$'", name="guest_token"),
         UniqueConstraint("hotel_id", "number"),
         UniqueConstraint("hotel_id", "id"),  # target for same-hotel foreign keys
         CheckConstraint("number <> '' AND number = btrim(number)", name="number"),  # no blank, no edge spaces
@@ -419,6 +424,64 @@ class LossReport(HotelOwned, Base):
         CheckConstraint(one_of("category", LOST_CATEGORY), name="category"),
         CheckConstraint("btrim(description) <> ''", name="description"),
         CheckConstraint("status <> 'matched' OR lost_item_id IS NOT NULL", name="matched"),
+    )
+
+
+GUEST_AMENITIES = ("towels", "pillows", "blanket", "toiletries")  # "something broken" is a repair event, not a row
+
+
+class GuestRequest(HotelOwned, Base):
+    """Guest requests by QR code (0017): an amenity for a room, given to a cleaner. staff_id NULL = not given yet."""
+
+    __tablename__ = "guest_requests"
+
+    room_id: Mapped[uuid.UUID]
+    item: Mapped[str]
+    qty: Mapped[int] = mapped_column(SmallInteger)
+    status: Mapped[str] = mapped_column(server_default="open")
+    staff_id: Mapped[uuid.UUID | None]
+    done_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+    __table_args__ = (
+        ForeignKeyConstraint(["hotel_id", "room_id"], ["rooms.hotel_id", "rooms.id"]),
+        ForeignKeyConstraint(["hotel_id", "staff_id"], ["staff.hotel_id", "staff.id"]),
+        CheckConstraint(one_of("item", GUEST_AMENITIES), name="item"),
+        CheckConstraint("qty BETWEEN 1 AND 3", name="qty"),
+        CheckConstraint(one_of("status", ("open", "done", "cancelled")), name="status"),
+        CheckConstraint("(status = 'done') = (done_at IS NOT NULL)", name="done"),
+        # One open request per room and item: the database stops double taps.
+        Index("uq_guest_requests_one_open", "hotel_id", "room_id", "item", unique=True, postgresql_where=text("status = 'open'")),
+        Index("ix_guest_requests_hotel_id_status", "hotel_id", "status"),
+    )
+
+
+MINIBAR_ITEMS = ("water", "soft_drink", "juice", "beer", "snack", "chocolate")
+
+
+class MinibarUse(HotelOwned, Base):
+    """Minibar use (0018): what the cleaner saw used at Finish. The front desk decides once: charged or waived."""
+
+    __tablename__ = "minibar_uses"
+
+    room_id: Mapped[uuid.UUID]
+    task_id: Mapped[uuid.UUID]
+    item: Mapped[str]
+    qty: Mapped[int] = mapped_column(SmallInteger)
+    cleaning_type: Mapped[str]
+    outcome: Mapped[str | None]  # NULL = not decided yet
+    decided_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    decided_by: Mapped[str | None]
+
+    __table_args__ = (
+        ForeignKeyConstraint(["hotel_id", "room_id"], ["rooms.hotel_id", "rooms.id"]),
+        ForeignKeyConstraint(["hotel_id", "task_id"], ["tasks.hotel_id", "tasks.id"]),
+        UniqueConstraint("hotel_id", "task_id", "item"),  # a rework Finish must not charge twice
+        CheckConstraint(one_of("item", MINIBAR_ITEMS), name="item"),
+        CheckConstraint("qty BETWEEN 1 AND 20", name="qty"),
+        CheckConstraint(one_of("cleaning_type", ("stayover", "departure")), name="cleaning_type"),
+        CheckConstraint(one_of("outcome", ("charged", "waived")), name="outcome"),
+        CheckConstraint("(outcome IS NULL) = (decided_at IS NULL) AND (outcome IS NULL) = (decided_by IS NULL)", name="decided"),
+        Index("ix_minibar_uses_open", "hotel_id", postgresql_where=text("outcome IS NULL")),
     )
 
 

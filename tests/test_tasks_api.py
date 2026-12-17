@@ -633,3 +633,4 @@ def test_damage_refusals(h):
     assert login(h["manager"]).post(f"{API}/rooms/{h['101']}/repair-done").json()["code"] == "WRONG_STATE"  # no repair open
     with hotel_tx(h["id"]) as c:
         assert c.execute(text("SELECT payload->>'note' FROM events_outbox WHERE event_name = 'repair_requested'")).scalars().all() == [None, None]
+    assert login(h["manager"]).post(f"{API}/rooms/{h['102']}/repair-done").status_code == 204  # the manager's Repair done button

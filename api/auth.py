@@ -29,6 +29,8 @@ ph = PasswordHasher(time_cost=2, memory_cost=19456, parallelism=1)
 DUMMY = ph.hash("not-a-real-password")  # checked when the email is unknown, so timing does not leak it
 
 COOKIE = "hk_session"
+# Demo on your local network over plain http only: HK_COOKIE_SECURE=0 in .env. Default 1 (https or 127.0.0.1 only).
+COOKIE_SECURE = os.environ.get("HK_COOKIE_SECURE", "1") != "0"
 SESSION_SECONDS = 12 * 3600  # D-010
 
 
@@ -106,7 +108,7 @@ def start_session(response: Response, user_id, version: int) -> None:
     # version = users.session_version: raising it ends every cookie made before.
     value = f"{user_id}.{version}.{int(time.time()) + SESSION_SECONDS}"
     response.set_cookie(
-        COOKIE, f"{value}.{sign(value)}", max_age=SESSION_SECONDS, httponly=True, secure=True, samesite="strict"
+        COOKIE, f"{value}.{sign(value)}", max_age=SESSION_SECONDS, httponly=True, secure=COOKIE_SECURE, samesite="strict"
     )
 
 
@@ -266,7 +268,7 @@ def logout(response: Response, me: Me = Depends(require(*ALL_ROLES))) -> None:
     """Ends this person's logins on every device, so a copied cookie stops working too."""
     with hotel_tx(me.hotel_id) as c:
         c.execute(text("UPDATE users SET session_version = session_version + 1 WHERE id = :i"), {"i": me.user_id})
-    response.delete_cookie(COOKIE, httponly=True, secure=True, samesite="strict")
+    response.delete_cookie(COOKIE, httponly=True, secure=COOKIE_SECURE, samesite="strict")
 
 
 @router.get("/me")

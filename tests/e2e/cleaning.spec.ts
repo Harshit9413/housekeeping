@@ -56,6 +56,7 @@ async function cleanRoom(page: Page, info: TestInfo, cleaner: string, room: (typ
 
   for (const item of ['New towels', 'Clean the floor', 'Empty the bin']) await page.getByLabel(item).check()
   await page.getByLabel('Minibar and supplies restocked').check()
+  if (round === '3') await page.getByRole('button', { name: 'One more Water' }).click() // the guest drank a water
   await page.getByRole('button', { name: 'Finish' }).click()
   await expect(said(page)).toHaveText(`✓ Room ${room.number} sent for inspection.`)
   await expect(page.getByRole('heading', { name: 'My rooms' })).toBeFocused()
@@ -110,6 +111,16 @@ test('checkout → clean → fail → clean again → pass → ready', async ({ 
   await inspect(page, info, room, false, '4')
   await cleanRoom(page, info, cleaner, room, '5')
   await inspect(page, info, room, true, '6')
+
+  // Front desk: the water the cleaner logged, marked "guest has left" (a departure); Charged takes it off the list.
+  await logIn(page, 'Front Desk A')
+  const charge = page.getByRole('button', { name: `Room ${room.number}, Water × 1: charged`, exact: true })
+  await expect(charge).toBeVisible({ timeout: 15_000 })
+  await expect(page.getByRole('listitem').filter({ has: charge })).toContainText('Guest has left')
+  await charge.click()
+  await expect(said(page)).toContainText(`Room ${room.number}: marked as charged.`)
+  await expect(charge).toHaveCount(0)
+  await logOut(page)
 
   // 3. Manager: the room is Ready (agent #4 decided; nobody pressed a "ready" button).
   await logIn(page, 'Manager A')

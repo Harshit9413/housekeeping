@@ -7,7 +7,7 @@ import { PHASE_DEVELOPMENT_SERVER } from 'next/constants.js'
 export default (phase) =>
   phase === PHASE_DEVELOPMENT_SERVER
     ? {
-        allowedDevOrigins: ['127.0.0.1'],
+        allowedDevOrigins: ['127.0.0.1', '192.168.*.*', '10.*.*.*'], // phones on your local network (HK_WEB_BIND)
         devIndicators: false, // the small "N" badge sat on top of the phone's Finish button; error pop-ups still show
         async rewrites() {
           return [{ source: '/api/:path*', destination: `${process.env.API_URL ?? 'http://api:8000'}/api/:path*` }]

@@ -28,7 +28,7 @@ export default function Login({ onLogin, onBack }: { onLogin: (me: Me) => void; 
 
   return (
     <form onSubmit={submit} className="card mt-6 space-y-4 p-6">
-      <span className="mx-auto grid size-16 animate-pop place-items-center rounded-2xl bg-indigo-600 text-3xl text-white shadow-lg" aria-hidden>🔑</span>
+      <span className="mx-auto grid size-16 animate-pop place-items-center rounded-2xl bg-brand-50 text-3xl ring-1 ring-brand-100" aria-hidden>🔑</span>
       <h1 ref={h1} tabIndex={-1} className="heading text-center text-3xl font-extrabold">{t('login.title')}</h1>
       {error && (
         <p role="alert" className="animate-shake rounded-xl border-l-4 border-red-600 bg-red-50 p-3 font-semibold text-red-800">
@@ -46,8 +46,8 @@ export default function Login({ onLogin, onBack }: { onLogin: (me: Me) => void; 
       <button className="btn btn-primary w-full" aria-disabled={busy}>
         {busy && <span className="size-5 animate-spin rounded-full border-2 border-white/40 border-t-white" aria-hidden />}{t('login.submit')}</button>
       {onBack
-        ? <button type="button" className="min-h-12 min-w-12 px-4 font-semibold text-indigo-800 underline" onClick={onBack}>{t('login.backToNames')}</button>
-        : <p className="text-sm text-slate-700">{t('login.phoneLink')}</p>}
+        ? <button type="button" className="min-h-12 min-w-12 px-4 font-semibold text-brand-800 underline" onClick={onBack}>{t('login.backToNames')}</button>
+        : <p className="text-sm text-stone-700">{t('login.phoneLink')}</p>}
     </form>
   )
 }

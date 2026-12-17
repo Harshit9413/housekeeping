@@ -216,6 +216,28 @@ def edit_room(room_id: uuid.UUID, body: RoomIn, me: Me = ADMIN) -> dict:
     return {"id": str(room_id)} | body.model_dump()
 
 
+@router.get("/guest-qr")
+def guest_qr(me: Me = Depends(require("admin", "manager"))) -> list[dict]:
+    """Each room's QR token, to print the stickers (api/guest.py). Plain text so it can be printed again."""
+    with hotel_tx(me.hotel_id) as c:
+        return [dict(r) for r in c.execute(text(
+            "SELECT id AS room_id, number, guest_token AS token FROM rooms WHERE hotel_id = :h "
+            "ORDER BY floor, length(number), number"), {"h": me.hotel_id}).mappings()]  # fmt: skip
+
+
+@router.post("/rooms/{room_id}/guest-token")
+def new_guest_token(room_id: uuid.UUID, me: Me = ADMIN) -> dict:
+    """A new QR code for one room: the old sticker stops working at once. The token is never written to the audit log."""
+    with hotel_tx(me.hotel_id) as c:
+        token = c.execute(text("UPDATE rooms SET guest_token = replace(gen_random_uuid()::text, '-', ''), version = version + 1, "
+                               "updated_at = now(), updated_by = :by WHERE hotel_id = :h AND id = :r RETURNING guest_token"),
+                          {"h": me.hotel_id, "r": room_id, "by": str(me.user_id)}).scalar()  # fmt: skip
+        if token is None:
+            raise fail(404, "NOT_FOUND", "Room not found.")
+        note(c, me, "guest_qr_reset", "rooms", room_id, {})
+    return {"room_id": str(room_id), "token": token}
+
+
 # ---- Readiness rules and checklist -------------------------------------------------------------------------
 LATEST = "SELECT version, rules FROM readiness_rule_sets WHERE hotel_id = :h ORDER BY version DESC LIMIT 1"
 

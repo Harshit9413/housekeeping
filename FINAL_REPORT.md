@@ -1,6 +1,6 @@
 # Final report — Hotel Housekeeping POC
 
-Date: 2026-12-16. Branch: `phase-3-main`, pushed to GitHub (not yet joined to main).
+Date: 2026-12-17. Branch: `phase-3-main`, pushed to GitHub (not yet joined to main).
 
 A POC (proof of concept) is a small working version that shows the idea works.
 The owner cut the POC to one demo story (decision D-025). This report says, for
@@ -20,8 +20,20 @@ each success measure in the plan, whether we met it, and lists what is "POC only
   manager approves; never their own request). The desk sees a list of guest loss reports and closes or
   matches them. The Daily report counts one hotel day, and every number shows how it is counted. It sits at the top
   of the manager and supervisor pages, closed until tapped, with a **Last 7 days** chart for 4 numbers (best and worst day, and a table view).
+- Guest requests by QR code are built. A guest scans the room's QR code (no app, no login) and asks for
+  towels, pillows, a blanket or toiletries; each request goes to the room's cleaner, else the cleaner on shift
+  with the fewest open guest requests (a towel run uses no cleaning credits, so a full day still gets someone;
+  never a maintenance or desk person), and shows on the supervisor, manager and front desk lists (red after 30
+  minutes). "Something is broken" goes to the repair list, shown in a new **Open repairs** card; the manager has
+  one **Repair done** button per room there.
+- Green option, minibar use and productivity numbers are built (owner's pick, from a look at what other
+  hotel products do). A stay-over guest taps **Skip cleaning today** on the QR page: the room's cleaning
+  waits for that day (🌿 on the board); at most 2 days in a row, then the room is cleaned. The cleaner logs
+  minibar items at Finish; the front desk sees a **Minibar to charge** list (guests who left first) and taps
+  **Charged** or **Not charged**. The Daily report adds stay-over vs departure minutes, rooms per hour and
+  pass rate per cleaner (always side by side), passed-first-time %, green skips and minibar items.
 - The real booking system (PMS) is not connected. A "Guest checked out" button stands in for it.
-- Tests: **312 server tests pass** and **42 screen tests pass** (desktop and phone size).
+- Tests: **336 server tests pass**. Screen tests: the earlier **42 pass**, and the new guest QR test passes on desktop and phone (the full screen run was not repeated after it).
 
 ## 1. Success measures from the plan
 
@@ -75,7 +87,7 @@ Agent #3 now looks at the 5 photos with AI, but only gives advice: the superviso
 | Wrong-PIN lock | Met: 5 wrong PINs lock the person for 5 minutes (`test_five_wrong_pins_lock_...`) |
 | HTTPS (safe connection) | **Not done.** The POC runs on one computer only. |
 | Rate limits (stop too many requests) | **Not done** (LATER). Only the wrong-PIN lock exists. |
-| Security review (OWASP Top 10) | **Done for lost and found and the daily report** (2026-12-16): no blockers. One leak was found and fixed (a supervisor could open an item photo through the cleaning-photo link). Open points are in section 4. |
+| Security review (OWASP Top 10) | **Done for lost and found and the daily report** (2026-12-16) and **for guest requests** (2026-12-17): no blockers. One leak was found and fixed (a supervisor could open an item photo through the cleaning-photo link). Open points are in section 4. |
 
 ## 4. What is "POC only"
 
@@ -106,13 +118,35 @@ Agent #3 now looks at the 5 photos with AI, but only gives advice: the superviso
   today, not their role when they asked; a guest report can be matched to an item of another kind; a manager can
   reject (cancel) their own return request; if saving an item photo file fails, the photo still counts toward the
   5 and shows as missing (upload it again); the "no ID photo" rule is only enforced for documents.
+- Guest requests: one QR code per room, not per stay (a past guest who kept the link can see whether the room
+  is taken and what the new guest asked for, and send requests; the admin's **New QR code** stops it). A limit of 10 requests per room per hour, no limit per
+  internet address. No push alert or sound: staff see a request when their list refreshes. Guest page in English only.
+- Green option: no reward for the guest (no points or vouchers), thank-you text only. Undoing it a few
+  seconds after turning it on can say "try again" (the worker has not caught up yet). Undo does not reset the
+  2-days-in-a-row count. Green skips counts rooms where green was turned on, even if undone later. The QR code is
+  per room, so a past guest who kept the link could turn green on (at most 2 days; the board shows 🌿, and the admin's
+  **New QR code** stops it). **Owner decision:** keep this, or give each stay a new code at checkout. A rework
+  after a failed inspection on a green day waits until the next day.
+- Minibar: a fixed list of 6 items, no prices, no stock count, and nothing is sent to a PMS: the front desk
+  charges in the PMS by hand and then taps **Charged**. "Charged" or "Not charged" is saved on the row but not as
+  an event, so the daily report does not count charged against not charged yet.
+- Productivity: no targets and no ranking (benchmarks found on the web disagree). Minutes are Start to Finish,
+  breaks included. Cleanings saved before this work have no type, so they are left out of the stay-over and
+  departure averages. Speed and pass rate per cleaner are staff data: they belong in the staff privacy note (India DPDP).
 - Drag to move a room to another cleaner.
 - More than one hotel at a time in the demo (Hotel B was removed).
 
 ## 5. How we checked
 
-- `make test`: 313 passed (server tests on a real throwaway database).
-- `make e2e`: 42 passed (screen tests: seed logins, cleaning story, front desk, admin, room change, Do not disturb, late rooms, all roles at once, photo check, lost and found, cleaner logs a found item, one-manager hotel, daily report; each on desktop and phone).
+- `make test`: 336 passed (server tests on a real throwaway database), after the green option, minibar and productivity work (2026-12-17).
+- `make e2e`: 42 passed (screen tests: seed logins, cleaning story, front desk, admin, room change, Do not disturb, late rooms, all roles at once, photo check, lost and found, cleaner logs a found item, one-manager hotel, daily report; each on desktop and phone). Run before guest requests.
+- `tests/e2e/guest.spec.ts`: 2 passed (2026-12-17; admin QR code, guest asks for towels, supervisor sees who got it, cleaner taps Done, front desk list empty, "Something is broken" on Open repairs).
+- Security review of the green option, minibar and productivity work (2026-12-17): no blockers. Fixed after it:
+  a second Finish after a failed inspection saved the minibar items again, so the guest could be charged twice
+  (now one row per item per cleaning; test `test_rework_finish_does_not_charge_twice`). Also fixed: the 6 minibar
+  counters on the cleaner screen counted as "status" messages, which confused screen readers and the screen test.
+  Not run: `npm audit` (needs the internet): `cd web && npm audit --omit=dev`.
+- Security review of guest requests (2026-12-17): no blockers. Open point: a past guest who kept the QR link (see section 4).
 - One code review and one security review of lost and found and the daily report (2026-12-16). Fixed after it: the photo leak above, late rooms counting the earlier guest's arrival time, items with a return waiting still offered as matches, the "keep until" date in UTC instead of hotel time.
 - Second round (2026-12-16, owner's points): admin decides a manager's return, Approve hidden on your own request,
   guest loss report list, booking reference check, photo link shows at once, item photo file written only after

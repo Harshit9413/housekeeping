@@ -132,7 +132,7 @@ function Matches({ reportId, guest, list, act, send }: Found & { act: Act; send:
             <p className="font-bold">{m.description} · {t('lost.score', { score: m.score })}</p>
             <p>{t('lost.where', { place: m.number ? t('room', { number: m.number }) : m.place })}</p>
             {m.storage_place && <p>{t('lost.keptAt', { place: m.storage_place })}</p>}
-            <p className="text-sm text-slate-600">{m.why.join(' · ')}</p>
+            <p className="text-sm text-stone-600">{m.why.join(' · ')}</p>
             <ReturnAsk id={m.id} item={m.description} guest={guest} reportId={reportId} act={act} send={send} />
           </li>
         ))}
@@ -221,8 +221,8 @@ export default function LostFound({ role }: { role: Role }) {
     act.run(async () => { await api(path, body, method); load(); return t(ok) })
   const views = manager ? ['held', 'past', 'returned', 'disposed'] : ['held', 'returned', 'disposed']
   return (
-    <section className="mt-10 space-y-4 border-t border-slate-200 pt-6">
-      <h2 className="heading text-2xl font-extrabold">{t('lost.title')}</h2>
+    <details className="space-y-4 open:w-full">
+      <summary className="cursor-pointer py-3"><h2 className="heading inline text-2xl font-extrabold">{t('lost.title')}</h2></summary>
       <Done text={act.msg} />
       <Alert text={error} />
       <Alert text={act.err} />
@@ -289,6 +289,6 @@ export default function LostFound({ role }: { role: Role }) {
           )
         })}
       </ul>}
-    </section>
+    </details>
   )
 }

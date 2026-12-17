@@ -82,7 +82,11 @@
     "TOO_EARLY": "This item must still be kept. Its holding time is not over.",
     "RETURN_WAITING": "A guest return is waiting for approval. Approve or wait first.",
     "NO_ID_PHOTO": "Do not photograph documents such as passports or ID cards.",
-    "NOT_LOGGED_IN": "You are logged out. Please log in again."
+    "NOT_LOGGED_IN": "You are logged out. Please log in again.",
+    "NO_GUEST": "No guest is in this room, so requests are off.",
+    "ALREADY_ASKED": "This is already asked for and still open.",
+    "TOO_MANY": "Too many requests from this room. Try again later.",
+    "ALREADY_DONE": "Someone already decided this one. Refresh the page to see the list."
   },
   "room": "Room {{number}}",
   "flags": {
@@ -91,7 +95,8 @@
     "late_checkout": "Late checkout",
     "dnd": "Do not disturb",
     "refused_service": "Refused service",
-    "make_up_room": "Make up room"
+    "make_up_room": "Make up room",
+    "green": "Green: no cleaning today"
   },
   "types": {
     "departure": "Departure clean (guest left)",
@@ -290,6 +295,17 @@
         "item_disposed": "Disposed",
         "photo_added": "Photo added"
       }
+    },
+    "qr": {
+      "title": "Room QR codes",
+      "note": "Print these and put one in each room. A guest scans it to ask for towels, pillows and more, or to report something broken. Requests work only while a guest is in the room.",
+      "print": "Print",
+      "renew": "New QR code",
+      "renewLabel": "New QR code for room {{number}}. The old one stops working.",
+      "renewed": "Room {{number}} has a new QR code. Print it and replace the old one.",
+      "alt": "QR code for room {{number}}",
+      "open": "Open guest page",
+      "openLabel": "Open guest page for room {{number}}"
     }
   },
   "change": {
@@ -446,7 +462,12 @@
       "late_rooms": "Late rooms",
       "items_found": "Lost items found",
       "items_returned": "Lost items given back",
-      "items_disposed": "Lost items disposed"
+      "items_disposed": "Lost items disposed",
+      "avg_stayover_minutes": "Stay-over cleaning (minutes)",
+      "avg_departure_minutes": "Departure cleaning (minutes)",
+      "first_time_pass_rate": "Passed first time (%)",
+      "green_skips": "Rooms skipped by guest (green)",
+      "minibar_items": "Minibar items logged"
     },
     "how": "How: {{formula}}",
     "cleaners": "Per cleaner",
@@ -463,6 +484,97 @@
     "noWeekCleaners": "No cleaning finished in these 7 days.",
     "share": "Share of all cleanings (%)",
     "rework": "Rework rate (%)",
-    "weekCleanersHow": "How: the daily rows of the 7 days added up. Share = cleaner's cleanings / all cleanings x 100. Rework rate = failed inspections / cleanings finished x 100."
+    "weekCleanersHow": "How: the daily rows of the 7 days added up. Share = cleaner's cleanings / all cleanings x 100. Rework rate = failed inspections / cleanings finished x 100.",
+    "perHour": "Rooms per hour",
+    "passed": "Passed inspections",
+    "passRate": "Pass rate (%)",
+    "cleanersHow": "How: rooms per hour = 60 / average minutes (time from Start to Finish only, breaks not counted). Pass rate = passed / (passed + failed) x 100. Speed and pass rate are shown together: a fast room that fails is not good work. No targets, no ranking."
+  },
+  "guest": {
+    "title": "Room service requests",
+    "intro": "Tap what you need. We bring it to your room.",
+    "howMany": "How many?",
+    "items": {
+      "towels": "Towels",
+      "pillows": "Pillows",
+      "blanket": "Blanket",
+      "toiletries": "Toiletries",
+      "something_broken": "Something is broken"
+    },
+    "sending": "Sending…",
+    "sent": "Sent. Usually within 30 minutes.",
+    "sentBroken": "Sent. Our repair team will take a look.",
+    "open": "Already asked for",
+    "errors": {
+      "invalid": "This QR code does not work. Please call the front desk.",
+      "noGuest": "Requests are off for this room right now. Please call the front desk.",
+      "already": "You already asked for this. It is on its way.",
+      "tooMany": "Too many requests from this room. Please call the front desk.",
+      "network": "No connection. Check your Wi-Fi and try again.",
+      "unknown": "Something went wrong. Please call the front desk.",
+      "notStayover": "This is only for guests staying tonight.",
+      "cleaningStarted": "Our cleaner is already in your room.",
+      "cleanDue": "Your room was skipped the last 2 days, so we clean it today. Thank you!"
+    },
+    "green": {
+      "title": "Help the planet",
+      "why": "Skip room cleaning today. We save water and energy. Fresh towels are still one tap away above.",
+      "on": "Skip cleaning today",
+      "off": "Clean my room after all",
+      "isOn": "🌿 Cleaning skipped today. Thank you!",
+      "sentOn": "Thank you! We will not clean your room today.",
+      "sentOff": "OK. Your room will be cleaned today."
+    }
+  },
+  "guestRequests": {
+    "title": "Guest requests",
+    "none": "No open guest requests.",
+    "minutes": "Waiting {{count}} min",
+    "late": "Late",
+    "nobody": "Not given to anyone",
+    "who": "Given to {{name}}",
+    "assigned": "Given to a cleaner",
+    "done": "Done",
+    "doneLabel": "Done: room {{number}}, {{item}}",
+    "closed": "Room {{number}}: request done."
+  },
+  "repairs": {
+    "title": "Open repairs",
+    "none": "No open repairs.",
+    "blocks": "Room cannot be sold",
+    "done": "Repair done",
+    "doneLabel": "Repair done: room {{number}}",
+    "closed": "Room {{number}}: repair done. The room needs cleaning now.",
+    "items": {
+      "leak": "Leak",
+      "broken_furniture": "Broken furniture",
+      "electrical": "Electrical",
+      "bathroom_fixture": "Bathroom fixture",
+      "window_or_door": "Window or door",
+      "appliance": "Appliance",
+      "stain_or_tear": "Stain or tear",
+      "other": "Other"
+    }
+  },
+  "minibar": {
+    "used": "Minibar used",
+    "less": "One less {{item}}",
+    "more": "One more {{item}}",
+    "items": {
+      "water": "Water",
+      "soft_drink": "Soft drink",
+      "juice": "Juice",
+      "beer": "Beer",
+      "snack": "Snack",
+      "chocolate": "Chocolate"
+    },
+    "title": "Minibar to charge",
+    "left": "Guest has left: charge before the bill is closed",
+    "charged": "Charged",
+    "waived": "Not charged",
+    "chargedLabel": "Room {{number}}, {{item}}: charged",
+    "waivedLabel": "Room {{number}}, {{item}}: not charged",
+    "chargedDone": "Room {{number}}: marked as charged.",
+    "waivedDone": "Room {{number}}: marked as not charged."
   }
 }

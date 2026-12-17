@@ -4,7 +4,8 @@ import { api, errorKey } from './api'
 import { SLOTS } from './Cleaner'
 import DailyReport from './DailyReport'
 import LostFound from './LostFound'
-import { Alert, big, CHIP, Done, FlagOff, Flags, RoomBoard, Skeleton, TONE, useLoad, usePending, type RoomFlags } from './ui'
+import { GuestRequests, OpenRepairs } from './GuestRequests'
+import { Alert, big, CHIP, Done, FlagOff, Flags, RoomBoard, Skeleton, TONE, topBar, useLoad, usePending, type RoomFlags } from './ui'
 
 /** Agent #3's output: checked (6 checks), missing_photo, or ai_error (verdict null). */
 type Ai = { outcome: 'checked' | 'missing_photo' | 'ai_error'; verdict: 'PASS' | 'FAIL' | 'UNVERIFIABLE' | null; missing?: string[]
@@ -44,27 +45,31 @@ export default function Supervisor() {
   const rows = data?.filter((r) => !pending.includes(key(r)))
   return (
     <>
+    <div className={topBar}>
     <DailyReport />
+    <LostFound role="supervisor" />
+    </div>
+    <div className="mb-10 space-y-8"><GuestRequests /><OpenRepairs /></div>
     <section className="space-y-3">
       <div className="flex flex-wrap items-end justify-between gap-2">
         <h2 className="heading text-2xl font-extrabold">{t('inspect.title')}</h2>
-        <p className="text-sm text-slate-600">{t('inspect.refresh')}</p>
+        <p className="text-sm text-stone-600">{t('inspect.refresh')}</p>
       </div>
       <Done text={msg} />
       <Alert text={error || err} />
       {!data && !error && <Skeleton n={2} />}
-      {rows?.length === 0 && <p className="card text-center text-slate-700">✨ {t('inspect.none')}</p>}
+      {rows?.length === 0 && <p className="card text-center text-stone-700">✨ {t('inspect.none')}</p>}
       <ul className="stagger grid gap-3 md:grid-cols-2 xl:grid-cols-3">
         {rows?.map((r) => (
           <li key={key(r)} className={`card space-y-2 ${r.passed ? 'border-l-4 border-l-amber-500' : 'border-l-4 border-l-violet-500'}`}>
             <p className="text-xl font-extrabold">{t('room', { number: r.number })}</p>
-            <p className="text-slate-700">{t('inspect.cleanedBy', { name: r.cleaner })}</p>
+            <p className="text-stone-700">{t('inspect.cleanedBy', { name: r.cleaner })}</p>
             <Flags room={r} />
             {r.photos && Object.keys(r.photos).length > 0 && <PhotoRow r={r} />}
             {r.ai && <Advice ai={r.ai} />}
-            {!r.ai && r.photos && Object.keys(r.photos).length > 0 && <p aria-live="polite" className="rounded-lg bg-slate-100 px-2 py-1 font-semibold text-slate-700">⏳ {t('ai.running')}</p>}
+            {!r.ai && r.photos && Object.keys(r.photos).length > 0 && <p aria-live="polite" className="rounded-lg bg-stone-100 px-2 py-1 font-semibold text-stone-700">⏳ {t('ai.running')}</p>}
             {!r.passed && r.ai?.verdict === 'FAIL' && (
-              <label className="block text-sm font-semibold text-slate-700">
+              <label className="block text-sm font-semibold text-stone-700">
                 {t('ai.reason')}
                 <input className="field" maxLength={200} value={reason[r.id] ?? ''} aria-label={t('ai.reasonRoom', { number: r.number })}
                        onChange={(e) => setReason({ ...reason, [r.id]: e.target.value })} />
@@ -83,7 +88,6 @@ export default function Supervisor() {
       </ul>
     </section>
     <RoomChanges />
-    <LostFound role="supervisor" />
     </>
   )
 }
@@ -97,10 +101,10 @@ function PhotoRow({ r }: { r: Waiting }) {
         const slot = t(`photos.slots.${s}`)
         return (
           <li key={s}>
-            <a href={`/api/v1/photos/${r.photos![s]}`} target="_blank" rel="noopener" className="block rounded-lg focus-visible:ring-4 focus-visible:ring-indigo-300"
+            <a href={`/api/v1/photos/${r.photos![s]}`} target="_blank" rel="noopener" className="block rounded-lg focus-visible:ring-4 focus-visible:ring-brand-300"
                aria-label={t('photos.open', { slot, number: r.number })}>
               <img src={`/api/v1/photos/${r.photos![s]}`} alt={t('photos.photoOf', { slot, number: r.number })} loading="lazy"
-                   className="aspect-square w-full rounded-lg object-cover ring-1 ring-slate-300" />
+                   className="aspect-square w-full rounded-lg object-cover ring-1 ring-stone-300" />
             </a>
           </li>
         )
@@ -169,7 +173,7 @@ function RoomChanges() {
   }
 
   return (
-    <section className="mt-10 space-y-4 border-t border-slate-200 pt-6">
+    <section className="mt-10 space-y-4 border-t border-stone-200 pt-6">
       <h2 className="heading text-2xl font-extrabold">{t('change.title')}</h2>
       <Done text={msg} />
       <Alert text={error || err} />

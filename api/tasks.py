@@ -20,6 +20,7 @@ from api.auth import Me, fail, require
 from db import hotel_tx
 from db.events import add_event
 from db.jobs import add_job
+from db.models import MINIBAR_ITEMS
 from db.photos import SLOTS, current_photos
 from db.rooms import ARRIVAL
 
@@ -30,7 +31,8 @@ router = APIRouter(prefix="/api/v1")
 CHECKLIST = (("bed", True), ("bathroom", True), ("towels", True), ("floor", True), ("bin", True), ("dust", False))
 MUST = {i for i, must in CHECKLIST if must}
 FLAGS = ("vip", "early_arrival", "late_checkout", "dnd", "refused_service", "make_up_room")
-ROOM = "r.number, r.floor, " + ", ".join(f"r.{f}" for f in FLAGS)
+GREEN = "coalesce(r.green_on = (SELECT (now() AT TIME ZONE hz.time_zone)::date FROM hotels hz WHERE hz.id = r.hotel_id), false) AS green"
+ROOM = "r.number, r.floor, " + ", ".join(f"r.{f}" for f in FLAGS) + ", " + GREEN  # green: the guest skips cleaning today
 JOIN = "JOIN rooms r ON r.hotel_id = t.hotel_id AND r.id = t.room_id JOIN staff s ON s.hotel_id = t.hotel_id AND s.id = t.staff_id "
 ORDER = f"ORDER BY t.priority NULLS LAST, {ARRIVAL} NULLS LAST, r.floor, length(r.number), r.number"  # sooner guest first
 INSPECTORS = ("supervisor", "manager")
@@ -46,6 +48,7 @@ class PassIn(BaseModel):
 class FinishIn(BaseModel):
     done: list[str] = Field(default=[], max_length=len(CHECKLIST))  # ticked checklist ids
     restocked: bool = False
+    minibar: dict[Literal[MINIBAR_ITEMS], int] = Field(default={})  # item -> how many the guest used (1-20 each)
 
 
 def my_task(c, me: Me, task_id):
@@ -112,6 +115,8 @@ def finish(task_id: uuid.UUID, body: FinishIn, me: Me = Depends(require("staff")
     done = set(body.done)
     if not done <= {i for i, _ in CHECKLIST}:
         raise fail(400, "BAD_INPUT", "Unknown checklist item.")
+    if not all(1 <= q <= 20 for q in body.minibar.values()):
+        raise fail(400, "BAD_INPUT", "Minibar count must be 1 to 20.")
     with hotel_tx(me.hotel_id) as c:
         t = my_task(c, me, task_id)
         if t["status"] != "cleaning":
@@ -123,11 +128,17 @@ def finish(task_id: uuid.UUID, body: FinishIn, me: Me = Depends(require("staff")
         if h.r2 and set(SLOTS) - set(photos):
             raise fail(409, "PHOTOS_MISSING", "Take every photo first.")
         set_status(c, t["id"], "inspecting", me)
+        for item, qty in body.minibar.items():  # the front desk decides later: charged or not (api/minibar.py)
+            c.execute(text("INSERT INTO minibar_uses (hotel_id, room_id, task_id, item, qty, cleaning_type, created_by, updated_by) "
+                           "VALUES (:h, :r, :t, :i, :q, :ty, :by, :by) ON CONFLICT DO NOTHING"),  # rework Finish: first count stays
+                      {"h": me.hotel_id, "r": t["room_id"], "t": t["id"], "i": item, "q": qty, "ty": t["cleaning_type"],
+                       "by": str(me.user_id)})  # fmt: skip
         # The room version goes up on every room change, so each cleaning round (after a Fail) gets its own key.
         add_event(c, me.hotel_id, "cleaning_done", f"{t['id']}:done:{t['version']}",
                   {"room_id": t["room_id"], "task_id": str(t["id"]), "checklist_ids": sorted(done),
                    "checklist_ok": True, "restock_ok": body.restocked, "photos": photos,
-                   "photos_ok": set(photos) == set(SLOTS)}, by=str(me.user_id))  # fmt: skip
+                   "photos_ok": set(photos) == set(SLOTS),
+                   "cleaning_type": t["cleaning_type"], "minibar_items": sum(body.minibar.values())}, by=str(me.user_id))  # fmt: skip
         if h.ai:  # advice for the supervisor, in the background; it never sets a status (agent #3)
             add_job(c, me.hotel_id, "photo.check", {"task_id": str(t["id"])}, by=str(me.user_id))
 
@@ -289,10 +300,11 @@ MINE = ("AND EXISTS (SELECT 1 FROM tasks t JOIN staff s ON s.hotel_id = t.hotel_
         "WHERE t.hotel_id = r.hotel_id AND t.room_id = r.id AND t.status IN ('assigned', 'cleaning') AND s.user_id = :u)")
 
 
-# Step 2: Do Not Disturb / refused service. The cleaner marks their own room; a supervisor or manager can set or clear any room.
+# Step 2: Do Not Disturb / refused service (and taking off the guest's green option: the QR code is the same for every stay,
+# so a past guest could set it; the board shows 🌿 and staff can remove it). The cleaner marks their own room; a supervisor or manager can set or clear any room.
 # Agent #1 takes the task back (pending, no cleaner) and gives it to nobody while a flag is on, even when rushed.
 class FlagIn(BaseModel):
-    flag: Literal["dnd", "refused_service"]
+    flag: Literal["dnd", "refused_service", "green"]
     on: bool = Field(strict=True)
 
 
@@ -300,12 +312,17 @@ class FlagIn(BaseModel):
 def set_flag(room_id: uuid.UUID, body: FlagIn, me: Me = Depends(require("manager", "supervisor", "staff"))) -> None:
     """Event room_flag_changed: the Orchestrator sets the flag (with a history row), then agent #1 runs."""
     with hotel_tx(me.hotel_id) as c:
-        r = c.execute(text(f"SELECT r.id, r.occupancy, r.dnd, r.refused_service, r.version FROM rooms r WHERE r.id = :r "
+        r = c.execute(text(f"SELECT r.id, r.occupancy, r.dnd, r.refused_service, {GREEN}, r.version FROM rooms r WHERE r.id = :r "
                            f"{MINE if me.role == 'staff' else ''} FOR UPDATE OF r"), {"r": room_id, "u": me.user_id}).first()  # fmt: skip
         if r is None:
             raise fail(404, "NOT_FOUND", "Room not found.")
-        if getattr(r, body.flag) == body.on or (body.on and r.occupancy == "vacant"):
+        if getattr(r, body.flag) == body.on or (body.on and (r.occupancy == "vacant" or body.flag == "green")):
             raise fail(409, "WRONG_STATE", "This room cannot change that way now.")
+        if body.flag == "green":  # only the guest turns it on (QR page); staff only take it off
+            if not add_event(c, me.hotel_id, "green_option_set", f"green:{r.id}:False:{r.version}",
+                             {"room_id": r.id, "on": False}, by=str(me.user_id)):  # fmt: skip
+                raise fail(409, "TRY_AGAIN", "This change is already on its way.")
+            return
         if not add_event(c, me.hotel_id, "room_flag_changed", f"flag:{r.id}:{body.flag}:{r.version}",
                          {"room_id": r.id, "flag": body.flag, "on": body.on}, by=str(me.user_id)):  # fmt: skip
             raise fail(409, "TRY_AGAIN", "This change is already on its way.")
@@ -356,15 +373,22 @@ def report_damage(room_id: uuid.UUID, body: DamageIn,
     """Event repair_requested: agent #4 takes Ready away if it blocks the room. A cleaner reports only a room they hold.
     The same item, reported again before the repair is done, is refused (ALREADY_REPORTED)."""
     with hotel_tx(me.hotel_id) as c:
-        r = c.execute(text("SELECT r.id, (SELECT d.id FROM events_outbox d WHERE d.hotel_id = r.hotel_id AND d.event_name = "
-                           "'repair_done' AND d.payload->>'room_id' = r.id::text ORDER BY d.created_at DESC, d.id DESC LIMIT 1) "
-                           f"AS done_id FROM rooms r WHERE r.id = :r {MINE if me.role == 'staff' else ''} FOR UPDATE OF r"),
+        r = c.execute(text(f"SELECT r.id FROM rooms r WHERE r.id = :r {MINE if me.role == 'staff' else ''} FOR UPDATE OF r"),
                       {"r": room_id, "u": me.user_id}).first()  # fmt: skip
         if r is None:
             raise fail(404, "NOT_FOUND", "Room not found.")
-        if not add_event(c, me.hotel_id, "repair_requested", f"damage:{r.id}:{body.item}:{body.blocks_room}:{r.done_id}",
-                         {"room_id": r.id, "item": body.item, "blocks_room": body.blocks_room}, by=str(me.user_id)):  # fmt: skip
+        if not request_repair(c, me.hotel_id, r.id, body.item, body.blocks_room, by=str(me.user_id)):
             raise fail(409, "ALREADY_REPORTED", "This damage is already reported.")
+
+
+def request_repair(c, hotel_id, room_id, item, blocks_room, by) -> bool:
+    """Event repair_requested for a room the caller has locked (FOR UPDATE). Also used by the guest QR page.
+    False if the same repair is still open: the key holds the room's newest repair_done, so it is new again after one."""
+    done = c.execute(text("SELECT d.id FROM events_outbox d WHERE d.hotel_id = :h AND d.event_name = 'repair_done' "
+                          "AND d.payload->>'room_id' = :r ORDER BY d.created_at DESC, d.id DESC LIMIT 1"),
+                     {"h": hotel_id, "r": str(room_id)}).scalar()  # fmt: skip
+    return add_event(c, hotel_id, "repair_requested", f"damage:{room_id}:{item}:{blocks_room}:{done}",
+                     {"room_id": room_id, "item": item, "blocks_room": blocks_room}, by=by)  # fmt: skip
 
 
 @router.post("/rooms/{room_id}/repair-done", status_code=204)

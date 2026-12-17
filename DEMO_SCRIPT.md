@@ -88,7 +88,7 @@ Log in as **Supervisor A**. Under **Change a room**, find **room 115** (it shows
 - What this demo version does **not** do yet: talk to a real booking system (PMS), offline use on weak signal, a second language, more than one hotel on screen, stock and laundry.
 
 ### Extra (about 4 minutes, if there is time): lost and found and the daily report
-1. As **Front Desk A**, under **Lost and found**, open **Log a found item**. Type *Blue umbrella*, kind **Other**,
+1. As **Front Desk A**, tap **Lost and found** at the top of the page (closed until tapped), open **Log a found item**. Type *Blue umbrella*, kind **Other**,
    where **Lobby**, kept at **Desk safe**, then **Save item**: *Item saved. Keep it until ...* (30 days; a valuable 90).
    A cleaner can do the same on the phone with **Found an item** in their room.
 2. Open **A guest lost something**. Type *Blue umbrella*, kind **Other**, a booking reference (for example *BK-4471*),
@@ -106,6 +106,31 @@ Log in as **Supervisor A**. Under **Change a room**, find **room 115** (it shows
    Change **Day** to see another day. Below it, **Last 7 days** shows small bar charts (cleanings, pass rate,
    checkout to Ready, late rooms) with the best and worst day. Today may be empty: pick a seeded day to see numbers.
 
+
+### Extra (about 1 minute): a guest asks for towels by QR code
+1. As **Admin A**, open **Room QR codes**. Each room has a QR code (**Print** prints them all as stickers).
+   Scan **room 207**'s code with a phone (or open its link). Say: *"No app and no login. The code is secret
+   and only works while a guest is in the room. **New QR code** stops an old sticker."*
+2. On the guest page, tap **2**, then **Towels**: *Sent. Usually within 30 minutes.* Tap **Towels** again:
+   *You already asked for this.* (A double tap never makes two jobs.)
+3. As **Supervisor A**, **Guest requests** shows *Room 207 · Towels × 2* and who got it (the room's cleaner,
+   else the on-shift cleaner with the fewest guest requests). It turns red after 30 minutes. A request nobody got
+   (no cleaner on shift) says **Not given to anyone**.
+4. Log in as that cleaner (phone size): the request is at the top. Tap **Done**. As **Front Desk A**, the list is
+   now empty. Say: *"The front desk sees requests, never cleaner names."*
+5. Back on the guest page, tap **Something is broken**. As **Supervisor A**, **Open repairs** shows room 207.
+   It goes to the repair list, not to a cleaner. As **Manager A**, **Repair done** on room 207 closes it; the room
+   then needs cleaning. At checkout, open requests are cancelled for the next guest.
+
+### Extra (about 2 minutes): green option, minibar and productivity
+1. On room 207's guest page, tap **🌿 Skip cleaning today**: *Thank you! We will not clean your room today.*
+   As **Supervisor A**, room 207 shows 🌿 and its cleaning waits. Say: *"At most 2 days in a row, then we clean.
+   The guest can tap **Clean my room after all**."*
+2. In the main story (minute 4–8), before **Finish**, the cleaner taps **+** next to **Water** under **Minibar used**.
+3. As **Front Desk A**, **Minibar to charge** shows *Room 101, Water × 1* with *Guest has left*. Tap **Charged**.
+   Say: *"The cleaner saw it; the front desk decides. Nothing is charged by itself."*
+4. As **Manager A**, open the **Daily report**: stay-over and departure minutes, and per cleaner rooms per hour
+   next to pass rate. Say: *"Speed is never shown alone, and there is no ranking."*
 
 ---
 
