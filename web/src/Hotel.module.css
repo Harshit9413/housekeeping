@@ -61,6 +61,8 @@
 .found li + li { border-top: 1px solid #d9cdbd; }
 .found ul { margin-top: 0.6rem; }
 .found p { margin: 0.6rem 0 1rem; }
+.found li span { text-align: right; }
+.found small { display: block; font-size: 0.95rem; }
 .page .found :focus-visible { outline-color: var(--teal); box-shadow: none; }
 
 /* ---- Shared section parts ---- */
@@ -122,11 +124,36 @@ html:has(.dialog[open], .viewer[open]) { overflow: hidden; }
 .dialog p { margin: 0.8rem 0 1.4rem; }
 .dialog form { display: grid; gap: 0.9rem; }
 .close { min-height: 48px; margin-top: 0.6rem; text-decoration: underline; cursor: pointer; }
-.counts { display: grid; grid-template-columns: repeat(3, 1fr); gap: 0.8rem; }
+.counts { display: grid; grid-template-columns: repeat(auto-fit, minmax(4.4rem, 1fr)); gap: 0.8rem; }
 .contact .sent { margin-top: 1.5rem; padding: 1.8rem; border-radius: 20px; background: #fff; }
 .sent { font-size: 1.15rem; font-weight: 700; }
 .page [role='alert'] { margin: 0; color: #a3200f; font-weight: 700; }
 .page .dialog :focus-visible { outline-color: var(--teal); box-shadow: none; }
+
+/* ---- Prices, extras and the guest's own booking ---- */
+.page .price { font-size: 1.25rem; font-weight: 700; }
+.words .price { margin-top: -0.9rem; }
+.page .note { margin: 1.8rem 0 0; text-align: center; }
+.dialog .extras { display: grid; gap: 0.2rem; text-align: left; }
+.extras legend { font-weight: 700; }
+.dialog .extras label { display: flex; align-items: center; gap: 0.7rem; min-height: 48px; font-weight: 400; }
+.dialog .extras input { flex: none; width: 1.4rem; min-height: 1.4rem; height: 1.4rem; accent-color: var(--teal); }
+.dialog .extras p, .dialog .total p { margin: 0.2rem 0; font-size: 1rem; }
+.mine { display: inline-grid; place-items: center; min-height: 48px; font-weight: 700; text-decoration: underline; }
+.booking { width: min(640px, calc(100% - 2rem)); margin: 3.5rem auto 5rem; padding: 2rem; border-radius: 20px; background: #fff; box-shadow: 0 12px 30px rgb(50 33 15 / 0.35); }
+.booking h2 { font-size: 1.8rem; overflow-wrap: anywhere; }
+.booking dl { margin: 1.2rem 0; }
+.booking dl > div { display: grid; grid-template-columns: 9rem 1fr; gap: 1rem; padding: 0.7rem 0; border-top: 1px solid #d9cdbd; }
+.booking dt { font-weight: 700; }
+.booking dd { overflow-wrap: anywhere; }
+.booking > p { margin: 0 0 1rem; }
+.booking form { display: grid; gap: 1rem; }
+.booking label { display: grid; gap: 0.3rem; font-weight: 700; }
+.booking input { width: 100%; min-height: 50px; padding: 0.6rem 0.8rem; border: 1px solid #8a7a68; border-radius: 4px; font: 400 1rem var(--ff), sans-serif; }
+.sure { display: flex; flex-wrap: wrap; align-items: center; gap: 0.6rem 1.2rem; }
+.sure p { width: 100%; }
+.sure .close { margin: 0; }
+.page .booking :focus-visible { outline-color: var(--teal); box-shadow: none; }
 
 /* ---- Arriving as you scroll. Text only moves, it never fades (half-faded text is hard to read). ---- */
 .page [data-r] { transition: transform 1.1s var(--out), clip-path 1.3s var(--out), translate 0.4s var(--out), box-shadow 0.4s var(--out), scale 0.3s var(--out); }
@@ -174,6 +201,7 @@ html:has(.dialog[open], .viewer[open]) { overflow: hidden; }
 .ticks li { display: flex; gap: 0.7rem; align-items: baseline; font-weight: 700; }
 .ticks li::before { content: ''; flex: none; width: 0.6rem; height: 0.6rem; rotate: 45deg; background: var(--teal); }
 .glance { max-width: 1000px; margin: 0 auto; padding: 5rem 1.25rem; text-align: center; }
+.scroll { overflow-x: auto; padding-bottom: 1rem; }
 .glance table { width: 100%; margin: 1.8rem 0 1rem; border-collapse: collapse; border-radius: 14px; overflow: hidden; background: var(--card); color: #fff; box-shadow: 14px 18px 22px rgb(70 50 28 / 0.45); }
 .glance th, .glance td { padding: 0.9rem 0.7rem; }
 .glance tbody tr { border-top: 1px solid rgb(255 255 255 / 0.22); transition: background 0.3s; }
@@ -256,6 +284,8 @@ html:has(.dialog[open], .viewer[open]) { overflow: hidden; }
   .welcome { padding-right: 4rem; }
   .search { display: grid; width: auto; }
   .found { padding: 1.2rem 1rem; }
+  .booking { padding: 1.4rem 1.1rem; }
+  .booking dl > div { grid-template-columns: 1fr; gap: 0.1rem; }
   .found li { grid-template-columns: 1fr auto; padding: 0.6rem 0; }
   .found li button { grid-column: 1 / -1; }
   .search input[type='date'] { width: 100%; }
@@ -268,8 +298,8 @@ html:has(.dialog[open], .viewer[open]) { overflow: hidden; }
   .menu > div { grid-template-columns: minmax(0, 620px); justify-content: center; }
   .gallery ul { grid-template-columns: 1fr 1fr; grid-auto-rows: 180px; }
 }
-/* Six links do not fit beside the logo here. */
-@media (max-width: 960px) {
+/* Seven links do not fit beside the logo here. */
+@media (max-width: 1100px) {
   .bar { grid-template-columns: 1fr; justify-items: center; }
   .bar nav { flex-wrap: wrap; justify-content: center; }
 }
@@ -284,4 +314,9 @@ html:has(.dialog[open], .viewer[open]) { overflow: hidden; }
   .day li, .day li:nth-child(even) { width: auto; margin: 0; padding: 0 0 2rem 2.2rem; text-align: left; }
   .day li::before, .day li:nth-child(even)::before { left: 0; right: auto; }
   .contact form { padding: 1.2rem; }
+}
+/* The smallest phones: today's prices fit without scrolling the table. */
+@media (max-width: 360px) {
+  .glance { padding-inline: 0.6rem; font-size: 0.9rem; }
+  .glance th:first-child { padding-left: 0.6rem; }
 }

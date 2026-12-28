@@ -2,14 +2,16 @@
 import { Gilda_Display, Sacramento } from 'next/font/google'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
-import { api } from './api'
+import { api, ApiError } from './api'
 import './i18n'
-import { useAction } from './ui'
+import { useAction, useLoad } from './ui'
 import s from './Hotel.module.css'
 
 // What every page of the guest website shares: menu, top photo, footer and the box that sends a request to the front desk.
 const serif = Gilda_Display({ subsets: ['latin'], weight: '400', variable: '--serif' })
 const script = Sacramento({ subsets: ['latin'], weight: '400', variable: '--script' })
+
+export const focus = (el: HTMLElement | null) => el?.focus() // outside the pages, so it runs once and not on every redraw
 
 // "*word*" in a text is shown bold (no HTML in the language file).
 export const rich = (text: string) => text.split('*').map((part, i) => (i % 2 ? <b key={i}>{part}</b> : part))
@@ -33,29 +35,88 @@ export const day = (from: string | undefined, plus: number) => {
 export const STAY = { arrive: '', leave: '', rooms: '1', adults: '2', children: '0' }
 export type Ask = ({ kind: 'room'; room_type: string } & typeof STAY) | { kind: 'message'; message: string }
 
+export const EXTRAS = ['pickup', 'early_checkin'] as const
+export type Prices = { currency: string; standard: number; regular: number; deluxe: number; pickup: number | null; early_checkin: number | null; free_cancel_days: number; sample: boolean }
+/** nights, and the total of every room type that is free ("any" = a mix of types). cancel_until null = already too late. */
+export type Quote = { currency: string; sample: boolean; extras: Partial<Record<(typeof EXTRAS)[number], number>>; nights: number; cancel_until: string | null; totals: Record<string, number> }
+export const usePrices = () => useLoad<Prices>('/website/prices', 60_000).data
+export const getQuote = (q: { arrive: string; leave: string; rooms: string }) =>
+  api<Quote>(`/website/free?${new URLSearchParams({ arrive: q.arrive, leave: q.leave, rooms: q.rooms })}`)
+export const money = (n: number, currency: string) => new Intl.NumberFormat('en', { style: 'currency', currency, maximumFractionDigits: 0 }).format(n)
+export const longDay = (d: string) => new Date(`${d}T12:00`).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' })
+
+export function PerNight({ room, prices }: { room: 'standard' | 'regular' | 'deluxe'; prices: Prices | null }) {
+  const { t } = useTranslation()
+  return prices && <p className={s.price}>{t('hotel.price.night', { price: money(prices[room], prices.currency) })}</p>
+}
+
+export function CancelRule({ until }: { until: string | null }) {
+  const { t } = useTranslation()
+  return <>{until ? t('hotel.price.cancelUntil', { date: longDay(until) }) : t('hotel.price.cancelLate')}</>
+}
+
+export function EmailField(p: { value: string; onChange: (e: { target: { value: string } }) => void }) {
+  const { t } = useTranslation()
+  return <label>{t('hotel.contactPage.email')}<input type="email" required maxLength={120} pattern="[^\s@,;]+@[^\s@,;]+\.[^\s@,;]+" title={t('hotel.ask.emailHint')} autoComplete="email" {...p} /></label>
+}
+
 // Books a free room, or sends a message to the front desk. If no room is free it says so: the front desk answers the guest.
 export function RequestForm({ ask, label }: { ask: Ask; label?: string }) {
   const { t } = useTranslation()
   const act = useAction()
   const [f, setF] = useState<Record<string, string>>({ name: '', email: '', ...ask })
+  const [extras, setExtras] = useState<string[]>([])
+  const [got, setGot] = useState<{ key: string; quote: Quote } | null>(null)
+  const [again, setAgain] = useState(0)
+  const [token, setToken] = useState<string | null>(null)
+  const { arrive, leave, rooms } = f
+  const key = [arrive, leave, rooms, again].join()
+  const quote = got?.key === key ? got.quote : null // never a price of other dates
+
+  // The price for these dates, before the guest sends anything. Dates still being typed get no price.
+  useEffect(() => {
+    if (ask.kind !== 'room' || !arrive || !leave || arrive < day(undefined, 0) || leave <= arrive || leave > day(arrive, 30) || !/^[1-9]$/.test(rooms)) return
+    let old = false
+    getQuote({ arrive, leave, rooms }).then((quote) => { if (!old) setGot({ key, quote }) }, () => {}) // no price: Send asks again
+    return () => { old = true }
+  }, [ask.kind, key]) // eslint-disable-line react-hooks/exhaustive-deps
+  const offer = got?.quote // the extras stay on the screen while a new price loads
+  const offered = EXTRAS.filter((k) => offer?.extras[k] != null)
+  const chosen = offered.filter((k) => extras.includes(k))
+  const stay = quote?.totals[f.room_type || 'any']
+  const total = stay === undefined ? null : stay + chosen.reduce((sum, k) => sum + offer!.extras[k]!, 0)
   const field = (k: string) => ({
     value: f[k], onChange: (e: { target: { value: string } }) => setF({ ...f, [k]: e.target.value }),
   })
   const send = () => act.run(async () => {
-    const r = await api<{ rooms: string[]; mail: boolean }>('/website/requests', ask.kind === 'message' ? f : {
-      ...f, room_type: f.room_type || null, rooms: +f.rooms, adults: +f.adults, children: +f.children,
+    if (ask.kind === 'room' && !quote) { // still loading, or it failed: never book a price the guest has not seen
+      setAgain(again + 1)
+      throw new ApiError('PRICE_CHANGED')
+    }
+    const r = await api<{ rooms: string[]; mail: boolean; total: number | null; currency: string | null; token: string | null }>('/website/requests', ask.kind === 'message' ? f : {
+      ...f, room_type: f.room_type || null, rooms: +f.rooms, adults: +f.adults, children: +f.children, extras: chosen,
+      shown_total: total, shown_currency: total === null ? null : quote!.currency,
+    }).catch((e) => {
+      if (e.code === 'PRICE_CHANGED') setAgain(again + 1)
+      throw e
     })
+    setToken(r.token)
     if (ask.kind === 'message') return t('hotel.ask.sent')
     if (!r.rooms.length) return t('hotel.ask.noRoom')
-    return t('hotel.ask.booked', { count: r.rooms.length, rooms: r.rooms.join(', ') }) + (r.mail ? ` ${t('hotel.ask.mail')}` : '')
+    return t('hotel.ask.booked', { count: r.rooms.length, rooms: r.rooms.join(', ') }) + ` ${t('hotel.ask.total', { price: money(r.total!, r.currency!) })}` + (r.mail ? ` ${t('hotel.ask.mail')}` : '')
   })
 
-  if (act.msg) return <p role="status" tabIndex={-1} className={s.sent} ref={(el) => el?.focus()}>{act.msg}</p>
+  if (act.msg) return (
+    <>
+      <p role="status" tabIndex={-1} className={s.sent} ref={focus}>{act.msg}</p>
+      {token && <a className={s.mine} href={`/hotel/booking/#${token}`}>{t('hotel.mine.open')}</a>}
+    </>
+  )
   // No name="" on the inputs: even without JavaScript nothing typed here can end up in the address bar.
   return (
     <form aria-label={label ?? t(`hotel.ask.${ask.kind}Title`)} onSubmit={(e) => { e.preventDefault(); send() }}>
       <label>{t('hotel.contactPage.name')}<input required maxLength={80} pattern=".*\S.*" title={t('hotel.ask.nameHint')} autoComplete="name" {...field('name')} /></label>
-      <label>{t('hotel.contactPage.email')}<input type="email" required maxLength={120} pattern="[^\s@,;]+@[^\s@,;]+\.[^\s@,;]+" title={t('hotel.ask.emailHint')} autoComplete="email" {...field('email')} /></label>
+      <EmailField {...field('email')} />
       {ask.kind === 'message' ? (
         <label>{t('hotel.contactPage.message')}<textarea required rows={5} maxLength={1000} {...field('message')}
           onInput={({ currentTarget: b }) => b.setCustomValidity(b.value && !b.value.trim() ? t('hotel.ask.messageHint') : '')} /></label>
@@ -74,6 +135,27 @@ export function RequestForm({ ask, label }: { ask: Ask; label?: string }) {
               <label key={k}>{t(`hotel.${k}`)}<input type="number" required min={min} max={9} {...field(k)} /></label>
             ))}
           </div>
+          {offered.length > 0 && (
+            <fieldset className={s.extras}>
+              <legend>{t('hotel.extras.title')}</legend>
+              {offered.map((k) => (
+                <label key={k}>
+                  <input type="checkbox" checked={extras.includes(k)} onChange={(e) => setExtras(e.target.checked ? [...extras, k] : extras.filter((x) => x !== k))} />
+                  {t('hotel.extras.with', { extra: t(`hotel.extras.${k}`), price: money(offer!.extras[k]!, offer!.currency) })}
+                </label>
+              ))}
+              <p>{t('hotel.extras.note')}</p>
+            </fieldset>
+          )}
+          <div role="status" className={s.total}>
+            {quote && (total === null ? <p>{t('hotel.price.notFree')}</p> : (
+              <>
+                <p><b>{t('hotel.price.total', { price: money(total, quote.currency), count: quote.nights })}</b></p>
+                <p><CancelRule until={quote.cancel_until} /></p>
+                {quote.sample && <p>{t('hotel.price.sample')}</p>}
+              </>
+            ))}
+          </div>
         </>
       )}
       {act.err && <p role="alert">{t(act.err === 'errors.TOO_MANY' ? 'hotel.ask.tooMany' : act.err)}</p>}
@@ -82,7 +164,7 @@ export function RequestForm({ ask, label }: { ask: Ask; label?: string }) {
   )
 }
 
-const PAGES = { home: '/hotel/', rooms: '/hotel/rooms/', amenities: '/hotel/amenities/', restaurant: '/hotel/restaurant/', gallery: '/hotel/gallery/', contact: '/hotel/contact/' }
+const PAGES = { home: '/hotel/', rooms: '/hotel/rooms/', amenities: '/hotel/amenities/', restaurant: '/hotel/restaurant/', gallery: '/hotel/gallery/', contact: '/hotel/contact/', booking: '/hotel/booking/' }
 
 export default function HotelShell({ here, photo, title, text, action, children }: {
   here: keyof typeof PAGES; photo: string; title: [string, string]; text: string

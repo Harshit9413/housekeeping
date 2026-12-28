@@ -1,20 +1,19 @@
 'use client'
 import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { api } from './api'
-import HotelShell, { Backdrop, day, Photo, rich, STAY, Title } from './HotelShell'
+import HotelShell, { Backdrop, CancelRule, day, focus, getQuote, money, PerNight, Photo, rich, STAY, Title, usePrices, type Quote } from './HotelShell'
 import { useAction } from './ui'
 import s from './Hotel.module.css'
 
 const ROOMS = ['standard', 'regular', 'deluxe'] as const
-const focus = (el: HTMLElement | null) => el?.focus() // outside the page, so it runs once and not on every redraw
 
 // The guest website. Room buttons book a free room, the others write to the front desk; nothing is paid here.
 export default function Hotel() {
   const { t } = useTranslation()
   const checkIn = useRef<HTMLInputElement>(null)
   const [stay, setStay] = useState(STAY)
-  const [found, setFound] = useState<{ stay: typeof STAY; free: string[] }>()
+  const [found, setFound] = useState<{ stay: typeof STAY; quote: Quote }>()
+  const prices = usePrices()
   const act = useAction()
   const [today, setToday] = useState<string>() // set in the browser: the built page may be days old
 
@@ -24,11 +23,13 @@ export default function Hotel() {
     value: stay[k], onChange: (e: { target: { value: string } }) => setStay({ ...stay, [k]: e.target.value }),
   })
   const search = () => act.run(async () => {
-    const { arrive, leave, rooms } = stay
-    setFound({ stay, free: await api<string[]>(`/website/free?${new URLSearchParams({ arrive, leave, rooms })}`) })
+    setFound(undefined) // a second search shows that it did something, and an error never stands above an old answer
+    setFound({ stay, quote: await getQuote(stay) })
     return ''
   })
-  const free = found?.stay === stay ? found.free : null // other dates typed since: the old answer goes away
+  const quote = found && (['arrive', 'leave', 'rooms'] as const).every((k) => found.stay[k] === stay[k]) ? found.quote : null // other dates typed since: the old answer goes away
+  const free = quote && Object.keys(quote.totals)
+  const cost = (k: string) => quote && t('hotel.price.for', { price: money(quote.totals[k], quote.currency), count: quote.nights })
   const toDates = () => {
     checkIn.current!.focus({ preventScroll: true })
     checkIn.current!.scrollIntoView({ block: 'center', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' })
@@ -63,17 +64,18 @@ export default function Hotel() {
               <ul>
                 {ROOMS.map((k) => (
                   <li key={k}>
-                    <b>{t(`hotel.${k}`)}</b> <span>{t(free.includes(k) ? 'hotel.found.free' : 'hotel.found.full')}</span>
+                    <b>{t(`hotel.${k}`)}</b> <span>{t(free.includes(k) ? 'hotel.found.free' : 'hotel.found.full')}{free.includes(k) && <small>{cost(k)}</small>}</span>
                     {free.includes(k) && <button type="button" className={s.gold} aria-label={t('hotel.found.bookThis', { room: t(`hotel.${k}`) })} onClick={() => ask({ kind: 'room', ...stay, room_type: k })}>{t('hotel.bookNow')}</button>}
                   </li>
                 ))}
               </ul>
               {!ROOMS.some((k) => free.includes(k)) && (
                 <>
-                  <p>{t(free.length ? 'hotel.found.mixText' : 'hotel.found.noneText')}</p>
+                  <p>{t(free.length ? 'hotel.found.mixText' : 'hotel.found.noneText')} {free.length > 0 && cost('any')}</p>
                   <button type="button" className={s.gold} onClick={() => ask({ kind: 'room', ...stay, room_type: '' })}>{t(free.length ? 'hotel.found.mix' : 'hotel.found.askDesk')}</button>
                 </>
               )}
+              {free.length > 0 && <p><CancelRule until={quote!.cancel_until} /> {quote!.sample && t('hotel.price.sample')}</p>}
             </section>
           )}
 
@@ -86,10 +88,12 @@ export default function Hotel() {
                   <div className={s.cardPhoto}><img src={`/hotel/${k}.jpg`} alt={t(`hotel.${k}Alt`)} loading="lazy" /></div>
                   <h3>{t(`hotel.${k}`)}</h3>
                   <p>{rich(t(`hotel.${k}Text`))}</p>
+                  <PerNight room={k} prices={prices} />
                   <button type="button" aria-label={t('hotel.bookThis', { room: t(`hotel.${k}`) })} onClick={() => ask({ kind: 'room', ...stay, room_type: k })}>{t('hotel.bookNow')}</button>
                 </li>
               ))}
             </ul>
+            {prices?.sample && <p className={s.note}>{t('hotel.price.sample')}</p>}
           </section>
 
           <section className={`${s.dark} ${s.spa}`}>

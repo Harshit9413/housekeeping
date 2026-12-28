@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { api } from './api'
 import { Alert, big, Done, Skeleton, useAction, useLoad } from './ui'
+import type { Prices } from './HotelShell'
 import { day, fold, type Item } from './LostFound'
 
 type Hotel = { name: string; time_zone: string; photo_keep_days: number; lost_item_hold_days: number | null; pms_writeback_as: string }
@@ -20,7 +21,7 @@ const ZONES = typeof Intl.supportedValuesOf === 'function' ? Intl.supportedValue
 /** A-01 setup only: hotel, users, rooms, readiness rules, checklist (view), lost and found (view). Every save writes an audit_log row. */
 export default function Admin({ open }: { open: boolean }) {
   const { t } = useTranslation()
-  const parts = ['hotel', 'users', 'rooms', 'rules', 'checklist', 'lost', 'qr'] as const
+  const parts = ['hotel', 'website', 'users', 'rooms', 'rules', 'checklist', 'lost', 'qr'] as const
   const [part, setPart] = useState<(typeof parts)[number]>('hotel')
   return (
     <div className="space-y-4">
@@ -33,6 +34,7 @@ export default function Admin({ open }: { open: boolean }) {
         ))}
       </nav>
       {part === 'hotel' && <HotelPart />}
+      {part === 'website' && <WebsitePart />}
       {part === 'users' && <UsersPart open={open} />}
       {part === 'rooms' && <RoomsPart />}
       {part === 'rules' && <RulesPart />}
@@ -82,6 +84,49 @@ function HotelForm({ saved }: { saved: Hotel }) {
           <option value="inspected">{t('condition.inspected')}</option>
           <option value="clean">{t('condition.clean')}</option>
         </select></label>
+      <Done text={a.msg} />
+      <Alert text={a.err} />
+      <button className={`${big} btn-primary`} aria-disabled={a.busy}>{t('admin.save')}</button>
+    </form>
+  )
+}
+
+function WebsitePart() {
+  const { t } = useTranslation()
+  const { data, error } = useLoad<Prices>('/admin/website', 600_000)
+  return (
+    <section className="space-y-3">
+      <h2 className="heading text-2xl font-extrabold">{t('admin.website.title')}</h2>
+      <Alert text={error} />
+      {data && <WebsiteForm saved={data} /> /* no key: a later refresh must not wipe what is being typed */}
+    </section>
+  )
+}
+
+/** Prices, extras and the cancel rule of the hotel website. A booking already made keeps its own. */
+function WebsiteForm({ saved }: { saved: Prices }) {
+  const { t } = useTranslation()
+  const [{ sample, ...p }, setP] = useState(saved)
+  const a = useAction()
+  const number = (k: Exclude<keyof typeof p, 'currency'>, min: number, max: number, empty = false) => (
+    <label key={k} className="block">{t(`admin.website.${k}`)}
+      <input className={field} type="number" required={!empty} min={min} max={max} value={p[k] ?? ''}
+             onChange={(e) => setP({ ...p, sample, [k]: e.target.value === '' ? null : Number(e.target.value) })} /></label>
+  )
+  return (
+    <form className={`${box} max-w-xl`} onSubmit={(e) => {
+      e.preventDefault()
+      a.run(async () => { setP(await api<Prices>('/admin/website', p)); return t('admin.saved') })
+    }}>
+      {sample && <p className="font-bold">{t('admin.website.sample')}</p>}
+      <label className="block">{t('admin.website.currency')}
+        <select className={field} value={p.currency} onChange={(e) => setP({ ...p, sample, currency: e.target.value })}>
+          {['INR', 'USD', 'EUR', 'GBP', 'AED'].map((c) => <option key={c}>{c}</option>)}
+        </select></label>
+      {(['standard', 'regular', 'deluxe'] as const).map((k) => number(k, 1, 1_000_000))}
+      {(['pickup', 'early_checkin'] as const).map((k) => number(k, 1, 1_000_000, true))}
+      {number('free_cancel_days', 1, 60)}
+      <p>{t('admin.website.note')}</p>
       <Done text={a.msg} />
       <Alert text={a.err} />
       <button className={`${big} btn-primary`} aria-disabled={a.busy}>{t('admin.save')}</button>

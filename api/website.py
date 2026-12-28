@@ -3,24 +3,28 @@
 A guest books a room or writes a message (no login). The front desk sees it, answers by email and presses Done.
 A booking gets free rooms picked right away and one short email. If too few rooms are free, none is picked and the
 front desk answers. No room status changes and nothing is paid.
+The guest gets a private code (in the email link, after the #): it shows the booking and cancels it. Only its hash is saved,
+and it travels in the POST body, never in a URL, so it is not in request logs.
 The name and email go only to the front desk and manager of that hotel, and to the mail server. Never logged or sent back.
 """
 
+import hashlib
 import os
 import re
+import secrets
 import smtplib
 import ssl
 import uuid
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 from email.message import EmailMessage
 from typing import Annotated, Literal
 
 import structlog
 from fastapi import APIRouter, BackgroundTasks, Depends, Query
-from pydantic import BaseModel, Field, StringConstraints
+from pydantic import BaseModel, Field, StringConstraints, ValidationError
 from sqlalchemy import text
 
-from api.auth import NO_NUL, Me, fail, open_hotel, require
+from api.auth import NO_NUL, Me, audit, fail, open_hotel, require
 from db import engine, hotel_tx, set_hotel
 
 log = structlog.get_logger()
@@ -29,32 +33,79 @@ desk = require("front_desk", "manager")
 # ponytail: one limit for the whole website. Limit per visitor when real guests use it.
 PER_HOUR = 30
 MAX_NIGHTS, MAX_AHEAD = 30, 365  # days
+FIND_WAIT = "interval '15 minutes'"  # one "find my booking" email per address in this time
+LINK_DAYS = 30  # the private link stops working this long after check-out
 _PART = r"[^\s@.,;:<>()\"\x00-\x1f\x7f]+"  # between the dots of an email; no comma or bracket, so it is always one address
 EMAIL = rf"^{_PART}(\.{_PART})*@{_PART}(\.{_PART})+$"
-FIELDS = ("kind", "name", "email", "message", "room_type", "arrive", "leave", "rooms", "adults", "children")
+FIELDS = ("kind", "name", "email", "message", "room_type", "arrive", "leave", "rooms", "adults", "children", "extras")
+EXTRAS = {"pickup": "airport pickup", "early_checkin": "early check-in"}
 # Anyone can type any name next to any email, so a name that could carry a link, a number or hidden characters is not mailed.
 ODD_NAME = re.compile(r"[\x00-\x1f\x7f-\x9f\u200b\u200e\u200f\u2028-\u202e\u2066-\u2069\d/\\:@<>。]|\w\.\w{2}")
-# Rooms free for the whole stay. ponytail: knows only website bookings and the next expected guest (arrival_at),
+# Rooms free for the whole stay; with "any room" the cheapest type first. ponytail: knows only website bookings and the next expected guest (arrival_at),
 # not bookings made elsewhere. Read the hotel's own booking system when one is connected.
 FREE_ROOMS = """
-SELECT r.id, r.number FROM rooms r JOIN hotels h ON h.id = r.hotel_id
+SELECT r.id, r.number, r.room_type FROM rooms r JOIN hotels h ON h.id = r.hotel_id
 WHERE r.hotel_id = :h AND (CAST(:room_type AS text) IS NULL OR r.room_type = :room_type)
+  AND r.room_type IN ('standard', 'regular', 'deluxe')  -- the types that have a price
   AND r.condition NOT IN ('out_of_order', 'out_of_service')
   AND (r.occupancy = 'vacant' OR :arrive > :today)
   AND (r.arrival_at IS NULL OR (r.arrival_at AT TIME ZONE h.time_zone)::date NOT BETWEEN :arrive AND CAST(:leave AS date) - 1)
   AND NOT EXISTS (SELECT 1 FROM repairs p WHERE p.hotel_id = r.hotel_id AND p.room_id = r.id AND p.blocks_room AND p.fixed_at IS NULL)
-  AND NOT EXISTS (SELECT 1 FROM website_requests w WHERE w.hotel_id = r.hotel_id AND w.arrive < :leave AND w.leave > :arrive
+  AND NOT EXISTS (SELECT 1 FROM website_requests w WHERE w.hotel_id = r.hotel_id AND w.cancelled_at IS NULL
+                  AND w.arrive < :leave AND w.leave > :arrive
                   AND r.id = ANY(w.room_ids))
-ORDER BY r.occupancy <> 'vacant', r.number LIMIT :rooms"""
+ORDER BY (CAST(:rates AS jsonb)->>r.room_type)::int, r.occupancy <> 'vacant', r.number LIMIT :rooms"""
 
 
 def words(n: int):
     return Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=n, pattern=NO_NUL)]
 
 
+Rate = Annotated[int, Field(ge=1, le=1_000_000, strict=True)]
+
+
+class Prices(BaseModel):
+    """Set by the admin (api/admin.py), saved in hotels.settings. Whole units of the currency."""
+    currency: Literal["INR", "USD", "EUR", "GBP", "AED"]
+    standard: Rate  # one room, one night
+    regular: Rate
+    deluxe: Rate
+    pickup: Rate | None  # one price per booking; none = the hotel does not offer it
+    early_checkin: Rate | None
+    free_cancel_days: int = Field(ge=1, le=60, strict=True)  # days before arrival; at least 1, so nobody cancels a stay that has begun
+
+
+# Made-up numbers, so the demo shows something. The website and the email call them samples until the admin saves real ones.
+SAMPLE = Prices(currency="INR", standard=4500, regular=7500, deluxe=12000, pickup=1500, early_checkin=1000, free_cancel_days=2)
+
+
+def prices_of(c, hotel) -> tuple[Prices, bool]:
+    """(prices, are they only samples)"""
+    saved = c.execute(text("SELECT settings->'website' FROM hotels WHERE id = :h"), {"h": hotel}).scalar()
+    try:
+        return (Prices(**saved), False) if saved else (SAMPLE, True)
+    except (ValidationError, TypeError):  # damaged by hand, or a new field: the site stays up and the admin can save again
+        log.error("website_prices_damaged", hotel=str(hotel))
+        return SAMPLE, True
+
+
+def free_rooms(c, hotel, p: Prices, today: date, arrive: date, leave: date, rooms: int, room_type: str | None):
+    """Exactly `rooms` free rooms, or none: half a booking helps nobody."""
+    found = c.execute(text(FREE_ROOMS), {"h": hotel, "today": today, "arrive": arrive, "leave": leave, "rooms": rooms,
+                                         "room_type": room_type, "rates": p.model_dump_json()}).all()  # fmt: skip
+    return found if len(found) == rooms else []
+
+
+def price(p: Prices, rooms, nights: int, extras=()) -> int:
+    return sum(getattr(p, r.room_type) for r in rooms) * nights + sum(getattr(p, e) for e in extras)
+
+
+Email = Annotated[str, StringConstraints(strip_whitespace=True, max_length=120, pattern=EMAIL)]
+
+
 class Guest(BaseModel):
     name: words(80)
-    email: Annotated[str, StringConstraints(strip_whitespace=True, max_length=120, pattern=EMAIL)]
+    email: Email
 
 
 class RoomIn(Guest):
@@ -65,6 +116,9 @@ class RoomIn(Guest):
     rooms: int = Field(ge=1, le=9, strict=True)
     adults: int = Field(ge=1, le=9, strict=True)
     children: int = Field(ge=0, le=9, strict=True)
+    extras: set[Literal["pickup", "early_checkin"]] = set()  # asked for; the front desk confirms them
+    shown_total: int | None = None  # the price on the guest's screen, extras included. Never saved, only compared.
+    shown_currency: str | None = Field(None, max_length=3)
 
 
 class MessageIn(Guest):
@@ -87,26 +141,43 @@ class WebsiteRequest(BaseModel):
     children: int | None
     room_numbers: list[str] | None  # the rooms picked; none = the front desk must find one
     mail: Literal["sent", "failed"] | None
+    extras: list[str] | None
+    total: int | None
+    currency: str | None
+    cancelled_at: datetime | None
 
 
 class Sent(BaseModel):
     rooms: list[str]  # room numbers; empty = nothing is booked
     mail: bool  # an email is on its way
+    total: int | None
+    currency: str | None
+    token: str | None  # opens /hotel/booking/#<token>; only this visitor gets it
 
 
-def send_mail(hotel_id: uuid.UUID, request_id: uuid.UUID, hotel: str, body: RoomIn, rooms: list[str]) -> None:
-    """Runs after the answer is sent, so a slow mail server never holds up the guest or the booking."""
-    name = "guest" if ODD_NAME.search(body.name) else body.name
-    stay = f"{body.arrive:%d %B %Y} to {body.leave:%d %B %Y}"
-    if rooms:
-        subject = f"Your room at {hotel} is booked"
-        lines = f"Good news, your booking is in: room {', '.join(rooms)}, {stay}.\nThere is nothing to pay now. We can't wait to welcome you!"
-    else:
-        subject = f"We have your request at {hotel}"
-        lines = f"Thank you for asking about {stay}.\nNo room is booked yet. Our front desk is looking and will write to you soon."
+class Booking(BaseModel):
+    """What the guest sees behind the private link."""
+    status: Literal["booked", "waiting", "answered", "cancelled"]  # answered: no room here, the front desk wrote to the guest
+    name: str
+    room_type: str | None
+    arrive: date
+    leave: date
+    rooms: int
+    adults: int
+    children: int
+    room_numbers: list[str] | None
+    extras: list[str]
+    total: int | None
+    currency: str | None
+    cancel_until: date | None
+    can_cancel: bool
+
+
+def deliver(to: str, name: str, subject: str, lines: str, hotel: str, ref: str) -> bool:
+    """Sends one email. False = it did not go out; only the kind of error is logged, its text may hold the address."""
     try:
         msg = EmailMessage()
-        msg["Subject"], msg["From"], msg["To"] = subject, os.environ.get("HK_SMTP_FROM") or "hotel@example.test", body.email
+        msg["Subject"], msg["From"], msg["To"] = subject, os.environ.get("HK_SMTP_FROM") or "hotel@example.test", to
         msg.set_content(f"Dear {name},\n\n{lines}\n\nWarm wishes,\n{hotel}\n")
         host, port, user = os.environ["HK_SMTP_HOST"], int(os.environ.get("HK_SMTP_PORT") or 587), os.environ.get("HK_SMTP_USER")
         tls = ssl.create_default_context()
@@ -115,11 +186,35 @@ def send_mail(hotel_id: uuid.UUID, request_id: uuid.UUID, hotel: str, body: Room
                 if port != 465:
                     s.starttls(context=tls)  # never send the password in the open
                 s.login(user, os.environ.get("HK_SMTP_PASSWORD", ""))
-            s.send_message(msg, to_addrs=[body.email])
-        state = "sent"
-    except Exception as e:  # any mail trouble: the booking stays, the front desk sees "failed"
-        log.warning("booking_mail_failed", website_request=str(request_id), error=type(e).__name__)  # the text may hold the email
-        state = "failed"
+            s.send_message(msg, to_addrs=[to])
+        return True
+    except Exception as e:  # any mail trouble: the booking stays
+        log.warning("booking_mail_failed", website_request=ref, error=type(e).__name__)
+        return False
+
+
+def link(token: str) -> str:
+    # From our own setting, never from the request: a fake Host or Origin must not put another website in an email.
+    return f"{(os.environ.get('HK_SITE_URL') or 'http://localhost:5173').rstrip('/')}/hotel/booking/#{token}"
+
+
+def send_mail(hotel_id: uuid.UUID, request_id: uuid.UUID, hotel: str, body: RoomIn, rooms: list[str], token: str,
+              cost: str, cancel_by: date | None) -> None:
+    """Runs after the answer is sent, so a slow mail server never holds up the guest or the booking."""
+    name = "guest" if ODD_NAME.search(body.name) else body.name
+    stay = f"{body.arrive:%d %B %Y} to {body.leave:%d %B %Y}"
+    if rooms:
+        subject = f"Your room at {hotel} is booked"
+        lines = f"Good news, your booking is in: room {', '.join(rooms)}, {stay}.\nTotal: {cost}. There is nothing to pay now. We can't wait to welcome you!"
+        lines += (f"\n\nFree cancellation until {cancel_by:%d %B %Y}." if cancel_by
+                  else "\n\nYour stay is too close to cancel online. Please contact the front desk if your plans change.")
+    else:
+        subject = f"We have your request at {hotel}"
+        lines = f"Thank you for asking about {stay}.\nNo room is booked yet. Our front desk is looking and will write to you soon."
+    if body.extras:
+        lines += f"\n\nYou asked for: {', '.join(EXTRAS[e] for e in sorted(body.extras))}. The front desk will confirm it with you."
+    lines += f"\n\nSee or cancel your booking (keep this link private):\n{link(token)}"
+    state = "sent" if deliver(body.email, name, subject, lines, hotel, str(request_id)) else "failed"
     with hotel_tx(hotel_id) as c:
         c.execute(text("UPDATE website_requests SET mail = :m WHERE id = :i AND hotel_id = :h"), {"m": state, "i": request_id, "h": hotel_id})
 
@@ -140,17 +235,35 @@ def check_stay(today: date, arrive: date, leave: date) -> None:
         raise fail(400, "BAD_INPUT", f"Book up to {MAX_NIGHTS} nights, at most {MAX_AHEAD} days ahead.")
 
 
+def cancel_day(p: Prices, today: date, arrive: date) -> date | None:
+    """The last day to cancel free of charge. None = already too late."""
+    d = arrive - timedelta(days=p.free_cancel_days)
+    return d if d >= today else None
+
+
+@router.get("/website/prices")
+def prices() -> dict:
+    """Public: the hotel's price list and cancel rule."""
+    with engine().begin() as c:
+        p, sample = prices_of(c, site_hotel(c))
+        return p.model_dump() | {"sample": sample}
+
+
 @router.get("/website/free")
-def free_types(arrive: date, leave: date, rooms: Annotated[int, Query(ge=1, le=9)]) -> list[Literal["standard", "regular", "deluxe", "any"]]:
-    """What can be booked for this stay; "any" = enough rooms when the types are mixed. Holds nothing.
-    Public, so it never tells how many rooms are free or which."""
+def free_types(arrive: date, leave: date, rooms: Annotated[int, Query(ge=1, le=9)]) -> dict:
+    """What can be booked for this stay, with the total price of each; "any" = enough rooms when the types are mixed. Holds nothing.
+    Public: never which rooms. (Asking for 1, 2, 3... rooms does show how many are free, as on any booking site.)"""
     with engine().begin() as c:
         hotel = site_hotel(c)
         today = c.execute(text("SELECT (now() AT TIME ZONE time_zone)::date FROM hotels WHERE id = :h"), {"h": hotel}).scalar_one()
         check_stay(today, arrive, leave)
-        ask = {"h": hotel, "today": today, "arrive": arrive, "leave": leave, "rooms": rooms}
-        return [k for k in ("standard", "regular", "deluxe", "any")
-                if len(c.execute(text(FREE_ROOMS), ask | {"room_type": None if k == "any" else k}).all()) == rooms]  # fmt: skip
+        p, sample = prices_of(c, hotel)
+        found = {k: free_rooms(c, hotel, p, today, arrive, leave, rooms, None if k == "any" else k)
+                 for k in ("standard", "regular", "deluxe", "any")}  # fmt: skip
+        nights = (leave - arrive).days
+        return {"currency": p.currency, "sample": sample, "extras": {e: getattr(p, e) for e in EXTRAS if getattr(p, e) is not None},
+                "nights": nights, "cancel_until": cancel_day(p, today, arrive),
+                "totals": {k: price(p, r, nights) for k, r in found.items() if r}}  # fmt: skip
 
 
 @router.post("/website/requests")
@@ -166,37 +279,165 @@ def send(body: Annotated[RoomIn | MessageIn, Field(discriminator="kind")], after
         if body.kind == "room":
             check_stay(today, body.arrive, body.leave)
         row = dict.fromkeys(FIELDS) | body.model_dump()
-        free = c.execute(text(FREE_ROOMS), row | {"h": hotel, "today": today}).all() if body.kind == "room" else []
-        if body.kind == "room" and len(free) < body.rooms:
-            free = []  # all or nothing: half a booking helps nobody
-        rid = c.execute(text(f"INSERT INTO website_requests (hotel_id, {', '.join(FIELDS)}, room_ids, created_by, updated_by) "
-                             f"VALUES (:h, {', '.join(':' + f for f in FIELDS)}, :room_ids, 'website', 'website') RETURNING id"),
-                        row | {"h": hotel, "room_ids": [r.id for r in free] or None}).scalar_one()  # fmt: skip
+        p, sample = prices_of(c, hotel)
+        extra: dict = {}
+        token = None
+        free = []
+        if body.kind == "room":
+            free = free_rooms(c, hotel, p, today, body.arrive, body.leave, body.rooms, body.room_type)
+            gone = any(getattr(p, e) is None for e in body.extras)  # an extra the hotel stopped offering
+            total = price(p, free, (body.leave - body.arrive).days, () if gone else body.extras) if free else None
+            if gone or free and body.shown_total is not None and (body.shown_total, body.shown_currency) != (total, p.currency):
+                raise fail(409, "PRICE_CHANGED", "The price has changed. Look at the new price, then send again.")
+            token = secrets.token_hex(16)
+            row["extras"] = sorted(body.extras)
+            extra = {"token_hash": hashed(token)}
+        if free:
+            extra |= {"total": total, "currency": p.currency,
+                      "cancel_until": body.arrive - timedelta(days=p.free_cancel_days)}  # fmt: skip
+        cols = (*FIELDS, *extra)
+        rid = c.execute(text(f"INSERT INTO website_requests (hotel_id, {', '.join(cols)}, room_ids, created_by, updated_by) "
+                             f"VALUES (:h, {', '.join(':' + f for f in cols)}, :room_ids, 'website', 'website') RETURNING id"),
+                        row | extra | {"h": hotel, "room_ids": [r.id for r in free] or None}).scalar_one()  # fmt: skip
     numbers = [r.number for r in free]
     mail = body.kind == "room" and bool(os.environ.get("HK_SMTP_HOST"))
     if mail:
-        after.add_task(send_mail, hotel, rid, hotel_name, body, numbers)
-    return Sent(rooms=numbers, mail=mail)
+        cost = f"{p.currency} {extra['total']:,}{' (sample price for this demo website)' if sample else ''}" if free else ""
+        after.add_task(send_mail, hotel, rid, hotel_name, body, numbers, token, cost, cancel_day(p, today, body.arrive))
+    return Sent(rooms=numbers, mail=mail, total=extra.get("total"), currency=extra.get("currency"), token=token)
+
+
+class TokenIn(BaseModel):
+    token: Annotated[str, Field(pattern=r"^[0-9a-f]{32}$")]
+
+
+def hashed(token: str) -> str:
+    return hashlib.sha256(token.encode()).hexdigest()  # no salt needed: the code is 128 random bits, not a password
+
+
+def my_booking(c, token: str, lock: str = ""):
+    """(the row, what the guest sees). Unknown code, or a stay that ended LINK_DAYS ago: 404."""
+    hotel = site_hotel(c)
+    r = c.execute(text("SELECT w.*, (SELECT array_agg(r.number ORDER BY r.number) FROM rooms r WHERE r.hotel_id = w.hotel_id "
+                       "AND r.id = ANY(w.room_ids)) AS room_numbers, (now() AT TIME ZONE (SELECT time_zone FROM hotels WHERE id = :h))::date AS today "
+                       f"FROM website_requests w WHERE w.hotel_id = :h AND (w.token_hash = :t OR w.found_hash = :t) {lock}"),
+                  {"h": hotel, "t": hashed(token)}).mappings().first()  # fmt: skip
+    if not r or r["today"] > r["leave"] + timedelta(days=LINK_DAYS):
+        raise fail(404, "NOT_FOUND", "This booking link is not valid.")
+    status = ("cancelled" if r["cancelled_at"] else "booked" if r["room_ids"] else "answered" if r["status"] == "done" else "waiting")
+    last = r["cancel_until"] if r["room_ids"] else r["arrive"]  # without a room there is nothing to be late for, until the stay starts
+    can = status != "cancelled" and last is not None and r["today"] <= last
+    return r, Booking(**dict(r) | {"extras": r["extras"] or [], "status": status, "can_cancel": can})
+
+
+def trace(c, r, action: str, after: dict, me: Me | None = None) -> None:
+    """audit_log: what the row was before. Never the guest's name or email."""
+    who = ("user", str(me.user_id)) if me else ("system", "website")
+    audit(c, r["hotel_id"], action, r["id"], after, *who, table="website_requests",
+          before={k: r[k] for k in ("status", "done_at", "updated_by", "cancelled_at")})  # fmt: skip
+
+
+@router.post("/website/booking")
+def see_booking(body: TokenIn) -> Booking:
+    """Public: the private code is the key. No email address in the answer."""
+    with engine().begin() as c:
+        return my_booking(c, body.token)[1]
+
+
+class FindIn(BaseModel):
+    email: Email
+
+
+def send_links(hotel: uuid.UUID, email: str) -> None:
+    """New links for this address's coming stays, in one email to that address only."""
+    with hotel_tx(hotel) as c:
+        rows = c.execute(text(f"SELECT w.id, w.arrive, w.leave, h.name AS hotel, coalesce(w.found_at > now() - {FIND_WAIT}, false) AS wait "
+                              "FROM website_requests w JOIN hotels h ON h.id = w.hotel_id WHERE w.hotel_id = :h AND w.kind = 'room' "
+                              "AND lower(w.email) = lower(:e) AND w.cancelled_at IS NULL AND w.leave >= (now() AT TIME ZONE h.time_zone)::date "
+                              "ORDER BY w.arrive, w.id LIMIT 20 FOR UPDATE OF w"), {"h": hotel, "e": email}).all()  # fmt: skip
+        if not rows or any(r.wait for r in rows):
+            return
+        lines = "Here are your bookings. Keep these links private: anyone who has one can cancel the booking."
+        for r in rows:
+            token = secrets.token_hex(16)
+            c.execute(text("UPDATE website_requests SET found_hash = :t, found_at = now() WHERE id = :i AND hotel_id = :h"),
+                      {"t": hashed(token), "i": r.id, "h": hotel})  # fmt: skip
+            lines += f"\n\n{r.arrive:%d %B %Y} to {r.leave:%d %B %Y}\n{link(token)}"
+    lines += "\n\nYou did not ask for this? You can ignore this email."
+    if not deliver(email, "guest", f"Your bookings at {rows[0].hotel}", lines, rows[0].hotel, str(rows[0].id)):
+        with hotel_tx(hotel) as c:  # it never arrived, so the guest may ask again at once
+            c.execute(text("UPDATE website_requests SET found_at = NULL WHERE id = ANY(:ids) AND hotel_id = :h"), {"ids": [r.id for r in rows], "h": hotel})
+
+
+@router.post("/website/booking/find", status_code=204)
+def find_booking(body: FindIn, after: BackgroundTasks) -> None:
+    """Public. Always the same answer, and the work is done after it: nobody learns here who stays at the hotel."""
+    if not os.environ.get("HK_SMTP_HOST"):
+        raise fail(503, "MAIL_OFF", "The hotel cannot send emails now. Please contact the front desk.")
+    with engine().begin() as c:
+        hotel = site_hotel(c)
+    after.add_task(send_links, hotel, body.email)
+
+
+@router.post("/website/booking/cancel")
+def cancel_booking(body: TokenIn) -> Booking:
+    """Public. Frees the rooms, and opens the request again so the front desk sees it even after Done."""
+    with engine().begin() as c:
+        r, b = my_booking(c, body.token, "FOR UPDATE OF w")
+        if b.status == "cancelled":
+            return b  # a second tap changes nothing
+        if not b.can_cancel:
+            raise fail(409, "TOO_LATE", "It is too late to cancel online. Please contact the front desk.")
+        c.execute(text("UPDATE website_requests SET cancelled_at = now(), status = 'open', done_at = NULL, updated_at = now(), "
+                       "updated_by = 'website' WHERE id = :i AND hotel_id = :h"), {"i": r["id"], "h": r["hotel_id"]})  # fmt: skip
+        trace(c, r, "website_booking_cancelled", {"status": "open", "cancelled": True})
+        return my_booking(c, body.token)[1]
 
 
 @router.get("/website/requests")
-def open_requests(me: Me = Depends(desk)) -> list[WebsiteRequest]:
-    """What the front desk still has to answer, oldest first."""
+def open_requests(booked: bool = False, me: Me = Depends(desk)) -> list[WebsiteRequest]:
+    """What the front desk still has to answer, oldest first. booked: the stays already answered that still hold a room."""
+    which = ("w.status = 'done' AND w.room_ids IS NOT NULL AND w.cancelled_at IS NULL AND w.leave >= "
+             "(SELECT (now() AT TIME ZONE time_zone)::date FROM hotels WHERE id = :h) ORDER BY w.arrive, w.id" if booked
+             else "w.status = 'open' ORDER BY w.created_at, w.id")  # fmt: skip
     with hotel_tx(me.hotel_id) as c:
         return [WebsiteRequest(**r) for r in c.execute(
-            text(f"SELECT id, created_at, {', '.join(FIELDS)}, mail, (SELECT array_agg(r.number ORDER BY r.number) FROM rooms r "
+            text(f"SELECT id, created_at, {', '.join(FIELDS)}, mail, total, currency, cancelled_at, (SELECT array_agg(r.number ORDER BY r.number) FROM rooms r "
                  "WHERE r.hotel_id = w.hotel_id AND r.id = ANY(w.room_ids)) AS room_numbers FROM website_requests w "
-                 "WHERE hotel_id = :h AND status = 'open' ORDER BY created_at, id"), {"h": me.hotel_id}).mappings()]  # fmt: skip
+                 f"WHERE w.hotel_id = :h AND {which}"), {"h": me.hotel_id}).mappings()]  # fmt: skip
+
+
+def desk_row(c, me: Me, request_id: uuid.UUID):
+    r = c.execute(text("SELECT id, hotel_id, kind, status, done_at, updated_by, cancelled_at, room_ids FROM website_requests "
+                       "WHERE id = :i AND hotel_id = :h FOR UPDATE"), {"i": request_id, "h": me.hotel_id}).mappings().first()  # fmt: skip
+    if not r:
+        raise fail(404, "NOT_FOUND", "There is no such request.")
+    return r
+
+
+class DoneIn(BaseModel):
+    cancelled: bool = False  # what the card on the screen showed
 
 
 @router.post("/website/requests/{request_id}/done", status_code=204)
-def done(request_id: uuid.UUID, me: Me = Depends(desk)) -> None:
+def done(request_id: uuid.UUID, body: DoneIn = DoneIn(), me: Me = Depends(desk)) -> None:
     with hotel_tx(me.hotel_id) as c:
-        ids = {"i": request_id, "h": me.hotel_id}
-        status = c.execute(text("SELECT status FROM website_requests WHERE id = :i AND hotel_id = :h FOR UPDATE"), ids).scalar()
-        if not status:
-            raise fail(404, "NOT_FOUND", "There is no such request.")
-        if status != "open":
-            raise fail(409, "WRONG_STATE", "This request is already done.")
+        r = desk_row(c, me, request_id)
+        # The guest cancelled after this screen loaded: Done on the old card must not hide that.
+        if r["status"] != "open" or bool(r["cancelled_at"]) != body.cancelled:
+            raise fail(409, "WRONG_STATE", "This request has changed. Look at the list again.")
         c.execute(text("UPDATE website_requests SET status = 'done', done_at = now(), updated_at = now(), updated_by = :u "
-                       "WHERE id = :i AND hotel_id = :h"), ids | {"u": str(me.user_id)})  # fmt: skip
+                       "WHERE id = :i AND hotel_id = :h"), {"i": request_id, "h": me.hotel_id, "u": str(me.user_id)})  # fmt: skip
+        trace(c, r, "website_request_done", {"status": "done"}, me)
+
+
+@router.post("/website/requests/{request_id}/cancel", status_code=204)
+def desk_cancel(request_id: uuid.UUID, me: Me = Depends(desk)) -> None:
+    """The guest asked the front desk, also when it is too late to cancel online. Frees the rooms; no fee is worked out here."""
+    with hotel_tx(me.hotel_id) as c:
+        r = desk_row(c, me, request_id)
+        if not r["room_ids"] or r["cancelled_at"]:
+            raise fail(409, "WRONG_STATE", "This booking holds no room.")
+        c.execute(text("UPDATE website_requests SET cancelled_at = now(), status = 'done', done_at = now(), updated_at = now(), updated_by = :u "
+                       "WHERE id = :i AND hotel_id = :h"), {"i": request_id, "h": me.hotel_id, "u": str(me.user_id)})  # fmt: skip
+        trace(c, r, "website_booking_cancelled", {"status": "done", "cancelled": True}, me)

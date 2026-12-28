@@ -40,6 +40,8 @@ services:
       SESSION_SECRET: ${SESSION_SECRET:-}
       HK_COOKIE_SECURE: ${HK_COOKIE_SECURE:-1}
       HK_NO_LOGIN: ${HK_NO_LOGIN:-}
+      # The address guests use, for the "see or cancel your booking" link in the email.
+      HK_SITE_URL: ${HK_SITE_URL:-http://localhost:5173}
       # Booking emails from the hotel website. Empty in .env = the demo inbox below, nothing leaves this computer.
       HK_SMTP_HOST: ${HK_SMTP_HOST:-mail}
       HK_SMTP_PORT: ${HK_SMTP_PORT:-1025}

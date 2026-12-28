@@ -19,6 +19,7 @@ from sqlalchemy.exc import IntegrityError
 
 from api.auth import PHONE_ROLES, WEB_ROLES, Me, audit, fail, ph, require
 from api.tasks import CHECKLIST
+from api.website import Prices, prices_of
 from db import hotel_tx
 from db.events import add_event
 from db.seed import CREDITS, PEOPLE, SHIFT_DAYS
@@ -87,6 +88,28 @@ def set_hotel(body: HotelIn, me: Me = ADMIN) -> dict:
                   after | {"h": me.hotel_id, "by": str(me.user_id)})  # fmt: skip
         note(c, me, "hotel_changed", "hotels", me.hotel_id, after, before)
         return after
+
+
+@router.get("/website")
+def get_website(me: Me = ADMIN) -> dict:
+    """Prices, extras and the cancel rule of the hotel website. sample = the admin has not saved any yet."""
+    with hotel_tx(me.hotel_id) as c:
+        p, sample = prices_of(c, me.hotel_id)
+        return p.model_dump() | {"sample": sample}
+
+
+@router.post("/website")
+def set_website(body: Prices, me: Me = ADMIN) -> dict:
+    """For new bookings only: a booking keeps the price and the cancel day it was made with."""
+    with hotel_tx(me.hotel_id) as c:
+        c.execute(text("SELECT 1 FROM hotels WHERE id = :h FOR UPDATE"), {"h": me.hotel_id})
+        before, sample = prices_of(c, me.hotel_id)
+        after = body.model_dump()
+        c.execute(text("UPDATE hotels SET settings = settings || jsonb_build_object('website', CAST(:s AS jsonb)), "
+                       "updated_at = now(), updated_by = :by WHERE id = :h"),
+                  {"s": json.dumps(after), "h": me.hotel_id, "by": str(me.user_id)})  # fmt: skip
+        note(c, me, "website_prices_changed", "hotels", me.hotel_id, after, None if sample else before.model_dump())
+        return after | {"sample": False}
 
 
 # ---- Users -------------------------------------------------------------------------------------------------

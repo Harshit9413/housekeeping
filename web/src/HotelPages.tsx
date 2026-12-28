@@ -1,7 +1,9 @@
 'use client'
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import HotelShell, { Backdrop, Photo, RequestForm, rich, STAY, Title } from './HotelShell'
+import { api, errorKey } from './api'
+import HotelShell, { Backdrop, CancelRule, EmailField, focus, longDay, money, PerNight, Photo, RequestForm, rich, STAY, Title, usePrices } from './HotelShell'
+import { useAction } from './ui'
 import s from './Hotel.module.css'
 
 // The inner pages of the guest website. Same rule as the home page: buttons send a request to the front desk.
@@ -9,6 +11,7 @@ const ROOMS = ['standard', 'regular', 'deluxe'] as const
 
 export function RoomsPage() {
   const { t } = useTranslation()
+  const prices = usePrices()
   return (
     <HotelShell here="rooms" photo="deluxe" title={[t('hotel.roomsPage.t1'), t('hotel.roomsPage.t2')]} text={t('hotel.roomsPage.text')}>
       {(ask) => (
@@ -19,6 +22,7 @@ export function RoomsPage() {
               <div className={s.words} data-r={i % 2 ? 'left' : 'right'}>
                 <Title>{t(`hotel.${k}`)}</Title>
                 <p>{rich(t(`hotel.${k}Text`))}</p>
+                <PerNight room={k} prices={prices} />
                 <ul className={s.ticks}>
                   {['a', 'b', 'c'].map((f) => <li key={f}>{t(`hotel.roomsPage.${k}.${f}`)}</li>)}
                 </ul>
@@ -28,11 +32,18 @@ export function RoomsPage() {
           ))}
           <section className={s.glance}>
             <Title>{t('hotel.roomsPage.glance')}</Title>
+            <div className={s.scroll} role="region" tabIndex={0} aria-label={t('hotel.roomsPage.glance')}>
             <table data-r="up">
               <thead>
                 <tr><th scope="col">{t('hotel.roomsPage.extra')}</th>{ROOMS.map((k) => <th key={k} scope="col">{t(`hotel.${k}`)}</th>)}</tr>
               </thead>
               <tbody>
+                {prices && (
+                  <tr>
+                    <th scope="row">{t('hotel.price.row')}</th>
+                    {ROOMS.map((room) => <td key={room}>{money(prices[room], prices.currency)}</td>)}
+                  </tr>
+                )}
                 {([['wifi', 0], ['breakfast', 0], ['desk', 1], ['sofa', 2], ['late', 2]] as const).map(([k, from]) => (
                   <tr key={k}>
                     <th scope="row">{t(`hotel.roomsPage.${k}`)}</th>
@@ -41,7 +52,8 @@ export function RoomsPage() {
                 ))}
               </tbody>
             </table>
-            <p>{t('hotel.roomsPage.sample')}</p>
+            </div>
+            <p>{t('hotel.roomsPage.sample')} {prices?.sample && t('hotel.price.sample')}</p>
           </section>
         </>
       )}
@@ -180,6 +192,7 @@ export function GalleryPage() {
 
 export function ContactPage() {
   const { t } = useTranslation()
+  const prices = usePrices()
   return (
     <HotelShell here="contact" photo="garden" title={[t('hotel.contactPage.t1'), t('hotel.contactPage.t2')]} text={t('hotel.contactPage.text')}>
       {() => (
@@ -195,7 +208,121 @@ export function ContactPage() {
                 <summary>{t(`hotel.contactPage.q${n}`)}</summary><p>{t(`hotel.contactPage.a${n}`)}</p>
               </details>
             ))}
+            {prices && (
+              <details name="faq">
+                <summary>{t('hotel.contactPage.q5')}</summary><p>{t('hotel.contactPage.a5', { count: prices.free_cancel_days })} {prices.sample && t('hotel.price.sampleRule')}</p>
+              </details>
+            )}
           </div>
+        </section>
+      )}
+    </HotelShell>
+  )
+}
+
+type Booking = {
+  status: 'booked' | 'waiting' | 'answered' | 'cancelled'; name: string; room_type: string | null; arrive: string; leave: string; rooms: number; adults: number; children: number
+  room_numbers: string[] | null; extras: string[]; total: number | null; currency: string | null; cancel_until: string | null; can_cancel: boolean
+}
+
+/** For a guest who lost the link. The answer is the same whether or not there is a booking, so it tells a stranger nothing. */
+function FindBooking() {
+  const { t } = useTranslation()
+  const [email, setEmail] = useState('')
+  const act = useAction()
+  if (act.msg) return <p role="status" tabIndex={-1} ref={focus} className={s.sent}>{act.msg}</p>
+  return (
+    <form aria-labelledby="find" onSubmit={(e) => {
+      e.preventDefault()
+      act.run(async () => { await api('/website/booking/find', { email }); return t('hotel.find.sent') })
+    }}>
+      <h2 id="find">{t('hotel.find.title')}</h2>
+      <p>{t('hotel.find.text')}</p>
+      <EmailField value={email} onChange={(e) => setEmail(e.target.value)} />
+      {act.err && <p role="alert">{t(act.err)}</p>}
+      <button className={s.gold} aria-disabled={act.busy}>{t('hotel.find.send')}</button>
+    </form>
+  )
+}
+
+/** The menu's My Booking page: without a code it finds one by email. Behind the private link in the email. The code is after the # (never sent in a URL), like the room QR page. */
+export function BookingPage() {
+  const { t } = useTranslation()
+  const [b, setB] = useState<Booking | null>(null)
+  const [err, setErr] = useState('')
+  const [find, setFind] = useState(false)
+  const [step, setStep] = useState<'' | 'sure' | 'kept'>('')
+  const act = useAction()
+  const code = () => location.hash.slice(1)
+
+  const load = () => {
+    const token = code()
+    setB(null)
+    setStep('')
+    setErr('')
+    setFind(!token)
+    // An answer for a link that is no longer the open one is dropped.
+    if (token) api<Booking>('/website/booking', { token }).then(
+      (x) => { if (code() === token) setB(x) },
+      (e) => {
+        if (code() !== token) return
+        const wrong = ['NOT_FOUND', 'BAD_INPUT'].includes(e.code)
+        setErr(wrong ? 'hotel.mine.noLink' : errorKey(e))
+        setFind(wrong)
+      })
+  }
+  useEffect(() => {
+    load()
+    addEventListener('hashchange', load)
+    return () => removeEventListener('hashchange', load)
+  }, []) // eslint-disable-line react-hooks/exhaustive-deps
+  const cancel = () => act.run(async () => {
+    try {
+      setB(await api<Booking>('/website/booking/cancel', { token: code() }))
+    } catch (e) {
+      if (errorKey(e) === 'errors.TOO_LATE') load() // the page said it was still possible: show what is true now
+      throw e
+    }
+    setStep('')
+    return t('hotel.mine.cancelDone')
+  })
+
+  const rows = b && ([
+    ['room', b.room_type ? t(`hotel.${b.room_type}`) : t('hotel.ask.any')],
+    ['number', b.status === 'booked' && b.room_numbers?.join(', ')],
+    ['dates', t('hotel.mine.stay', { arrive: longDay(b.arrive), leave: longDay(b.leave) })],
+    ['guests', t('websiteRequests.counts', b)],
+    ['extras', b.extras.map((k) => t(`hotel.extras.${k}`)).join(', ')],
+    ['total', b.total !== null && money(b.total, b.currency!)],
+  ] as const).filter(([, v]) => v)
+
+  return (
+    <HotelShell here="booking" photo="reception" title={[t('hotel.mine.t1'), t('hotel.mine.t2')]} text={t('hotel.mine.text')}>
+      {() => (
+        <section className={s.booking}>
+          {/* always in the page, so a screen reader hears the answer when it comes */}
+          <p role="status" className={b || err || find ? 'sr-only' : ''}>{b ? t(`hotel.mine.${b.status}`, { name: b.name }) : err || find ? '' : t('app.loading')}</p>
+          {err && <p role="alert">{t(err)}</p>}
+          {err && !find && <button type="button" className={s.gold} onClick={load}>{t('hotel.mine.again')}</button>}
+          {find && <FindBooking />}
+          {b && (
+            <>
+              <h2>{t(`hotel.mine.${b.status}`, { name: b.name })}</h2>
+              <dl>{rows!.map(([k, v]) => <div key={k}><dt>{t(`hotel.mine.${k}`)}</dt><dd>{v}</dd></div>)}</dl>
+              {b.extras.length > 0 && b.status !== 'cancelled' && <p>{t('hotel.extras.note')}</p>}
+              {(b.status === 'waiting' || b.status === 'answered') && <p>{t(`hotel.mine.${b.status}Text`)}</p>}
+              {b.status === 'booked' && <p><CancelRule until={b.can_cancel ? b.cancel_until : null} /></p>}
+              {act.err && <p role="alert">{t(act.err)}</p>}
+              {b.can_cancel && (step === 'sure' ? (
+                <div role="group" aria-labelledby="sure" className={s.sure}>
+                  <p id="sure" tabIndex={-1} ref={focus}><b>{t('hotel.mine.sure')}</b></p>
+                  <button type="button" className={s.gold} aria-disabled={act.busy} onClick={cancel}>{t('hotel.mine.yes')}</button>
+                  <button type="button" className={s.close} onClick={() => setStep('kept')}>{t('hotel.mine.keep')}</button>
+                </div>
+              ) : <button type="button" className={s.gold} ref={step === 'kept' ? focus : undefined} onClick={() => setStep('sure')}>{t('hotel.mine.cancel')}</button>)}
+              {act.msg && b.status === 'cancelled' && <p role="status" tabIndex={-1} ref={focus} className={s.sent}>{act.msg}</p>}
+            </>
+          )}
         </section>
       )}
     </HotelShell>

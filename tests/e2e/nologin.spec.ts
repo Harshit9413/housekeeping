@@ -20,7 +20,7 @@ test('no login: tap a name, go straight in, switch person', async ({ page }, inf
   await page.getByRole('button', { name: 'Admin A' }).click()
   await expect(page.getByRole('heading', { name: 'Hello, Admin A' })).toBeFocused()
   await expect(page.getByRole('button', { name: 'Switch to staff PIN login' })).toHaveCount(0)
-  await page.getByRole('navigation', { name: 'Setup parts' }).getByRole('button').nth(1).click()
+  await page.getByRole('navigation', { name: 'Setup parts' }).getByRole('button', { name: 'Users' }).click()
   await expect(page.getByText('Cleaner A1').first()).toBeVisible()
   await expect(page.getByText(/PIN/)).toHaveCount(0)
   await page.getByRole('button', { name: 'Switch person' }).click()

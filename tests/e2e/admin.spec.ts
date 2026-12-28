@@ -33,6 +33,17 @@ test('admin sets up the hotel, users, rooms, and sees rules and checklist', asyn
   await expect(said(page)).toHaveText('✓ Saved.')
   await shot(page, info, '1-hotel')
 
+  // Website prices: samples until saved; the website then shows the saved ones.
+  await part('Website prices').click()
+  await expect(page.getByLabel('Standard Room, per night')).not.toHaveValue('')
+  await page.getByLabel('Standard Room, per night').fill('5200')
+  await page.getByRole('button', { name: 'Save' }).click()
+  await expect(page.getByLabel('Standard Room, per night')).toHaveValue('5200')
+  await expect(page.getByText('These are sample prices.')).toHaveCount(0)
+  await shot(page, info, '1-website')
+  const list = await page.request.get('/api/v1/website/prices')
+  expect(await list.json()).toMatchObject({ standard: 5200, sample: false })
+
   // Users: add a phone user (PIN shown once), turn off, change the role, new PIN.
   // Added as Maintenance and turned off before becoming a Room attendant, so agent #1 never gives them a room
   // that cleaning.spec or frontdesk.spec expects a "Cleaner A…" to get.
