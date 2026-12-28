@@ -212,6 +212,9 @@ def item_photo(item_id: uuid.UUID, me: Me = Depends(require(*DESK))) -> FileResp
 @router.post("/loss-reports", status_code=201)
 def report_loss(body: ReportIn, me: Me = Depends(require(*DESK))) -> dict:
     with hotel_tx(me.hotel_id) as c:
+        today = c.execute(text("SELECT (now() AT TIME ZONE time_zone)::date FROM hotels WHERE id = :h"), {"h": me.hotel_id}).scalar_one()
+        if body.lost_on and body.lost_on > today:
+            raise fail(400, "BAD_INPUT", "The day it was lost cannot be in the future.")
         room_exists(c, body.room_id)
         rid = c.execute(text("INSERT INTO loss_reports (hotel_id, description, category, room_id, lost_on, guest_ref, "
                              "created_by, updated_by) VALUES (:h, :description, :category, :room_id, :lost_on, :guest_ref, "

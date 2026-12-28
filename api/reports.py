@@ -1,4 +1,4 @@
-"""Daily report for the manager and supervisor: one hotel day, worked out from events_outbox (read only, no new tables).
+"""Daily report for the manager and supervisor: one hotel day, worked out from events_outbox and repairs (read only).
 
 The day runs from local midnight to local midnight in the hotel's time zone. Every number comes with its formula, so a
 manager can check it by hand. A rate with nothing to divide by is null, not 0.
@@ -10,7 +10,7 @@ from fastapi import APIRouter, Depends
 from pydantic import BaseModel
 from sqlalchemy import text
 
-from api.auth import Me, require
+from api.auth import Me, fail, require
 from db import hotel_tx
 
 router = APIRouter(prefix="/api/v1")
@@ -74,6 +74,25 @@ WHERE {IN_DAY} AND e.event_name = 'room_ready'
                   AND p.payload->>'room_id' = e.payload->>'room_id' AND p.created_at > co.created_at AND p.created_at < e.created_at)"""
 
 
+# Repairs. A job sent back by the manager is a new row (redo) and its time starts again; the old row is not counted as fixed.
+REPAIRS = """
+SELECT count(*) FILTER (WHERE created_at >= :a AND created_at < :b AND NOT redo) AS reported,
+       count(*) FILTER (WHERE done) AS fixed,
+       sum(extract(epoch FROM fixed_at - created_at) / 60) FILTER (WHERE done) AS mins
+FROM (SELECT *, coalesce(fixed_at >= :a AND fixed_at < :b AND outcome IS DISTINCT FROM 'not_fixed', false) AS done
+      FROM repairs WHERE hotel_id = :h) p"""
+
+# One row per maintenance person, for the jobs they fixed in the day. Jobs the manager closed without them are left out.
+FIXERS = """
+SELECT s.display_name AS name, count(*) AS fixed,
+       sum(extract(epoch FROM p.started_at - p.assigned_at) / 60) AS wait, count(p.started_at - p.assigned_at) AS waited,
+       sum(extract(epoch FROM p.fixed_at - p.started_at) / 60) AS mins, count(p.started_at) AS timed,
+       count(*) FILTER (WHERE p.outcome = 'good') AS good, count(*) FILTER (WHERE p.outcome = 'not_fixed') AS sent_back
+FROM repairs p JOIN staff s ON s.hotel_id = p.hotel_id AND s.id = p.staff_id
+WHERE p.hotel_id = :h AND p.fixed_at >= :a AND p.fixed_at < :b AND p.outcome IS DISTINCT FROM 'closed'
+GROUP BY s.id, s.display_name ORDER BY 1"""
+
+
 class Num(BaseModel):
     value: float | int | None
     formula: str
@@ -89,11 +108,21 @@ class CleanerRow(BaseModel):
     rooms_per_hour: float | None
 
 
+class FixerRow(BaseModel):
+    name: str
+    repairs_fixed: int
+    avg_wait_minutes: float | None  # from the manager's Assign to Start
+    avg_fix_minutes: float | None  # from Start to Fixed
+    good_work: int
+    sent_back: int
+
+
 class DailyReport(BaseModel):
     date: datetime.date
     time_zone: str
     numbers: dict[str, Num]
     cleaners: list[CleanerRow]
+    maintenance: list[FixerRow]
 
 
 def avg(total, n):
@@ -104,8 +133,15 @@ def pct(part, whole):
     return None if not whole else round(100 * part / whole, 1)
 
 
+def asked_day(date: datetime.date | None = None) -> datetime.date | None:
+    """One day past the UTC date is still "today" for a hotel in the east."""
+    if date and not datetime.date(2000, 1, 1) <= date <= datetime.datetime.now(datetime.UTC).date() + datetime.timedelta(days=1):
+        raise fail(400, "BAD_INPUT", "Choose a day from the year 2000 until today.")
+    return date
+
+
 @router.get("/reports/daily")
-def daily(date: datetime.date | None = None, me: Me = Depends(require("manager", "supervisor"))) -> DailyReport:
+def daily(date: datetime.date | None = Depends(asked_day), me: Me = Depends(require("manager", "supervisor"))) -> DailyReport:
     with hotel_tx(me.hotel_id) as c:
         w = c.execute(text(WINDOW), {"h": me.hotel_id, "d": date}).one()
         p = {"h": me.hotel_id, "a": w.a, "b": w.b}
@@ -113,6 +149,8 @@ def daily(date: datetime.date | None = None, me: Me = Depends(require("manager",
         people = c.execute(text(CLEANERS), p).all()
         turns = c.execute(text(TURNOVERS), p).all()
         x = c.execute(text(EXTRAS), p).one()
+        rep = c.execute(text(REPAIRS), p).one()
+        fixers = c.execute(text(FIXERS), p).all()
     done, ok, bad = n.get("cleaning_done", 0), n.get("inspection_passed", 0), n.get("inspection_failed", 0)
     turned = [t.mins for t in turns]
     numbers = {
@@ -136,16 +174,22 @@ def daily(date: datetime.date | None = None, me: Me = Depends(require("manager",
         "items_found": Num(value=n.get("item_found", 0), formula="count of found items logged (item_found)"),
         "items_returned": Num(value=n.get("item_returned", 0), formula="count of items given back (item_returned)"),
         "items_disposed": Num(value=n.get("item_disposed", 0), formula="count of items disposed (item_disposed)"),
+        "repairs_reported": Num(value=rep.reported, formula="count of problems reported (a job sent back is not counted again)"),
+        "repairs_fixed": Num(value=rep.fixed, formula="count of repairs fixed; a repair the manager sent back as not fixed is left out"),
+        "avg_repair_minutes": Num(value=avg(rep.mins, rep.fixed),
+                                  formula="average of (Fixed time - reported time); a job sent back counts from when it was sent back"),
     }  # fmt: skip
     cleaners = [CleanerRow(name=r.name, cleanings_finished=r.done, avg_cleaning_minutes=avg(r.mins, r.timed),
                            inspections_failed=r.fails, inspections_passed=r.passes,
                            pass_rate=pct(r.passes, r.passes + r.fails),
                            rooms_per_hour=None if not r.mins else round(60 * r.timed / float(r.mins), 1)) for r in people]  # fmt: skip
-    return DailyReport(date=w.day, time_zone=w.tz, numbers=numbers, cleaners=cleaners)
+    maintenance = [FixerRow(name=f.name, repairs_fixed=f.fixed, avg_wait_minutes=avg(f.wait, f.waited),
+                            avg_fix_minutes=avg(f.mins, f.timed), good_work=f.good, sent_back=f.sent_back) for f in fixers]  # fmt: skip
+    return DailyReport(date=w.day, time_zone=w.tz, numbers=numbers, cleaners=cleaners, maintenance=maintenance)
 
 
 @router.get("/reports/week")
-def week(date: datetime.date | None = None, me: Me = Depends(require("manager", "supervisor"))) -> list[DailyReport]:
+def week(date: datetime.date | None = Depends(asked_day), me: Me = Depends(require("manager", "supervisor"))) -> list[DailyReport]:
     """The 7 hotel days ending on date (default today), oldest first: the daily report once per day."""
     last = daily(date, me).date
     return [daily(last - datetime.timedelta(days=i), me) for i in range(6, -1, -1)]

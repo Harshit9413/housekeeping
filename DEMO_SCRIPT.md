@@ -23,6 +23,13 @@ Every step below is also checked by the browser tests (`make e2e`), so the scree
    - the **phone link**: `http://localhost:5173/?hotel=...`
 3. **Open the app**: `http://localhost:5173`. Managers, supervisors and the front desk log in with email and password.
    Cleaners use the phone link: they tap their name, then type their 6-digit PIN.
+   **Logins turned off?** If `.env` has `HK_NO_LOGIN=manager.a@example.test`, there is no password and no PIN:
+   tap a name to go in, and press **Switch person** instead of **Log out**. Anyone who can reach the app can do this,
+   Admin included, so use it with fake data only. To turn logins back on, empty that line and run `make up`.
+   **Guest page:** under the names, choose a room in **Guest**. Ask for towels and the page shows which cleaner got it.
+   Press **Back to the names** and tap that cleaner to see the request.
+   **Room photos missing?** Three things must be on: a worker is running (`make worker-live`; the real AI costs money per room),
+   **Readiness rules → R2** is on (Admin A), and the hotel's `inspection_mode` is `ai` in the database (no screen for this yet).
 4. **Phone size for the cleaner**: in Chrome press F12, then the phone icon (device toolbar), and pick any phone.
    A real phone cannot reach the app: it only listens on this computer.
 5. **One person per browser.** A browser holds one login at a time. Either press **Log out** between people,
@@ -44,6 +51,7 @@ Log in as **Manager A**.
 
 ### Minute 2–4: Front desk — when will the room be ready?
 Log out. Log in as **Front Desk A**.
+- **All rooms** opens first. Rooms being cleaned are on top; quiet rooms are small tiles below.
 - Room 101 shows **VIP**, **Given to a cleaner** and **Ready in about N minutes**.
 - Point out: the front desk sees the room's state but **never the cleaner's name**.
 - On room 105 pick a reason (**Early arrival**) and press **Rush this room**. It shows **Rushed**.
@@ -85,10 +93,10 @@ Log in as **Supervisor A**. Under **Change a room**, find **room 115** (it shows
 ### Minute 14–15: Close
 - **Admin A** (optional, 30 seconds): **Setup parts** — users, rooms, readiness rules, the checklist.
   Do not change the readiness rules during the demo.
-- What this demo version does **not** do yet: talk to a real booking system (PMS), offline use on weak signal, a second language, more than one hotel on screen, stock and laundry.
+- What this demo version does **not** do yet: talk to a real booking system (PMS), offline use on weak signal, a second language, more than one hotel on screen, stock of minibar goods and supplies. (Linen counts and laundry are built: see **Linen** on the manager and supervisor screens.)
 
 ### Extra (about 4 minutes, if there is time): lost and found and the daily report
-1. As **Front Desk A**, tap **Lost and found** at the top of the page (closed until tapped), open **Log a found item**. Type *Blue umbrella*, kind **Other**,
+1. As **Front Desk A**, open **Lost and found** in the menu, then **Log a found item**. Type *Blue umbrella*, kind **Other**,
    where **Lobby**, kept at **Desk safe**, then **Save item**: *Item saved. Keep it until ...* (30 days; a valuable 90).
    A cleaner can do the same on the phone with **Found an item** in their room.
 2. Open **A guest lost something**. Type *Blue umbrella*, kind **Other**, a booking reference (for example *BK-4471*),
@@ -116,18 +124,24 @@ Log in as **Supervisor A**. Under **Change a room**, find **room 115** (it shows
 3. As **Supervisor A**, **Guest requests** shows *Room 207 · Towels × 2* and who got it (the room's cleaner,
    else the on-shift cleaner with the fewest guest requests). It turns red after 30 minutes. A request nobody got
    (no cleaner on shift) says **Not given to anyone**.
-4. Log in as that cleaner (phone size): the request is at the top. Tap **Done**. As **Front Desk A**, the list is
+4. Log in as that cleaner (phone size): the request is at the top. Tap **Done**. As **Front Desk A**, **Guest requests** in the menu is
    now empty. Say: *"The front desk sees requests, never cleaner names."*
 5. Back on the guest page, tap **Something is broken**. As **Supervisor A**, **Open repairs** shows room 207.
-   It goes to the repair list, not to a cleaner. As **Manager A**, **Repair done** on room 207 closes it; the room
-   then needs cleaning. At checkout, open requests are cancelled for the next guest.
+   It goes to the repair list, not to a cleaner. (A cleaner can report from their own room card too.)
+   At checkout, open requests are cancelled for the next guest.
+6. The app gives the repair to a free maintenance person by itself. As **Manager A**, **Open repairs** shows who has
+   it (you can pick another person). If all are busy, it waits for the next free one. As that person, **My repairs** shows it: tap
+   **Start**, take a photo of the finished repair, then tap **Fixed**. The room then needs cleaning.
+7. As **Supervisor A**, **Open repairs** → **Fixed: please check** shows who fixed it, the photo and the **AI summary**
+   (looks fixed / looks not fixed / not sure; in fake mode it is made up). The AI only advises. **Good work** closes it.
+   **Not fixed** sends it back to the same person. **Manager A** can check it too. The **Daily report** lists the repair, who fixed it and the result.
 
 ### Extra (about 2 minutes): green option, minibar and productivity
 1. On room 207's guest page, tap **🌿 Skip cleaning today**: *Thank you! We will not clean your room today.*
    As **Supervisor A**, room 207 shows 🌿 and its cleaning waits. Say: *"At most 2 days in a row, then we clean.
    The guest can tap **Clean my room after all**."*
 2. In the main story (minute 4–8), before **Finish**, the cleaner taps **+** next to **Water** under **Minibar used**.
-3. As **Front Desk A**, **Minibar to charge** shows *Room 101, Water × 1* with *Guest has left*. Tap **Charged**.
+3. As **Front Desk A**, **Minibar to charge** in the menu shows *Room 101, Water × 1* with *Guest has left*. Tap **Charged**.
    Say: *"The cleaner saw it; the front desk decides. Nothing is charged by itself."*
 4. As **Manager A**, open the **Daily report**: stay-over and departure minutes, and per cleaner rooms per hour
    next to pass rate. Say: *"Speed is never shown alone, and there is no ranking."*

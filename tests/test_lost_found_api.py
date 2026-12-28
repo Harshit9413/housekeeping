@@ -172,6 +172,8 @@ def test_loss_report_matches_the_right_item_first(h):
     for role in ("staff", "supervisor"):
         assert as_(h, role).post(f"{API}/loss-reports", json=rep).status_code == 403
     assert login(other_hotel()["manager"]).post(f"{API}/loss-reports", json=rep).status_code == 404  # not their room
+    for bad in ({"lost_on": "2999-01-01"}, {"description": "a\x00b"}):
+        assert desk.post(f"{API}/loss-reports", json=rep | bad).status_code == 400
     rid = desk.post(f"{API}/loss-reports", json=rep).json()["id"]
     assert as_(h, "manager").get(f"{API}/loss-reports/{rid}/matches").status_code == 200
     got = desk.get(f"{API}/loss-reports/{rid}/matches").json()

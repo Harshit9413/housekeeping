@@ -84,6 +84,7 @@ def test_daily_numbers_by_hand(h):
         "first_time_pass_rate": 50.0,  # 101 passed first time, 102 after a Fail
         "rooms_ready": 2, "checkout_to_ready_minutes": 50.0, "late_rooms": 1, "green_skips": 0, "minibar_items": 0,
         "items_found": 0, "items_returned": 0, "items_disposed": 0,
+        "repairs_reported": 0, "repairs_fixed": 0, "avg_repair_minutes": None,
     }  # fmt: skip
     assert all(v["formula"] for v in r.json()["numbers"].values())
     assert r.json()["cleaners"] == [{"name": "Fake staff", "cleanings_finished": 3, "avg_cleaning_minutes": 20.0,
@@ -140,7 +141,9 @@ def test_roles_and_bad_input(h):
     for role in ("front_desk", "staff", "maintenance", "admin"):
         assert report(as_(h, role)).status_code == 403, role
     assert report(client()).status_code == 401
-    assert report(h["manager"], "10-03-2026").status_code == 400
+    for d in ("10-03-2026", "2999-01-01", "0001-01-01"):
+        assert report(h["manager"], d).status_code == 400, d
+    assert login(h["manager"]).get(f"{API}/reports/week", params={"date": "2000-01-01"}).status_code == 200
     r = login(h["supervisor"]).get(f"{API}/reports/daily")  # no date: today, hotel time
     assert r.status_code == 200 and r.json()["time_zone"] == TZ
 

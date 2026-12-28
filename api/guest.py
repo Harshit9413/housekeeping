@@ -15,8 +15,8 @@ from fastapi import APIRouter, Depends
 from pydantic import BaseModel, Field
 from sqlalchemy import text
 
-from api.auth import Me, fail, hotel_of, require
-from api.tasks import request_repair
+from api.auth import Me, fail, hotel_of, open_hotel, require
+from api.repairs import request_repair
 from db import engine, hotel_tx, set_hotel
 from db.events import add_event
 from db.models import GUEST_AMENITIES
@@ -58,10 +58,26 @@ def guest_room(c, token: str, lock: str = ""):
 
 
 def room_view(c, r) -> dict:
-    rows = c.execute(text("SELECT item, qty FROM guest_requests WHERE hotel_id = :h AND room_id = :r AND status = 'open' "
-                          "ORDER BY created_at"), {"h": r.hotel_id, "r": r.id}).mappings()  # fmt: skip
+    # Who got it: only while logins are off (demo). A real guest never sees a staff name.
+    demo = open_hotel(c) == r.hotel_id
+    who = ", s.display_name AS cleaner" if demo else ""
+    rows = c.execute(text(f"SELECT g.item, g.qty{who} FROM guest_requests g LEFT JOIN staff s ON s.hotel_id = g.hotel_id AND s.id = g.staff_id "
+                          "WHERE g.hotel_id = :h AND g.room_id = :r AND g.status = 'open' ORDER BY g.created_at"),
+                     {"h": r.hotel_id, "r": r.id}).mappings()  # fmt: skip
     return {"room_number": r.number, "accepting": r.accepting, "open": [dict(x) for x in rows],
-            "stayover": r.stayover, "green_today": r.green_today}
+            "stayover": r.stayover, "green_today": r.green_today} | ({"demo": True} if demo else {})
+
+
+@router.get("/guest/rooms")
+def guest_rooms() -> list[dict]:
+    """No-login demo: the rooms with a guest, to open a guest page without the QR code. Empty = logins are on."""
+    with engine().begin() as c:
+        hotel = open_hotel(c)
+        if not hotel:
+            return []
+        set_hotel(c, hotel)
+        return [dict(x) for x in c.execute(text("SELECT number, guest_token AS token FROM rooms WHERE hotel_id = :h "
+                "AND occupancy IN ('occupied', 'due_out') ORDER BY number"), {"h": hotel}).mappings()]  # fmt: skip
 
 
 @router.post("/guest/room")

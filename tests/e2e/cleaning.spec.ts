@@ -1,5 +1,5 @@
 import { expect, test, type Page, type TestInfo } from '@playwright/test'
-import { logIn, noSeriousAxe } from './helpers'
+import { logIn, noSeriousAxe, openSection } from './helpers'
 
 // P3-T13: the whole cleaning loop on the real app, real database and real worker, at desktop and phone size.
 // Manager presses "Guest checked out" → the agents give the room to a cleaner → the cleaner does E-01 and E-02 →
@@ -67,6 +67,7 @@ async function cleanRoom(page: Page, info: TestInfo, cleaner: string, room: (typ
 
 async function inspect(page: Page, info: TestInfo, room: (typeof ROOM)['desktop'], pass: boolean, round: string) {
   await logIn(page, 'Supervisor A')
+  await openSection(page, 'Rooms to inspect')
   const button = page.getByRole('button', { name: `${pass ? 'Pass' : 'Fail'} room ${room.number}` })
   await expect(button).toBeVisible({ timeout: 15_000 })
   await shot(page, info, `${round}-supervisor-list`)
@@ -84,6 +85,7 @@ test('checkout → clean → fail → clean again → pass → ready', async ({ 
 
   // 1. Manager: all rooms with counts, then "Guest checked out".
   await logIn(page, 'Manager A')
+  await openSection(page, 'All rooms')
   await expect(page.getByRole('heading', { name: 'All rooms' })).toBeVisible()
   await expect(page.getByRole('heading', { name: 'Floor 1', exact: true })).toBeVisible()
   await expect(page.getByText(/Ready for arriving guests: \d+ of \d+ rooms/)).toBeVisible()
@@ -114,6 +116,7 @@ test('checkout → clean → fail → clean again → pass → ready', async ({ 
 
   // Front desk: the water the cleaner logged, marked "guest has left" (a departure); Charged takes it off the list.
   await logIn(page, 'Front Desk A')
+  await openSection(page, 'Minibar to charge')
   const charge = page.getByRole('button', { name: `Room ${room.number}, Water × 1: charged`, exact: true })
   await expect(charge).toBeVisible({ timeout: 15_000 })
   await expect(page.getByRole('listitem').filter({ has: charge })).toContainText('Guest has left')
@@ -124,6 +127,7 @@ test('checkout → clean → fail → clean again → pass → ready', async ({ 
 
   // 3. Manager: the room is Ready (agent #4 decided; nobody pressed a "ready" button).
   await logIn(page, 'Manager A')
+  await openSection(page, 'All rooms')
   // Agent #4 set the task to Ready; the card shows it with the cleaner who did it.
   await expect(card).toContainText('Vacant · Inspected', { timeout: 15_000 })
   await expect(card).toContainText(`Ready · ${cleaner}`)

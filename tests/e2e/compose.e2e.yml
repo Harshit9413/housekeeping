@@ -9,8 +9,10 @@ services:
       POSTGRES_DB: ${POSTGRES_DB}
   api:
     ports: !reset [] # the browser reaches the API only through the web server
+  mail:
+    ports: !reset []
   web:
     ports: !override
-      - "127.0.0.1:5174:5173"
+      - "127.0.0.1:${HK_E2E_PORT}:5173"
   migrate:
     logging: { driver: none } # the seed prints the test logins once: keep them out of Docker's log files

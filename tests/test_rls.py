@@ -11,7 +11,8 @@ from db import engine, hotel_tx, set_hotel
 from tests.conftest import owner
 
 TABLES = ("hotels", "roles", "users", "staff", "shifts", "audit_log", "rooms", "events_outbox", "jobs", "agent_runs", "room_status_history",
-          "readiness_rule_sets", "tasks", "photos", "ai_calls", "lost_items", "loss_reports", "guest_requests", "minibar_uses")
+          "readiness_rule_sets", "tasks", "photos", "ai_calls", "lost_items", "loss_reports", "guest_requests", "minibar_uses",
+          "repairs", "website_requests")
 
 
 def add(c, table, **cols):
@@ -49,6 +50,8 @@ def two_hotels():
             add(c, "loss_reports", hotel_id=h, description="Black phone", category="electronics", status="matched", lost_item_id=li)
             add(c, "guest_requests", hotel_id=h, room_id=rm, item="towels", qty=2, staff_id=s)
             add(c, "minibar_uses", hotel_id=h, room_id=rm, task_id=t, item="water", qty=1, cleaning_type="stayover")
+            add(c, "repairs", hotel_id=h, room_id=rm, item="leak", blocks_room=True)
+            add(c, "website_requests", hotel_id=h, kind="message", name="Fake Guest", email="guest@example.test", message="Hi")
             ids.append(h)
     return ids
 
@@ -159,12 +162,22 @@ def test_lost_and_found_stays_inside_the_hotel(two_hotels):
         add(c, "photos", hotel_id=a, lost_item_id=b_item, slot="item", sha256="0" * 64)
 
 
+def test_a_photo_cannot_point_at_another_hotels_repair(two_hotels):
+    a, b = two_hotels
+    with owner().connect() as c:
+        b_repair = c.execute(text("SELECT id FROM repairs WHERE hotel_id = :b"), {"b": b}).scalar_one()
+    with pytest.raises(DBAPIError, match="fk_photos_hotel_id_repair_id"), hotel_tx(a) as c:
+        add(c, "photos", hotel_id=a, repair_id=b_repair, slot="repair", sha256="0" * 64)
+
+
 @pytest.mark.parametrize("sql", ["DELETE FROM lost_items", "DELETE FROM loss_reports",
                                  "UPDATE lost_items SET description = 'x'", "UPDATE lost_items SET hold_until = now()",
                                  "UPDATE lost_items SET valuable = true", "UPDATE loss_reports SET description = 'x'",
                                  "DELETE FROM guest_requests", "UPDATE guest_requests SET item = 'pillows'",
                                  "UPDATE guest_requests SET room_id = room_id", "UPDATE guest_requests SET qty = 1",
-                                 "DELETE FROM minibar_uses", "UPDATE minibar_uses SET qty = 1", "UPDATE minibar_uses SET item = 'beer'"])
+                                 "DELETE FROM minibar_uses", "UPDATE minibar_uses SET qty = 1", "UPDATE minibar_uses SET item = 'beer'",
+                                 "DELETE FROM repairs", "UPDATE repairs SET item = 'other'", "UPDATE repairs SET created_by = 'x'",
+                                 "DELETE FROM website_requests", "UPDATE website_requests SET name = 'x'"])
 def test_app_cannot_delete_lost_and_found_or_change_what_was_found(two_hotels, sql):
     """Rows are kept for the record; what was found and its hold date are fixed once written."""
     a, _ = two_hotels

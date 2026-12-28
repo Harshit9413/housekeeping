@@ -1,5 +1,5 @@
 import { expect, test, type Page, type TestInfo } from '@playwright/test'
-import { logIn, noSeriousAxe } from './helpers'
+import { logIn, noSeriousAxe, openSection } from './helpers'
 
 // Guest requests by QR code, on the real app at desktop and phone size.
 // Admin reads the room's QR link → a guest (no login) asks for 2 towels, a second tap says "already asked" →
@@ -50,6 +50,7 @@ test('guest QR: towels go to a cleaner who closes them; something broken shows o
 
   // 3. Supervisor: who got it (agent #1's rules pick; read it, never guess).
   await logIn(page, 'Supervisor A')
+  await openSection(page, 'Guest requests')
   const req = page.getByRole('region', { name: 'Guest requests' }).getByRole('listitem').filter({ hasText: `Room ${n} · Towels × 2` })
   await expect(req).toContainText(/Given to Cleaner A\d+/, { timeout: 15_000 })
   const cleaner = (await req.textContent())!.match(/Cleaner A\d+/)![0]
@@ -66,6 +67,7 @@ test('guest QR: towels go to a cleaner who closes them; something broken shows o
 
   // 5. Front desk: nothing open (every request in this run is closed by now).
   await logIn(page, 'Front Desk A')
+  await openSection(page, 'Guest requests')
   await expect(page.getByText('No open guest requests.')).toBeVisible({ timeout: 15_000 })
   await logOut(page)
 
@@ -76,6 +78,7 @@ test('guest QR: towels go to a cleaner who closes them; something broken shows o
 
   // 7. Supervisor: the room is on Open repairs.
   await logIn(page, 'Supervisor A')
+  await openSection(page, 'Open repairs')
   const rep = page.getByRole('region', { name: 'Open repairs' }).getByRole('listitem').filter({ hasText: `Room ${n}` })
   await expect(rep).toContainText('Other', { timeout: 15_000 })
   await expect(rep).not.toContainText('Room cannot be sold')
@@ -85,6 +88,7 @@ test('guest QR: towels go to a cleaner who closes them; something broken shows o
 
   // 8. Manager: Repair done → the room leaves Open repairs.
   await logIn(page, 'Manager A')
+  await openSection(page, 'Open repairs')
   const fix = page.getByRole('button', { name: `Repair done: room ${n}`, exact: true })
   await expect(fix).toBeVisible({ timeout: 15_000 })
   await fix.click()
@@ -105,4 +109,29 @@ test('guest QR: towels go to a cleaner who closes them; something broken shows o
   await shot(page, info, '6-guest-green')
   await page.getByRole('button', { name: 'Clean my room after all' }).click()
   await expect(said(page)).toContainText('OK. Your room will be cleaned today.')
+})
+
+test('Open guest page: a click opens the page, for a room with a guest and for an empty one', async ({ page }, info) => {
+  await logIn(page, 'Admin A')
+  const part = (name: string) => page.getByRole('navigation', { name: 'Setup parts' }).getByRole('button', { name })
+  // Every seed room has a guest; a new room has none.
+  await part('Rooms').click()
+  await page.getByLabel('Room number').fill(info.project.name === 'desktop' ? '903' : '904')
+  await page.getByRole('button', { name: 'Save' }).click()
+  await expect(said(page)).toContainText('saved.')
+  await part('Room QR codes').click()
+  const cards = page.locator('.qr-sheet').getByRole('listitem')
+  const off = page.getByText('No guest in this room now.')
+  await expect(cards.first().getByRole('img')).toBeVisible({ timeout: 15_000 })
+  for (const [name, card] of [['guest', cards.filter({ hasNot: off }).first()], ['empty', cards.filter({ has: off }).first()]] as const) {
+    const room = (await card.getByText(/^Room \d+$/).textContent())!
+    const [tab] = await Promise.all([page.waitForEvent('popup'), card.getByRole('link', { name: /^Open guest page/ }).click()])
+    await expect(tab.getByRole('heading', { name: room, exact: true })).toBeVisible({ timeout: 15_000 })
+    await expect(tab.getByRole('button', { name: 'Towels', exact: true })).toHaveCount(name === 'guest' ? 1 : 0)
+    await expect(tab.getByRole('heading', { name: 'Requests are off for this room' })).toHaveCount(name === 'guest' ? 0 : 1)
+    await shot(tab, info, `7-open-${name}`)
+    await tab.close()
+  }
+  await cards.filter({ has: off }).first().scrollIntoViewIfNeeded()
+  await shot(page, info, '8-admin-qr-empty')
 })

@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next'
 import { api, ApiError } from './api'
 import { Alert, Done } from './ui'
 
-type View = { room_number: string; accepting: boolean; open: { item: string; qty: number }[]; stayover: boolean; green_today: boolean }
+type View = { room_number: string; accepting: boolean; open: { item: string; qty: number; cleaner?: string | null }[]; stayover: boolean; green_today: boolean; demo?: true }
 const ITEMS = ['towels', 'pillows', 'blanket', 'toiletries'] as const
 const ICON: Record<string, string> = { towels: '🧺', pillows: '🛏', blanket: '🧣', toiletries: '🧴', something_broken: '🔧' }
 // The guest's own words (staff `errors.*` talk about lists and screens). 400 and 404 both mean "this code is not valid".
@@ -50,7 +50,14 @@ export default function Guest() {
       <Alert text={err} />
       {/* always in the page, so a screen reader hears "Sending…" (a live region added later is often not read) */}
       <p role="status" className={status ? '' : 'sr-only'}>{status}</p>
-      {view && !view.accepting && <p className="card font-semibold">{t('guest.errors.noGuest')}</p>}
+      {view && !view.accepting && (
+        <section className="card space-y-2">
+          <h2 className="font-bold">{t('guest.off.title')}</h2>
+          <p>{t('guest.off.why')}</p>
+          <ul className="list-disc pl-5">{[...ITEMS, 'something_broken'].map((i) => <li key={i}>{t(`guest.items.${i}`)}</li>)}</ul>
+          <p>{t('guest.off.help')}</p>
+        </section>
+      )}
       {view?.accepting && (
         <>
           <p className="text-lg">{t('guest.intro')}</p>
@@ -86,12 +93,16 @@ export default function Guest() {
             <section className="card space-y-1">
               <h2 className="font-bold">{t('guest.open')}</h2>
               <ul className="list-disc pl-5">
-                {view.open.map((o) => <li key={o.item}>{t(`guest.items.${o.item}`)} × {o.qty}</li>)}
+                {view.open.map((o) => <li key={o.item}>{t(`guest.items.${o.item}`)} × {o.qty}
+                  {/* sent only while logins are off (demo) */}
+                  {o.cleaner !== undefined && <strong className="block">{o.cleaner ? t('guestRequests.who', { name: o.cleaner }) : t('guestRequests.nobody')}</strong>}
+                </li>)}
               </ul>
             </section>
           )}
         </>
       )}
+      {view?.demo && <a href="/" className="btn btn-ghost min-h-12 w-full">{t('guest.door.back')}</a>}
     </main>
   )
 }

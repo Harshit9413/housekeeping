@@ -14,10 +14,10 @@
   --color-brand-800: #0d463f;
   --color-brand-900: #0c3a35;
   --color-brand-950: #062421;
-  --color-page: #f4f8f7;
+  --color-page: #f4f6fb;
 
   --ease-out-expo: cubic-bezier(0.16, 1, 0.3, 1);
-  --animate-rise: rise 0.6s var(--ease-out-expo) both;
+  --animate-rise: rise 0.6s var(--ease-out-expo) backwards;
   --animate-drop: drop 0.5s var(--ease-out-expo) both;
   --animate-pop: pop 0.45s cubic-bezier(0.34, 1.56, 0.64, 1) both;
   --animate-shake: shake 0.4s ease-in-out both;
@@ -35,6 +35,7 @@
 @keyframes rise { from { transform: translateY(18px) } to { transform: none } }
 @keyframes drop { from { transform: translateY(-100%) } to { transform: none } }
 @keyframes pop { from { transform: scale(0.85) rotate(-4deg) } to { transform: none } }
+@keyframes roll { from { transform: translateY(105%) } to { transform: none } }
 @keyframes shake { 20%, 60% { transform: translateX(-6px) } 40%, 80% { transform: translateX(6px) } }
 @keyframes glow { 50% { box-shadow: 0 0 0 6px rgb(20 107 95 / 0.15) } }
 @keyframes shimmer { to { background-position: -200% 0 } }
@@ -44,7 +45,7 @@ body {
   color: var(--color-stone-900);
   /* Phones (fractional pixel ratio) rounded each letter to a whole pixel: "Ho tel", "att endant". */
   text-rendering: geometricPrecision;
-  background: var(--color-page);
+  background: radial-gradient(60rem 30rem at 100% 0, #fdf0dc, transparent), radial-gradient(50rem 34rem at 0 30%, #dcefeb, transparent), var(--color-page);
 }
 
 h1, h2, h3 { font-family: var(--font-display); letter-spacing: -0.015em; }
@@ -92,6 +93,18 @@ html { scroll-padding-top: 6rem; }
 }
 
 /* Page load: the header drops in, then the screen's blocks rise one after another. */
+/* Manager and supervisor: the menu. Phone: a grid under the top bar. Wide screen: a bar on the left. */
+.side { @apply grid grid-cols-4 gap-1 bg-gradient-to-b from-[#0f1b2d] to-[#16263c] p-2 md:fixed md:inset-y-0 md:left-0 md:z-20 md:flex md:w-28 md:flex-col md:overflow-y-auto md:py-4 print:hidden; }
+.side button { @apply relative flex min-h-14 cursor-pointer flex-col items-center justify-center gap-1 rounded-xl border-l-4 border-transparent px-1 py-2 text-center text-xs leading-tight font-semibold text-slate-200 hover:bg-white/10; }
+.side button[aria-pressed='true'] { @apply border-brand-300 bg-brand-800 text-white; }
+.side b { @apply absolute top-1 right-1 rounded-full bg-red-700 px-1.5 text-xs text-white; }
+.side :focus-visible { outline-color: white; outline-offset: -3px; }
+.side-light { @apply border-stone-200 bg-none bg-white md:w-56 md:border-r md:px-3; }
+.side-light button { @apply text-slate-700 hover:bg-slate-100 md:min-h-12 md:flex-row md:justify-start md:gap-3 md:px-3 md:text-left md:text-sm; }
+.side-light button[aria-pressed='true'] { @apply border-brand-600 bg-brand-50 text-brand-800; }
+.side-light b { @apply md:static md:ml-auto md:px-2; }
+.side-light :focus-visible { outline-color: var(--color-brand-600); }
+
 header { animation: var(--animate-drop); }
 main > section > * { animation: var(--animate-rise); }
 main > section > :nth-child(2) { animation-delay: 80ms }
@@ -114,6 +127,48 @@ progress::-webkit-progress-value { background: var(--color-brand-500); border-ra
 progress::-moz-progress-bar { background: var(--color-brand-500); border-radius: 999px; }
 
 /* People who ask for less motion get none (WCAG 2.3.3). */
+/* Stage: the night panel behind every big title. App.tsx sets --x/--y (-1 to 1) and --mx/--my from the mouse. */
+.title { font-family: var(--ft), var(--font-display); font-weight: 400; letter-spacing: 0; line-height: 1.25; }
+.stage { position: relative; isolation: isolate; overflow: hidden; border-radius: 1.5rem; color: #fff; box-shadow: 0 24px 48px -20px rgb(6 20 40 / 0.55); }
+.stage::before { /* stars, a pool of light under the mouse, and a dark side so the words stay easy to read */
+  content: ''; position: absolute; inset: 0; z-index: -1; pointer-events: none;
+  background: radial-gradient(circle 18rem at var(--mx, 75%) var(--my, 20%), rgb(253 230 138 / 0.2), transparent),
+    linear-gradient(90deg, rgb(2 8 20 / 0.6), transparent 65%);
+}
+.stage::after { /* a slow band of light */
+  content: ''; position: absolute; inset: 0 auto 0 -40%; width: 30%; z-index: -1; pointer-events: none;
+  background: linear-gradient(100deg, transparent, rgb(255 255 255 / 0.12), transparent); animation: sweep 9s ease-in-out infinite;
+}
+@keyframes sweep { 0%, 40% { transform: none } 90%, 100% { transform: translateX(600%) } }
+.moon { position: absolute; z-index: -3; top: 14%; right: 5%; width: 3rem; aspect-ratio: 1; border-radius: 50%; background: radial-gradient(circle at 35% 35%, #fffbeb, #fde68a);
+  box-shadow: 0 0 24px 6px rgb(253 230 138 / 0.5), 0 0 90px 40px rgb(253 230 138 / 0.18), -9rem 1rem 0 -1.42rem #fff, -13rem 6.5rem 0 -1.44rem #fff, -26rem 0.4rem 0 -1.42rem #fff, -34rem 2.4rem 0 -1.44rem #fff;
+  translate: calc(var(--x, 0) * -5px) calc(var(--y, 0) * -4px); transition: translate 0.5s var(--ease-out-expo); }
+.skyline { position: absolute; z-index: -3; inset: auto -2% 0; width: 104%; height: max(6rem, 45%); transform-origin: bottom; animation: push 24s ease-in-out infinite alternate; }
+@keyframes push { to { transform: scale(1.08) } }
+.skyline .far, .skyline .near, .stage-scene { transition: translate 0.5s var(--ease-out-expo); }
+.skyline .far { translate: calc(var(--x, 0) * 5px); }
+.skyline .near { translate: calc(var(--x, 0) * 11px); }
+.stage-scene { position: relative; z-index: -2; width: 100%; height: 7.5rem; margin-top: 0.75rem; margin-bottom: -0.75rem; translate: calc(var(--x, 0) * -12px) calc(var(--y, 0) * -4px);
+  mask-image: linear-gradient(90deg, transparent, #000 4%, #000 96%, transparent); }
+.stage:not(.stage-tall) > .stage-scene { @media (min-width: 40rem) { position: absolute; right: 2%; bottom: 0; margin: 0; width: auto; height: 96%; } }
+.stage.hello > .stage-scene { @media (min-width: 40rem) { right: 20rem; } }
+/* No lit windows behind the words. */
+.stage:not(.stage-tall) > .skyline { mask-image: linear-gradient(90deg, transparent 40%, #000 75%); }
+.hello > .moon { display: none; }
+.stage-hero > .moon { @media (max-width: 40rem) { top: 0.75rem; right: 0.75rem; scale: 0.6; } } /* clear of the drawing on a phone */
+.stage-hero { @media (min-width: 40rem) { min-height: 13rem; display: grid; align-items: center; } }
+.stage-tall { display: flex; flex-direction: column; min-height: min(70dvh, 40rem); @media (max-width: 64rem) { min-height: 0; } }
+@media (min-width: 64rem) { .stage-tall { position: sticky; top: 5.5rem; } }
+.stage-tall > .stage-scene { order: 1; margin: auto 0 0; height: auto; }
+.stage-tall > .stage-scene { @media (min-width: 64rem) { scale: 1.25; transform-origin: bottom; } }
+/* A page with its own big panel gets a slim hello, so the two do not compete. */
+[data-role]:has(.stage-hero) .hello { & .stage-scene, & .intro { display: none } & .title { font-size: 1.5rem } & > div { padding-block: 0.75rem } }
+.roll { display: inline-block; animation: roll 0.8s var(--ease-out-expo) backwards; }
+@media (hover: hover) {
+  .card:hover { background-image: radial-gradient(circle 15rem at var(--mx, 50%) var(--my, 50%), rgb(251 191 36 / 0.13), transparent); }
+  [data-stat]:hover, .tilt:hover { transform: perspective(700px) translateY(-4px) rotateX(calc(var(--y, 0) * -7deg)) rotateY(calc(var(--x, 0) * 9deg)); }
+}
+
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; }
 }
@@ -126,3 +181,32 @@ progress::-moz-progress-bar { background: var(--color-brand-500); border-radius:
   .qr-sheet .no-print { display: none; }
   .qr-sheet li { break-inside: avoid; box-shadow: none; }
 }
+
+/* The hotel drawings (Scene.tsx). Each part turns or moves around its own middle. */
+[class^='sc-'], [class*=' sc-'] { transform-box: fill-box; transform-origin: center; }
+.sc-light { animation: sc-light 11s ease-in-out infinite; }
+.sc-twinkle { animation: sc-twinkle 2.8s ease-in-out infinite; }
+.sc-float { animation: sc-float 5s ease-in-out infinite; }
+.sc-drift { animation: sc-drift 18s ease-in-out infinite alternate; }
+.sc-glow { animation: sc-glow 4s ease-in-out infinite; opacity: 0.45; }
+.sc-curtain { transform-origin: left top; animation: sc-curtain 7s ease-in-out infinite; }
+.sc-curtain.sc-right { transform-origin: right top; }
+.sc-blanket { transform-origin: bottom; animation: sc-blanket 6s ease-in-out infinite; }
+.sc-ring { transform-origin: bottom; animation: sc-ring 4s ease-in-out infinite; }
+.sc-spin { animation: sc-spin 6s linear infinite; }
+.sc-turn { animation: sc-turn 4s ease-in-out infinite; }
+.sc-beam { transform-origin: bottom right; opacity: 0.6; animation: sc-beam 10s ease-in-out infinite alternate; }
+.sc-beam.sc-right { transform-origin: bottom left; animation-direction: alternate-reverse; }
+@keyframes sc-beam { from { transform: rotate(-9deg) } to { transform: rotate(12deg) } }
+.sc-search { animation: sc-search 6s ease-in-out infinite; }
+@keyframes sc-light { 0%, 55%, 100% { opacity: 1; } 65%, 90% { opacity: 0; } }
+@keyframes sc-twinkle { 50% { opacity: 0.25; transform: scale(0.7); } }
+@keyframes sc-float { 50% { transform: translateY(-6px); } }
+@keyframes sc-drift { to { transform: translateX(230px); } }
+@keyframes sc-glow { 50% { opacity: 0.15; transform: scale(1.15); } }
+@keyframes sc-curtain { 50% { transform: scaleX(0.78); } }
+@keyframes sc-blanket { 50% { transform: scaleY(1.12); } }
+@keyframes sc-ring { 0%, 12%, 100% { transform: none; } 3%, 9% { transform: rotate(-4deg); } 6% { transform: rotate(4deg); } }
+@keyframes sc-spin { to { transform: rotate(360deg); } }
+@keyframes sc-turn { 50% { transform: rotate(-14deg); } }
+@keyframes sc-search { 50% { transform: translate(-46px, 10px); } }

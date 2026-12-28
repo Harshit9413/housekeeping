@@ -2,10 +2,12 @@ import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { api, errorKey } from './api'
 import { SLOTS } from './Cleaner'
+import { AssignBoard, RoomMap } from './Board'
 import DailyReport from './DailyReport'
+import Linen from './Linen'
 import LostFound from './LostFound'
 import { GuestRequests, OpenRepairs } from './GuestRequests'
-import { Alert, big, CHIP, Done, FlagOff, Flags, RoomBoard, Skeleton, TONE, topBar, useLoad, usePending, type RoomFlags } from './ui'
+import { Alert, big, CHIP, Done, FlagOff, Flags, RoomBoard, Sections, Skeleton, TONE, useLoad, usePending, type RoomFlags } from './ui'
 
 /** Agent #3's output: checked (6 checks), missing_photo, or ai_error (verdict null). */
 type Ai = { outcome: 'checked' | 'missing_photo' | 'ai_error'; verdict: 'PASS' | 'FAIL' | 'UNVERIFIABLE' | null; missing?: string[]
@@ -19,6 +21,9 @@ const key = (r: Waiting) => `${r.id}:${r.passed}`
 export default function Supervisor() {
   const { t } = useTranslation()
   const { data, error, load } = useLoad<Waiting[]>('/inspections')
+  const { data: requests } = useLoad<unknown[]>('/guest-requests')
+  const { data: repairs } = useLoad<unknown[]>('/repairs')
+  const { data: fixed } = useLoad<unknown[]>('/repairs/fixed')
   const { pending, add } = usePending(data?.map(key))
   const [msg, setMsg] = useState('')
   const [err, setErr] = useState('')
@@ -43,13 +48,7 @@ export default function Supervisor() {
   }
 
   const rows = data?.filter((r) => !pending.includes(key(r)))
-  return (
-    <>
-    <div className={topBar}>
-    <DailyReport />
-    <LostFound role="supervisor" />
-    </div>
-    <div className="mb-10 space-y-8"><GuestRequests /><OpenRepairs /></div>
+  const inspections = (
     <section className="space-y-3">
       <div className="flex flex-wrap items-end justify-between gap-2">
         <h2 className="heading text-2xl font-extrabold">{t('inspect.title')}</h2>
@@ -87,9 +86,18 @@ export default function Supervisor() {
         ))}
       </ul>
     </section>
-    <RoomChanges />
-    </>
   )
+  return <Sections light list={[
+    { key: 'board', title: t('board.title'), body: (go) => <RoomMap onAssign={() => go('assign')} /> },
+    { key: 'assign', title: t('assign.title'), body: <AssignBoard /> },
+    { key: 'inspect', title: t('inspect.title'), count: rows?.length, body: inspections },
+    { key: 'change', title: t('change.title'), body: <RoomChanges /> },
+    { key: 'requests', title: t('guestRequests.title'), count: requests?.length, body: <GuestRequests page /> },
+    { key: 'repairs', title: t('repairs.title'), count: repairs ? repairs.length + (fixed?.length ?? 0) : undefined, body: <OpenRepairs /> },
+    { key: 'linen', title: t('linen.title'), body: <Linen /> },
+    { key: 'lost', title: t('lost.title'), body: <LostFound role="supervisor" /> },
+    { key: 'report', title: t('report.title'), body: <DailyReport /> },
+  ]} />
 }
 
 /** The cleaner's photos of this round, small; a tap opens one full size in a new tab. */
@@ -173,7 +181,7 @@ function RoomChanges() {
   }
 
   return (
-    <section className="mt-10 space-y-4 border-t border-stone-200 pt-6">
+    <section className="space-y-4">
       <h2 className="heading text-2xl font-extrabold">{t('change.title')}</h2>
       <Done text={msg} />
       <Alert text={error || err} />

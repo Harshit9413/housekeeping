@@ -6,6 +6,7 @@ type Report = {
   date: string
   time_zone: string
   numbers: Record<string, { value: number | null; formula: string }>
+  maintenance: { name: string; repairs_fixed: number; avg_wait_minutes: number | null; avg_fix_minutes: number | null; good_work: number; sent_back: number }[]
   cleaners: { name: string; cleanings_finished: number; avg_cleaning_minutes: number | null; inspections_failed: number
     inspections_passed: number; pass_rate: number | null; rooms_per_hour: number | null }[]
 }
@@ -17,8 +18,8 @@ export default function DailyReport() {
   const { data: shown, error } = useLoad<Report>(`/reports/daily${date ? `?date=${date}` : ''}`, 60_000)
   const n = (v: number | null) => v ?? t('report.empty')
   return (
-    <details className="space-y-4 open:w-full">
-      <summary className="cursor-pointer py-3"><h2 className="heading inline text-2xl font-extrabold">{t('report.title')}</h2></summary>
+    <section className="space-y-4">
+      <h2 className="heading text-2xl font-extrabold">{t('report.title')}</h2>
       <label className="block w-fit">{t('report.date')}
         <input type="date" className="field" value={date || shown?.date || ''} onChange={(e) => setDate(e.target.value)} /></label>
       <Alert text={error} />
@@ -56,9 +57,30 @@ export default function DailyReport() {
           </div>
         )}
         {shown.cleaners.length > 0 && <p className="text-sm text-stone-600">{t('report.cleanersHow')}</p>}
+        <h3 className="text-lg font-bold">{t('report.maintenance')}</h3>
+        {shown.maintenance.length === 0 ? <p>{t('report.noMaintenance')}</p> : <>
+          <div className="card overflow-x-auto p-0" tabIndex={0} role="region" aria-label={t('report.maintenance')}>
+            <table className="w-full text-left">
+              <thead><tr>{['person', 'repairsFixed', 'wait', 'fix', 'good', 'sentBack'].map((h) => <th key={h} scope="col" className="p-3">{t(`report.${h}`)}</th>)}</tr></thead>
+              <tbody>
+                {shown.maintenance.map((m, i) => (
+                  <tr key={i} className="border-t border-stone-200">
+                    <th scope="row" className="p-3">{m.name}</th>
+                    <td className="p-3">{m.repairs_fixed}</td>
+                    <td className="p-3">{n(m.avg_wait_minutes)}</td>
+                    <td className="p-3">{n(m.avg_fix_minutes)}</td>
+                    <td className="p-3">{m.good_work}</td>
+                    <td className="p-3">{m.sent_back}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          <p className="text-sm text-stone-600">{t('report.maintenanceHow')}</p>
+        </>}
       </>}
       <Week date={date} />
-    </details>
+    </section>
   )
 }
 

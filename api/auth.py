@@ -32,6 +32,9 @@ COOKIE = "hk_session"
 # Demo on your local network over plain http only: HK_COOKIE_SECURE=0 in .env. Default 1 (https or 127.0.0.1 only).
 COOKIE_SECURE = os.environ.get("HK_COOKIE_SECURE", "1") != "0"
 SESSION_SECONDS = 12 * 3600  # D-010
+# Demo without logins: the email of any active web user of the one hotel to open. Empty (default) = normal login.
+# When set, anyone who can reach the app can act as any person of that hotel, Admin too.
+NO_LOGIN = os.environ.get("HK_NO_LOGIN", "").strip()
 
 
 def load_secret(value: str) -> bytes:
@@ -51,7 +54,8 @@ PHONE_ROLES = ("staff", "maintenance")
 ALL_ROLES = WEB_ROLES + PHONE_ROLES
 MAX_WRONG_PINS = 5
 LOCK = "5 minutes"
-PIN = r"^\d{6}$"  # 6 digits: 1 in a million per guess, so a short lock is enough
+NO_NUL = r"^[^\x00]*$"  # PostgreSQL cannot store a zero byte
+PIN = r"^[0-9]{6}$"  # 6 digits: 1 in a million per guess, so a short lock is enough
 DEVICE = r"^[0-9a-f]{32}$"  # the random id PinLogin.tsx keeps per phone
 # Short on purpose: anyone with the hotel id can make wrong tries, and a long lock would let them
 # keep every cleaner locked out of their phone.
@@ -72,8 +76,8 @@ class Me(BaseModel):
 
 
 class LoginIn(BaseModel):
-    email: str = Field(max_length=254)
-    password: str = Field(max_length=1024)
+    email: str = Field(max_length=254, pattern=NO_NUL)
+    password: str = Field(max_length=1024, pattern=NO_NUL)
 
 
 class PinLoginIn(BaseModel):
@@ -90,6 +94,14 @@ class PinResetIn(BaseModel):
 class PinUser(BaseModel):
     user_id: uuid.UUID
     display_name: str
+
+
+class Person(PinUser):
+    role: str
+
+
+class PickIn(BaseModel):
+    user_id: uuid.UUID
 
 
 ME_SQL = """
@@ -193,6 +205,48 @@ def login(body: LoginIn, response: Response) -> Me:
                 c.commit()
             raise fail(401, "INVALID_LOGIN", "Wrong email or password.")
         c.execute(text("UPDATE users SET last_login_at = now() WHERE id = :i"), {"i": row.id})
+        me = Me(**c.execute(text(ME_SQL), {"i": row.id}).mappings().one())
+    start_session(response, row.id, row.session_version)
+    return me
+
+
+def open_hotel(c):
+    """The hotel open without logins, or None when logins are on."""
+    return hotel_of(c, "email", NO_LOGIN) if NO_LOGIN else None
+
+
+@router.get("/people")
+def people() -> list[Person]:
+    """No-login demo: the names to pick from. Empty = logins are on."""
+    with engine().begin() as c:
+        hotel = open_hotel(c)
+        if not hotel:
+            return []
+        set_hotel(c, hotel)
+        rows = c.execute(
+            text("""SELECT u.id AS user_id, u.display_name, r.name AS role FROM users u JOIN roles r ON r.id = u.role_id
+                    WHERE u.hotel_id = :h AND u.is_active AND r.name = ANY(:roles)
+                    ORDER BY array_position(:roles, r.name::text), u.display_name"""),
+            {"h": hotel, "roles": list(ALL_ROLES)},
+        ).mappings()
+        return [Person(**r) for r in rows]
+
+
+@router.post("/pick")
+def pick(body: PickIn, response: Response) -> Me:
+    """No-login demo: become this person. 404 when logins are on, or for a person of another hotel."""
+    with engine().begin() as c:
+        hotel = open_hotel(c)
+        row = None
+        if hotel:
+            set_hotel(c, hotel)
+            row = c.execute(
+                text("""UPDATE users SET last_login_at = now() WHERE id = :i AND hotel_id = :h AND is_active
+                        RETURNING id, session_version"""),
+                {"i": body.user_id, "h": hotel},
+            ).first()
+        if not row:
+            raise fail(404, "NOT_FOUND", "User not found.")
         me = Me(**c.execute(text(ME_SQL), {"i": row.id}).mappings().one())
     start_session(response, row.id, row.session_version)
     return me

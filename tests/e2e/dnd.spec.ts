@@ -1,5 +1,5 @@
 import { expect, test, type Page, type TestInfo } from '@playwright/test'
-import { logIn, noSeriousAxe } from './helpers'
+import { logIn, noSeriousAxe, openSection } from './helpers'
 
 // Step 2: Do not disturb on the real app, real database and real worker, at desktop and phone size.
 // Supervisor: occupied room needs cleaning → a cleaner gets it → the guest says no, cleaner taps Do not disturb →
@@ -28,6 +28,7 @@ test('cleaner sets Do not disturb, manager removes it, room is given out again',
 
   // 1. Supervisor: the occupied room needs cleaning (a stay-over clean).
   await logIn(page, 'Supervisor A')
+  await openSection(page, 'Change a room')
   await expect(row).toContainText('Clean')
   await page.getByLabel(`New state for room ${n}`).selectOption('needs_cleaning')
   await page.getByRole('button', { name: `Change room ${n}` }).click()
@@ -36,6 +37,7 @@ test('cleaner sets Do not disturb, manager removes it, room is given out again',
 
   // 2. Manager: which cleaner got it (agent #1 picks the freest one, so read it, never guess).
   await logIn(page, 'Manager A')
+  await openSection(page, 'All rooms')
   await expect(row).toContainText(/Given to a cleaner · Cleaner A\d+/, { timeout: 20_000 })
   const cleaner = (await row.textContent())!.match(/Cleaner A\d+/)![0]
   await logOut(page)
@@ -56,6 +58,7 @@ test('cleaner sets Do not disturb, manager removes it, room is given out again',
 
   // 4. Manager: sees the flag, removes it; the worker gives the room out again.
   await logIn(page, 'Manager A')
+  await openSection(page, 'All rooms')
   const off = page.getByRole('button', { name: `Remove Do not disturb, room ${n}` })
   await expect(off).toBeVisible({ timeout: 15_000 })
   await expect(row).toContainText('Do not disturb')

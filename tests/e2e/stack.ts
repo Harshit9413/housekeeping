@@ -1,10 +1,10 @@
 import { execFileSync } from 'node:child_process'
 import { randomBytes } from 'node:crypto'
 import { rmSync } from 'node:fs'
-import { OUTPUT_DIR } from '../../playwright.config'
+import { OUTPUT_DIR, PORT, STACK } from '../../playwright.config'
 
 // D-017: own database per run, real seed, logins kept in memory only (never printed, never saved).
-const compose = ['compose', '-p', 'hk-e2e', '-f', 'docker-compose.yml', '-f', 'tests/e2e/compose.e2e.yml']
+const compose = ['compose', '-p', STACK, '-f', 'docker-compose.yml', '-f', 'tests/e2e/compose.e2e.yml']
 
 export type Login = { hotel: string; person: string; login: string; secret: string }
 
@@ -21,7 +21,7 @@ function docker(args: string[], env: NodeJS.ProcessEnv): string {
 async function ready() {
   const until = Date.now() + 120_000
   while (Date.now() < until) {
-    const ok = await fetch('http://localhost:5174/api/v1/health').then((r) => r.ok, () => false)
+    const ok = await fetch(`http://localhost:${PORT}/api/v1/health`).then((r) => r.ok, () => false)
     if (ok) return
     await new Promise((r) => setTimeout(r, 500)) // poll gap only, not a test wait
   }
@@ -36,6 +36,9 @@ export default async function setup() {
     POSTGRES_PASSWORD: randomBytes(18).toString('hex'),
     HK_APP_PASSWORD: randomBytes(18).toString('hex'),
     SESSION_SECRET: randomBytes(32).toString('hex'),
+    HK_E2E_PORT: String(PORT),
+    HK_SMTP_HOST: '', HK_SMTP_PORT: '', HK_SMTP_USER: '', HK_SMTP_PASSWORD: '', HK_SMTP_FROM: '', // never the real mail server of .env
+    HK_NO_LOGIN: '', // the tests log in, even when .env turns logins off
   }
   const down = () => docker(['down', '-v', '--remove-orphans'], env)
   down() // a run that crashed earlier may have left its stack

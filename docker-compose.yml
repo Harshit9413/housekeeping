@@ -39,13 +39,28 @@ services:
       PGDATABASE: ${POSTGRES_DB}
       SESSION_SECRET: ${SESSION_SECRET:-}
       HK_COOKIE_SECURE: ${HK_COOKIE_SECURE:-1}
+      HK_NO_LOGIN: ${HK_NO_LOGIN:-}
+      # Booking emails from the hotel website. Empty in .env = the demo inbox below, nothing leaves this computer.
+      HK_SMTP_HOST: ${HK_SMTP_HOST:-mail}
+      HK_SMTP_PORT: ${HK_SMTP_PORT:-1025}
+      HK_SMTP_USER: ${HK_SMTP_USER:-}
+      HK_SMTP_PASSWORD: ${HK_SMTP_PASSWORD:-}
+      HK_SMTP_FROM: ${HK_SMTP_FROM:-hotel@example.test}
     volumes:
       - photos-data:/data/photos  # AI photo check: room photos, shared with the worker
     ports:
       - "127.0.0.1:8000:8000"
     depends_on:
+      mail:
+        condition: service_started
       migrate:
         condition: service_completed_successfully
+
+  # Demo inbox: catches the booking emails. Read them at http://127.0.0.1:8026
+  mail:
+    image: axllent/mailpit:v1.34.0
+    ports:
+      - "127.0.0.1:8026:8025"
 
   worker:
     build: .

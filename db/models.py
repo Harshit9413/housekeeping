@@ -14,14 +14,19 @@ from sqlalchemy import (
     ForeignKey,
     ForeignKeyConstraint,
     Index,
+    Integer,
     MetaData,
     Numeric,
+    PrimaryKeyConstraint,
     SmallInteger,
+    String,
+    Text,
     UniqueConstraint,
+    Uuid,
     func,
     text,
 )
-from sqlalchemy.dialects.postgresql import JSONB
+from sqlalchemy.dialects.postgresql import ARRAY, JSONB
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
 # Fixed names for constraints, so migrations name them the same way every time.
@@ -351,14 +356,17 @@ class Photo(HotelOwned, Base):
 
     task_id: Mapped[uuid.UUID | None]
     lost_item_id: Mapped[uuid.UUID | None]  # Lost & Found (0016): an item photo instead of a task photo
+    repair_id: Mapped[uuid.UUID | None]  # Repairs (0022): the photo of a finished repair
     slot: Mapped[str]
     sha256: Mapped[str]
 
     __table_args__ = (
         ForeignKeyConstraint(["hotel_id", "task_id"], ["tasks.hotel_id", "tasks.id"]),
         ForeignKeyConstraint(["hotel_id", "lost_item_id"], ["lost_items.hotel_id", "lost_items.id"]),
-        CheckConstraint(one_of("slot", ("bed", "bathroom", "mirror", "floor", "overview", "item")), name="slot"),
-        CheckConstraint("num_nonnulls(task_id, lost_item_id) = 1 AND (lost_item_id IS NULL) = (slot <> 'item')", name="one_owner"),
+        ForeignKeyConstraint(["hotel_id", "repair_id"], ["repairs.hotel_id", "repairs.id"]),
+        CheckConstraint(one_of("slot", ("bed", "bathroom", "mirror", "floor", "overview", "item", "repair")), name="slot"),
+        CheckConstraint("num_nonnulls(task_id, lost_item_id, repair_id) = 1 AND (lost_item_id IS NULL) = (slot <> 'item') "
+                        "AND (repair_id IS NULL) = (slot <> 'repair')", name="one_owner"),
     )
 
 
@@ -455,6 +463,81 @@ class GuestRequest(HotelOwned, Base):
     )
 
 
+class WebsiteRequest(HotelOwned, Base):
+    """The hotel website (0021): a visitor books a room, or writes a message. The front desk answers and taps Done.
+    0023: room_ids = the rooms picked for the booking (NULL = none was free), mail = did the email go out."""
+
+    __tablename__ = "website_requests"
+
+    kind: Mapped[str]
+    name: Mapped[str] = mapped_column(String(80))
+    email: Mapped[str] = mapped_column(String(120))
+    message: Mapped[str | None] = mapped_column(String(1000))
+    room_type: Mapped[str | None]
+    arrive: Mapped[date | None]
+    leave: Mapped[date | None]
+    rooms: Mapped[int | None] = mapped_column(Integer)
+    adults: Mapped[int | None] = mapped_column(Integer)
+    children: Mapped[int | None] = mapped_column(Integer)
+    status: Mapped[str] = mapped_column(server_default="open")
+    done_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    room_ids: Mapped[list[uuid.UUID] | None] = mapped_column(ARRAY(Uuid))
+    mail: Mapped[str | None] = mapped_column(Text)
+
+    __table_args__ = (
+        CheckConstraint(one_of("kind", ("room", "message")), name="kind"),
+        CheckConstraint(one_of("mail", ("sent", "failed")), name="mail"),
+        CheckConstraint("kind = 'room' OR (room_ids IS NULL AND mail IS NULL)", name="booking"),
+        CheckConstraint(one_of("room_type", ("standard", "regular", "deluxe")), name="room_type"),
+        CheckConstraint(one_of("status", ("open", "done")), name="status"),
+        CheckConstraint("(status = 'done') = (done_at IS NOT NULL)", name="done"),
+        CheckConstraint("CASE kind WHEN 'room' THEN message IS NULL AND num_nonnulls(arrive, leave, rooms, adults, children) = 5 "
+                        "ELSE message IS NOT NULL AND num_nonnulls(room_type, arrive, leave, rooms, adults, children) = 0 END",
+                        name="fields"),
+        CheckConstraint("leave > arrive", name="dates"),
+        CheckConstraint("rooms BETWEEN 1 AND 9 AND adults BETWEEN 1 AND 9 AND children BETWEEN 0 AND 9", name="counts"),
+        Index("ix_website_requests_hotel_id_status", "hotel_id", "status"),
+    )  # fmt: skip
+
+
+# What can be broken in a room. A pick list and no free text, so no guest data is ever saved.
+REPAIR_ITEMS = ("leak", "light", "smashed", "broken_furniture", "electrical", "bathroom_fixture", "window_or_door", "appliance",
+                "stain_or_tear", "other")  # fmt: skip
+
+
+class Repair(HotelOwned, Base):
+    """Repairs (0020): one problem in a room, from the report to the supervisor's check. created_by = who reported it.
+    No status column: new (no staff_id), assigned, fixing (started_at), fixed (fixed_at), checked (checked_at)."""
+
+    __tablename__ = "repairs"
+
+    room_id: Mapped[uuid.UUID]
+    item: Mapped[str]
+    blocks_room: Mapped[bool]
+    redo: Mapped[bool] = mapped_column(server_default=text("false"))  # sent back after the check: "not fixed"
+    staff_id: Mapped[uuid.UUID | None]
+    assigned_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    fixed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    checked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    outcome: Mapped[str | None]  # closed = the manager closed it, nobody's work is judged
+
+    __table_args__ = (
+        ForeignKeyConstraint(["hotel_id", "room_id"], ["rooms.hotel_id", "rooms.id"]),
+        ForeignKeyConstraint(["hotel_id", "staff_id"], ["staff.hotel_id", "staff.id"]),
+        UniqueConstraint("hotel_id", "id"),  # target for same-hotel foreign keys
+        CheckConstraint(one_of("item", REPAIR_ITEMS), name="item"),
+        CheckConstraint(one_of("outcome", ("good", "not_fixed", "closed")), name="outcome"),
+        CheckConstraint("(outcome IS NULL) = (checked_at IS NULL)", name="checked"),
+        CheckConstraint("checked_at IS NULL OR fixed_at IS NOT NULL", name="fixed_first"),
+        CheckConstraint("started_at IS NULL OR staff_id IS NOT NULL", name="started_by"),
+        # The same problem is open only once per room: the database stops double reports.
+        Index("uq_repairs_one_open", "hotel_id", "room_id", "item", "blocks_room", unique=True,
+              postgresql_where=text("fixed_at IS NULL")),
+        Index("ix_repairs_hotel_id_fixed_at", "hotel_id", "fixed_at"),
+    )  # fmt: skip
+
+
 MINIBAR_ITEMS = ("water", "soft_drink", "juice", "beer", "snack", "chocolate")
 
 
@@ -503,4 +586,50 @@ class AiCall(HotelOwned, Base):
     __table_args__ = (
         CheckConstraint(one_of("mode", ("fake", "live")), name="mode"),
         CheckConstraint(one_of("status", ("ok", "error")), name="status"),
+    )
+
+
+LINEN_TYPES_MODELS = ("sheets", "pillowcases", "bath_towels", "hand_towels", "washcloths", "bath_mats", "duvet_covers")
+LAUNDRY_DIRECTIONS = ("dirty_collected", "washed", "restocked")
+
+
+class Linen(HotelOwned, Base):
+    """Linen stock per type per hotel (0019): par level and clean/dirty stock.
+    Composite primary key (hotel_id, linen_type): no separate id PK.
+    """
+
+    __tablename__ = "linens"
+
+    id: Mapped[uuid.UUID] = mapped_column(server_default=text("uuidv7()"))  # not PK: composite key below
+    linen_type: Mapped[str]
+    par_level_per_room: Mapped[int] = mapped_column(server_default="1")
+    current_stock_clean: Mapped[int] = mapped_column(server_default="0")
+    current_stock_dirty: Mapped[int] = mapped_column(server_default="0")
+
+    __table_args__ = (
+        CheckConstraint(one_of("linen_type", LINEN_TYPES_MODELS), name="linen_type"),
+        CheckConstraint("par_level_per_room > 0", name="par_level"),
+        CheckConstraint("current_stock_clean >= 0", name="clean_stock"),
+        CheckConstraint("current_stock_dirty >= 0", name="dirty_stock"),
+        PrimaryKeyConstraint("hotel_id", "linen_type", name="pk_linens"),
+    )
+
+
+class LaundryMovement(HotelOwned, Base):
+    """One add-only row per linen stock change (0019)."""
+
+    __tablename__ = "laundry_movements"
+
+    linen_type: Mapped[str]
+    qty: Mapped[int]
+    direction: Mapped[str]
+    room_id: Mapped[uuid.UUID | None]
+
+    __table_args__ = (
+        CheckConstraint(one_of("linen_type", LINEN_TYPES_MODELS), name="linen_type"),
+        CheckConstraint("qty > 0", name="qty"),
+        CheckConstraint(one_of("direction", LAUNDRY_DIRECTIONS), name="direction"),
+        ForeignKeyConstraint(["hotel_id"], ["hotels.id"], name="fk_laundry_movements_hotel_id"),
+        ForeignKeyConstraint(["hotel_id", "room_id"], ["rooms.hotel_id", "rooms.id"], name="fk_laundry_movements_hotel_id_room_id"),
+        PrimaryKeyConstraint("id", name="pk_laundry_movements"),
     )

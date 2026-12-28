@@ -2,11 +2,13 @@ import { defineConfig, devices } from '@playwright/test'
 
 // P1-T12. Browser tests live in tests/e2e (D-006 X4). Each run starts its own throwaway
 // app + database, seeds it and keeps the logins in memory only (D-017): see tests/e2e/stack.ts.
-export const PORT = 5174 // not 5173, so a running `make up` is never touched
+// Not 5173, so a running `make up` is never touched. `make e2e` runs desktop and phone side by side, each with its own stack.
+export const PORT = Number(process.env.HK_E2E_PORT ?? 5174)
+export const STACK = `hk-e2e-${PORT}`
 // A failed test always writes error-context.md: a text copy of the page, typed passwords and PINs
 // included, and Playwright has no setting to stop it. So every run file lives in RAM (tmpfs, never
 // on disk) and stack.ts deletes the folder when the run ends (D-017). ponytail: Linux only.
-export const OUTPUT_DIR = '/dev/shm/hk-e2e-results'
+export const OUTPUT_DIR = `/dev/shm/${STACK}-results`
 
 export default defineConfig({
   testDir: 'tests/e2e',
@@ -16,7 +18,7 @@ export default defineConfig({
   retries: 0, // flaky = fix the cause, never retry (TEST_PLAN §1)
   // Both projects share the seeded logins, and logout ends a user's logins on every device
   // (session_version). Run in parallel, one project's logout kills the other's session.
-  // ponytail: one worker; give each project its own seeded users if the run gets too slow.
+  // One worker per stack; `make e2e` gives each project its own stack instead.
   workers: 1,
   reporter: [['list']],
   use: {

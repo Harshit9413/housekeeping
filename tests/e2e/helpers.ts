@@ -29,6 +29,10 @@ export async function noSeriousAxe(page: Page) {
   expect(violations.filter((v) => v.impact === 'serious' || v.impact === 'critical').map((v) => v.id)).toEqual([])
 }
 
+/** Manager and supervisor: open one section of the page from the menu. */
+export const openSection = (page: Page, name: string) =>
+  page.getByRole('navigation', { name: 'Sections' }).getByRole('button', { name }).click()
+
 export async function logIn(page: Page, person: string) {
   const { login, secret } = find(person)
   if (login.startsWith('PIN')) {

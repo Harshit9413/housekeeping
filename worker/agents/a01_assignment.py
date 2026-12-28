@@ -25,14 +25,13 @@ WHY_HELD = {"dnd": "guest asked: do not disturb", "refused_service": "guest refu
             "green": "guest chose the green option: no cleaning today"}
 ON_SHIFT = (f"s.is_active AND EXISTS (SELECT 1 FROM shifts sh WHERE sh.hotel_id = :h AND sh.staff_id = s.id "
             f"AND sh.shift_date = {TODAY} AND sh.status <> 'absent')")  # fmt: skip
-FREEST = text(
-    "SELECT id, n, lim FROM ("
-    # n = the cleaner's open tasks (even ones left from yesterday) + tasks they finished today.
-    "  SELECT s.id, s.max_credits_per_shift AS lim, (SELECT count(*) FROM tasks t WHERE t.hotel_id = :h AND t.staff_id = s.id "
-    f"   AND (t.status <> 'ready' OR (t.updated_at AT TIME ZONE (SELECT time_zone FROM hotels WHERE id = :h))::date = {TODAY})) AS n"
-    f"  FROM staff s WHERE s.hotel_id = :h AND s.staff_kind = 'cleaner' AND {ON_SHIFT}) x "
-    "WHERE n < lim ORDER BY n, id LIMIT 1"
-)
+# Every cleaner on shift today with their count of rooms; the supervisor's own moves (api/tasks.py) use the same numbers.
+# n = the cleaner's open tasks (even ones left from yesterday) + tasks they finished today.
+LOAD = ("SELECT s.id, s.display_name AS name, s.max_credits_per_shift AS lim, "
+        "(SELECT count(*) FROM tasks t WHERE t.hotel_id = :h AND t.staff_id = s.id "
+        f"AND (t.status <> 'ready' OR (t.updated_at AT TIME ZONE (SELECT time_zone FROM hotels WHERE id = :h))::date = {TODAY})) AS n "
+        f"FROM staff s WHERE s.hotel_id = :h AND s.staff_kind = 'cleaner' AND {ON_SHIFT}")  # fmt: skip
+FREEST = text(f"SELECT id, n, lim FROM ({LOAD}) x WHERE n < lim ORDER BY n, id LIMIT 1")
 
 
 def give(c, h, task_id, staff_id, why):

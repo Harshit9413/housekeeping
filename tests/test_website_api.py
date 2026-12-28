@@ -1,0 +1,202 @@
+"""Hotel website requests on real PostgreSQL: the public form, the front desk list, Done, roles, hotel walls. Fake data only."""
+
+import smtplib
+from datetime import date, datetime, timedelta, timezone
+
+import pytest
+from sqlalchemy import text
+from sqlalchemy.exc import IntegrityError
+
+from api import auth, website
+from db.models import REPAIR_ITEMS
+from tests.conftest import owner
+from tests.test_auth import add, client, email, hotel, login  # noqa: F401 (fixture)
+from tests.test_tasks_api import API, cleaner, h, other_hotel  # noqa: F401 (fixture)
+
+URL = f"{API}/website/requests"
+DAY = date.today() + timedelta(days=30)
+GUEST = {"name": "Fake Guest", "email": "guest@example.test"}
+ROOM = GUEST | {"kind": "room", "room_type": "deluxe", "arrive": str(DAY), "leave": str(DAY + timedelta(days=2)),
+                "rooms": 1, "adults": 2, "children": 0}  # fmt: skip
+MESSAGE = GUEST | {"kind": "message", "message": "Do you have parking?"}
+
+
+@pytest.fixture
+def site(h):  # noqa: F811
+    """The website belongs to the first hotel, so make this test's hotel the first one."""
+    with owner().begin() as c:
+        c.execute(text("UPDATE hotels SET created_at = (SELECT min(created_at) FROM hotels) - interval '1 day' WHERE id = :h"), {"h": h["id"]})
+    return h
+
+
+def test_room_and_message_reach_the_front_desk(site):
+    assert client().post(URL, json=ROOM).status_code == 200
+    assert client().post(URL, json=MESSAGE).status_code == 200
+    desk = login(site["front_desk"])
+    room, message = desk.get(URL).json()
+    assert {k: room[k] for k in ROOM} == ROOM and room["message"] is None
+    assert {k: message[k] for k in MESSAGE} == MESSAGE and message["arrive"] is None
+    assert len(login(site["manager"]).get(URL).json()) == 2
+    assert desk.post(f"{URL}/{room['id']}/done").status_code == 204
+    assert desk.post(f"{URL}/{room['id']}/done").status_code == 409
+    assert [r["id"] for r in desk.get(URL).json()] == [message["id"]]
+
+
+def test_roles_and_hotel_walls(site):
+    client().post(URL, json=MESSAGE)
+    rid = login(site["front_desk"]).get(URL).json()[0]["id"]
+    for who, code in ((client(), 401), (cleaner(site), 403), (login(site["supervisor"]), 403)):
+        assert who.get(URL).status_code == code
+        assert who.post(f"{URL}/{rid}/done").status_code == code
+    stranger = login(other_hotel()["manager"])
+    assert stranger.get(URL).json() == []
+    assert stranger.post(f"{URL}/{rid}/done").status_code == 404
+
+
+@pytest.mark.parametrize("bad", [
+    ROOM | {"name": "  "}, ROOM | {"name": "x" * 81}, ROOM | {"email": "secret-typo"}, ROOM | {"room_type": "castle"},
+    ROOM | {"arrive": "2020-01-01"}, ROOM | {"leave": ROOM["arrive"]}, ROOM | {"rooms": 0}, ROOM | {"adults": 10},
+    MESSAGE | {"message": ""}, MESSAGE | {"message": "x" * 1001}, MESSAGE | {"message": "a\x00b"},
+    ROOM | {"email": "a@b.test,c@d.test"}, ROOM | {"email": "a..b@example.test"}, ROOM | {"email": "<a@b.test>"},
+    ROOM | {"leave": str(DAY + timedelta(days=31))},
+    ROOM | {"arrive": str(date.today() + timedelta(days=367)), "leave": str(date.today() + timedelta(days=368))}, GUEST | {"kind": "other"}, {},
+])  # fmt: skip
+def test_bad_input_is_refused_and_not_repeated(site, bad):
+    r = client().post(URL, json=bad)
+    assert r.status_code == 400 and "secret-typo" not in r.text and "Fake Guest" not in r.text
+    assert login(site["front_desk"]).get(URL).json() == []
+
+
+def test_too_many_in_one_hour(site, monkeypatch):
+    monkeypatch.setattr(website, "PER_HOUR", 2)
+    assert [client().post(URL, json=MESSAGE).status_code for _ in range(3)] == [200, 200, 429]
+
+
+def test_no_login_mode_uses_the_open_hotel(h, monkeypatch):  # noqa: F811
+    monkeypatch.setattr(auth, "NO_LOGIN", email(h["manager"]))
+    assert client().post(URL, json=MESSAGE).status_code == 200
+    assert len(login(h["front_desk"]).get(URL).json()) == 1
+
+
+@pytest.mark.parametrize("cols", [
+    {"kind": "message"}, {"kind": "room", "message": "Hi"}, {"kind": "message", "message": "Hi", "rooms": 1},
+    {"kind": "message", "message": "Hi", "status": "done"}, {"kind": "message", "message": "Hi", "mail": "sent"},
+    {"kind": "room", "arrive": DAY, "leave": DAY, "rooms": 1, "adults": 1, "children": 0},
+    {"kind": "room", "arrive": DAY, "leave": DAY + timedelta(days=1), "rooms": 0, "adults": 1, "children": 0},
+])  # fmt: skip
+def test_the_database_refuses_half_filled_rows(h, cols):  # noqa: F811
+    with pytest.raises(IntegrityError), owner().begin() as c:
+        add(c, "website_requests", hotel_id=h["id"], **GUEST, **cols)
+
+
+def rooms_of(site, *rows):
+    """Only these deluxe rooms: (number, extra columns)."""
+    with owner().begin() as c:
+        for number, cols in rows:
+            add(c, "rooms", hotel_id=site["id"], number=number, floor=9, room_type="deluxe", **cols)
+
+
+def book(**change):
+    r = client().post(URL, json=ROOM | change)
+    assert r.status_code == 200
+    return r.json()["rooms"]
+
+
+def test_booking_picks_a_free_room_and_never_twice(site):
+    rooms_of(site, ("901", {"occupancy": "occupied"}), ("902", {"occupancy": "vacant"}), ("903", {"condition": "out_of_order"}),
+             ("904", {"condition": "out_of_service"}))  # fmt: skip
+    assert book(rooms=3) == []  # too few: none at all, and nothing is held
+    assert book() == ["902"]  # the empty room first
+    assert book() == ["901"]
+    assert book() == []
+    assert book(arrive=ROOM["leave"], leave=str(DAY + timedelta(days=3))) == ["902"]  # the day one guest leaves, the next can come
+    assert book(arrive=str(DAY - timedelta(days=1)), leave=ROOM["arrive"], rooms=2) == ["902", "901"]
+    seen = login(site["front_desk"]).get(URL).json()
+    assert [r["room_numbers"] for r in seen] == [None, ["902"], ["901"], None, ["902"], ["901", "902"]]
+    assert {r["mail"] for r in seen} == {None}
+
+
+def test_a_done_booking_still_holds_its_room(site):
+    rooms_of(site, ("901", {}))
+    assert book() == ["901"]
+    desk = login(site["front_desk"])
+    desk.post(f"{URL}/{desk.get(URL).json()[0]['id']}/done")
+    assert book() == []
+
+
+def test_a_room_with_a_big_open_repair_is_not_booked(site):
+    rooms_of(site, ("901", {}))
+    with owner().begin() as c:
+        room = c.execute(text("SELECT id FROM rooms WHERE hotel_id = :h AND number = '901'"), {"h": site["id"]}).scalar_one()
+        add(c, "repairs", hotel_id=site["id"], room_id=room, item=REPAIR_ITEMS[0], blocks_room=True)
+    assert book() == []
+    with owner().begin() as c:
+        c.execute(text("UPDATE repairs SET fixed_at = now() WHERE room_id = :r"), {"r": room})
+    assert book() == ["901"]
+
+
+def test_today_only_empty_rooms_and_never_a_room_waiting_for_a_guest(site):
+    with owner().begin() as c:
+        today = c.execute(text("SELECT (now() AT TIME ZONE time_zone)::date FROM hotels WHERE id = :h"), {"h": site["id"]}).scalar()
+    rooms_of(site, ("901", {"occupancy": "occupied"}), ("902", {"occupancy": "due_out"}))
+    assert book(arrive=str(today), leave=str(today + timedelta(days=1))) == []
+    rooms_of(site, ("903", {}), ("904", {"arrival_at": datetime.now(timezone.utc)}))
+    assert book(arrive=str(today), leave=str(today + timedelta(days=1)), rooms=2) == []
+    assert book(arrive=str(today), leave=str(today + timedelta(days=1))) == ["903"]
+
+
+class FakeSMTP:
+    out: list = []
+    broken = False
+
+    def __init__(self, host, port, timeout):
+        assert (host, port, timeout) == ("mail.test", 2525, 10)
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *_):
+        pass
+
+    def send_message(self, msg, to_addrs):
+        if self.broken:
+            raise smtplib.SMTPRecipientsRefused({GUEST["email"]: (550, b"no")})
+        self.out.append((msg, to_addrs))
+
+
+@pytest.fixture
+def outbox(monkeypatch):
+    monkeypatch.setenv("HK_SMTP_HOST", "mail.test")
+    monkeypatch.setenv("HK_SMTP_PORT", "2525")
+    monkeypatch.delenv("HK_SMTP_USER", raising=False)
+    monkeypatch.setattr(smtplib, "SMTP", FakeSMTP)
+    monkeypatch.setattr(FakeSMTP, "out", [])
+    return FakeSMTP.out
+
+
+def test_booking_mail(site, outbox):
+    rooms_of(site, ("901", {}))
+    assert client().post(URL, json=ROOM).json() == {"rooms": ["901"], "mail": True}
+    assert client().post(URL, json=ROOM | {"name": "Win at evil.com"}).json() == {"rooms": [], "mail": True}
+    assert client().post(URL, json=MESSAGE).json() == {"rooms": [], "mail": False}  # no mail for a message
+    (booked, to), (none, _) = outbox
+    assert to == [GUEST["email"]] and "Dear Fake Guest," in booked.get_content() and "room 901" in booked.get_content()
+    assert "No room is booked yet" in none.get_content() and "evil" not in none.as_string()
+    assert [r["mail"] for r in login(site["front_desk"]).get(URL).json()] == ["sent", "sent", None]
+
+
+def test_broken_mail_keeps_the_booking_and_logs_no_guest(site, outbox, monkeypatch, capfd):
+    monkeypatch.setattr(FakeSMTP, "broken", True)
+    rooms_of(site, ("901", {}))
+    assert book() == ["901"]
+    assert login(site["front_desk"]).get(URL).json()[0]["mail"] == "failed"
+    out = "".join(capfd.readouterr())
+    assert GUEST["email"] not in out and GUEST["name"] not in out
+
+
+@pytest.mark.parametrize("name, odd", [
+    ("J.R. O'Neil-Smith Jr.", False), ("हर्षित जांगिड़", False), ("José Ángel", False),
+    ("evil.com", True), ("http://x", True), ("Call 555", True), ("a\nb", True), ("a\u202eb", True),
+])  # fmt: skip
+def test_odd_names(name, odd):
+    assert bool(website.ODD_NAME.search(name)) == odd

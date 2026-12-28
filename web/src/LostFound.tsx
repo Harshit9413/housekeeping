@@ -1,7 +1,7 @@
 import { useState, type FormEvent } from 'react'
 import { useTranslation } from 'react-i18next'
 import { api, errorKey } from './api'
-import { Alert, Done, Skeleton, useAction, useLoad } from './ui'
+import { Alert, Done, Empty, Hero, Skeleton, Stats, TINT, useAction, useLoad } from './ui'
 
 const CATEGORIES = ['electronics', 'jewellery', 'money', 'documents', 'clothing', 'keys', 'other']
 /** A fold's button; its ▸ turns when open (decoration only, not read out). */
@@ -14,21 +14,24 @@ export type Item = {
 }
 type Match = { id: string; number: string | null; place: string | null; description: string; storage_place: string | null; score: number; why: string[] }
 type Act = ReturnType<typeof useAction>
-type Send = (path: string, body: unknown, ok: string, method?: string) => Promise<void>
+type Send = (path: string, body: unknown, ok: string, method?: string) => Promise<boolean>
 type Report = { id: string; description: string; category: string; number: string | null; lost_on: string | null; guest_ref: string | null; created_at: string }
 /** Booking reference: letters, digits, - _ / (the server checks the same). Never a name, phone or e-mail. */
 const REF = '[A-Za-z0-9_\\/\\-]{1,50}'
+
+/** Fields side by side on a wide page; one column on a phone. */
+const wide = 'grid items-end gap-3 pt-3 sm:grid-cols-2 lg:grid-cols-3 [&>:is(p,div)]:col-span-full'
 
 /** Form text, or undefined when empty (the server refuses empty strings). */
 const val = (f: FormData, k: string) => (f.get(k) as string) || undefined
 export const day = (iso: string) => new Date(iso).toLocaleDateString()
 
-function RoomPick() {
+function RoomPick({ onChange }: { onChange?: (id: string) => void }) {
   const { t } = useTranslation()
   const { data } = useLoad<{ rooms: { id: string; number: string }[] }>('/rooms', 600_000)
   return (
     <label className="block">{t('lost.room')}
-      <select name="room_id" className="field">
+      <select name="room_id" className="field" onChange={(e) => onChange?.(e.target.value)}>
         <option value="">{t('lost.noRoom')}</option>
         {data?.rooms.map((r) => <option key={r.id} value={r.id}>{t('room', { number: r.number })}</option>)}
       </select>
@@ -50,6 +53,7 @@ function ItemForm({ roomId, onSaved }: { roomId?: string; onSaved?: () => void }
   const { t } = useTranslation()
   const a = useAction()
   const [docs, setDocs] = useState(false) // documents: no photo field (never an ID photo)
+  const [room, setRoom] = useState('') // no room picked: the place is needed
   const [photoErr, setPhotoErr] = useState('')
   function save(e: FormEvent<HTMLFormElement>) {
     e.preventDefault()
@@ -64,20 +68,21 @@ function ItemForm({ roomId, onSaved }: { roomId?: string; onSaved?: () => void }
       })
       form.reset()
       setDocs(false)
+      setRoom('')
       if (photo?.size) await api(`/lost-items/${r.id}/photos/item`, photo).catch((e) => setPhotoErr(errorKey(e) === 'errors.UNKNOWN' ? 'lost.photoFailed' : errorKey(e)))
       onSaved?.() // after the photo, so the list shows its Photo link at once
       return t('lost.saved', { date: day(r.hold_until) })
     })
   }
   return (
-    <form className="space-y-3 pt-3" onSubmit={save}>
+    <form className={roomId ? 'space-y-3 pt-3' : wide} onSubmit={save}>
       <Done text={a.msg} />
       <Alert text={a.err || photoErr} />
-      <label className="block">{t('lost.what')}<input name="description" className="field" required maxLength={500} /></label>
+      <label className="block">{t('lost.what')}<input name="description" className="field" required maxLength={500} pattern=".*\S.*" title={t('lost.needText')} /></label>
       <Category onChange={(c) => setDocs(c === 'documents')} />
       <label className="flex min-h-12 items-center gap-3"><input type="checkbox" name="valuable" className="h-6 w-6 accent-emerald-600" />{t('lost.valuable')}</label>
-      {!roomId && <><RoomPick /><label className="block">{t('lost.place')}<input name="place" className="field" maxLength={100} /></label></>}
-      <label className="block">{t('lost.storage')}<input name="storage_place" className="field" maxLength={100} /></label>
+      {!roomId && <><RoomPick onChange={setRoom} /><label className="block">{t('lost.place')}<input name="place" className="field" required={!room} maxLength={100} pattern=".*\S.*" title={t('lost.needText')} /></label></>}
+      <label className="block">{t('lost.storage')}<input name="storage_place" className="field" maxLength={100} pattern=".*\S.*" title={t('lost.needText')} /></label>
       {!docs && <label className="block">{t('lost.photo')}<input type="file" name="photo" accept="image/*" capture="environment" className="field" /></label>}
       <p className="font-semibold text-amber-800"><span aria-hidden>⚠</span> {t('lost.noId')}</p>
       <button className="btn btn-primary" aria-disabled={a.busy}>{t('lost.save')}</button>
@@ -108,7 +113,7 @@ function ReturnAsk({ id, item, guest, reportId, act, send }: { id: string; item:
         send(`/lost-items/${id}/return-request`, { guest_ref: val(f, 'guest_ref'), id_checked: f.has('id_checked'), report_id: reportId }, 'lost.askSent')
       }}>
         <label className="block">{t('lost.guest')}
-          <input name="guest_ref" className="field" required pattern={REF} defaultValue={guest} aria-label={t('lost.guestItem', { item })} /></label>
+          <input name="guest_ref" className="field" required pattern={REF} title={t('lost.refHint')} defaultValue={guest} aria-label={t('lost.guestItem', { item })} /></label>
         <label className="flex min-h-12 items-center gap-3">
           <input type="checkbox" name="id_checked" className="h-6 w-6 accent-emerald-600" aria-label={t('lost.idCheckedItem', { item })} />{t('lost.idChecked')}</label>
         <button className="btn btn-primary btn-sm" aria-disabled={act.busy} aria-label={t('lost.askGoItem', { item })}>{t('lost.askGo')}</button>
@@ -146,7 +151,7 @@ function GuestReports({ act, send }: { act: Act; send: Send }) {
   const { t } = useTranslation()
   const { data, error, load } = useLoad<Report[]>('/loss-reports', 30_000)
   const [found, setFound] = useState<Found | null>(null)
-  const go: Send = (...a) => send(...a).then(() => { setFound(null); load() })
+  const go: Send = (...a) => send(...a).then((ok) => { if (ok) { setFound(null); load() } return ok })
   return (
     <div className="space-y-3 pt-3">
       <Alert text={error} />
@@ -182,7 +187,7 @@ function LossReport({ act, send }: { act: Act; send: Send }) {
   const [found, setFound] = useState<Found | null>(null)
   return (
     <div className="space-y-3 pt-3">
-      <form className="space-y-3" onSubmit={(e) => {
+      <form className={wide} onSubmit={(e) => {
         e.preventDefault()
         const form = e.currentTarget
         const f = new FormData(form)
@@ -196,11 +201,11 @@ function LossReport({ act, send }: { act: Act; send: Send }) {
           return list.length ? t('lost.matchesFound', { count: list.length }) : t('lost.noMatches')
         })
       }}>
-        <label className="block">{t('lost.what')}<input name="description" className="field" required maxLength={500} /></label>
+        <label className="block">{t('lost.what')}<input name="description" className="field" required maxLength={500} pattern=".*\S.*" title={t('lost.needText')} /></label>
         <Category />
         <RoomPick />
-        <label className="block">{t('lost.lostOn')}<input type="date" name="lost_on" className="field" /></label>
-        <label className="block">{t('lost.guest')}<input name="guest_ref" className="field" pattern={REF} /></label>
+        <label className="block">{t('lost.lostOn')}<input type="date" name="lost_on" className="field" max={new Date().toLocaleDateString('en-CA')} /></label>
+        <label className="block">{t('lost.guest')}<input name="guest_ref" className="field" pattern={REF} title={t('lost.refHint')} /></label>
         <button className="btn btn-primary" aria-disabled={act.busy}>{t('lost.findMatches')}</button>
       </form>
       {found && <Matches {...found} act={act} send={send} />}
@@ -214,35 +219,41 @@ export default function LostFound({ role }: { role: Role }) {
   const desk = role !== 'supervisor'
   const manager = role === 'manager'
   const [view, setView] = useState('held')
+  const [saved, setSaved] = useState(0) // the numbers load again after each change
   const [reports, setReports] = useState(false) // loads fresh each time it opens
   const { data, error, load } = useLoad<Item[]>(`/lost-items?status=${view === 'past' ? 'held&past_hold=true' : view}`, 30_000)
   const act = useAction()
+  const reload = () => { load(); setSaved((n) => n + 1) }
   const send: Send = (path, body, ok, method) =>
-    act.run(async () => { await api(path, body, method); load(); return t(ok) })
+    act.run(async () => { await api(path, body, method); reload(); return t(ok) })
   const views = manager ? ['held', 'past', 'returned', 'disposed'] : ['held', 'returned', 'disposed']
+  const action = 'card p-4 open:col-span-full'
   return (
-    <details className="space-y-4 open:w-full">
-      <summary className="cursor-pointer py-3"><h2 className="heading inline text-2xl font-extrabold">{t('lost.title')}</h2></summary>
+    <section className="space-y-4" aria-labelledby="lost-title">
+      <Hero id="lost-title" title={t('lost.title')} text={t('lost.hint')} scene="suitcase" tint="from-violet-950 to-fuchsia-900" />
+      <LostStats key={saved} />
       <Done text={act.msg} />
       <Alert text={error} />
       <Alert text={act.err} />
-      <details>
+      <div className="grid gap-3 md:grid-cols-3">
+      <details className={action}>
         <summary className={fold}>{t('lost.log')}</summary>
-        <ItemForm onSaved={load} />
+        <ItemForm onSaved={reload} />
       </details>
-      {desk && <details>
+      {desk && <details className={action}>
         <summary className={fold}>{t('lost.report')}</summary>
         <LossReport act={act} send={send} />
       </details>}
-      {desk && <details onToggle={(e) => setReports(e.currentTarget.open)}>
+      {desk && <details className={action} onToggle={(e) => setReports(e.currentTarget.open)}>
         <summary className={fold}>{t('lost.reports')}</summary>
         {reports && <GuestReports act={act} send={send} />}
       </details>}
+      </div>
       <div role="group" aria-label={t('lost.show')} className="flex flex-wrap gap-2">
         {views.map((v) => <button key={v} className="chip" aria-pressed={view === v} onClick={() => setView(v)}>{t(`lost.status.${v}`)}</button>)}
       </div>
       {!data && !error && <Skeleton />}
-      {data?.length === 0 && <p>{t('lost.none')}</p>}
+      {data?.length === 0 && <Empty scene="suitcase" title={t('lost.none')} text={t('lost.noneText')} />}
       {!!data?.length && <ul className="stagger grid gap-3 md:grid-cols-2 xl:grid-cols-3">
         {data.map((i) => {
           const item = i.description
@@ -263,7 +274,7 @@ export default function LostFound({ role }: { role: Role }) {
                   send(`/lost-items/${i.id}/storage`, { storage_place: val(new FormData(e.currentTarget), 'storage_place') }, 'lost.moved', 'PATCH')
                 }}>
                   <label className="min-w-0 flex-1">{t('lost.newPlace')}
-                    <input name="storage_place" className="field" required maxLength={100} aria-label={t('lost.moveItem', { item })} /></label>
+                    <input name="storage_place" className="field" required maxLength={100} pattern=".*\S.*" title={t('lost.needText')} aria-label={t('lost.moveItem', { item })} /></label>
                   <button className="btn btn-dark btn-sm shrink-0" aria-disabled={act.busy} aria-label={t('lost.savePlaceItem', { item })}>{t('lost.savePlace')}</button>
                 </form>
               </details>}
@@ -289,6 +300,18 @@ export default function LostFound({ role }: { role: Role }) {
           )
         })}
       </ul>}
-    </details>
+    </section>
   )
+}
+
+function LostStats() {
+  const { t } = useTranslation()
+  const { data } = useLoad<Item[]>('/lost-items?status=held', 30_000)
+  const n = (f: (i: Item) => unknown) => data?.filter(f).length
+  return <Stats cards={[
+    { key: 'lost-held', icon: 'lost', label: t('lost.statHeld'), n: data?.length, tint: TINT.info },
+    { key: 'lost-valuable', icon: 'inspect', label: t('lost.statValuable'), n: n((i) => i.valuable), tint: TINT.good },
+    { key: 'lost-waiting', icon: 'change', label: t('lost.statWaiting'), n: n((i) => i.return_requested_at), tint: TINT.warn },
+    { key: 'lost-past', icon: 'clock', label: t('lost.statPast'), n: n((i) => new Date(i.hold_until) < new Date()), tint: TINT.bad },
+  ]} />
 }

@@ -15,14 +15,16 @@ from typing import Literal
 from fastapi import APIRouter, Depends
 from pydantic import BaseModel, Field
 from sqlalchemy import text
+from sqlalchemy.exc import OperationalError
 
-from api.auth import Me, fail, require
+from api.auth import NO_NUL, Me, fail, require
 from db import hotel_tx
 from db.events import add_event
 from db.jobs import add_job
 from db.models import MINIBAR_ITEMS
 from db.photos import SLOTS, current_photos
 from db.rooms import ARRIVAL
+from worker.agents.a01_assignment import BLOCKED, HELD, LOAD, TODAY
 
 router = APIRouter(prefix="/api/v1")
 
@@ -42,7 +44,7 @@ TYPE = "CASE WHEN r.occupancy = 'occupied' THEN 'stayover' ELSE 'departure' END 
 
 
 class PassIn(BaseModel):
-    reason: str = Field(default="", max_length=200)  # needed when the AI photo check said FAIL
+    reason: str = Field(default="", max_length=200, pattern=NO_NUL)  # needed when the AI photo check said FAIL
 
 
 class FinishIn(BaseModel):
@@ -221,7 +223,7 @@ def rooms(me: Me = Depends(require("manager", "supervisor", "front_desk"))) -> d
     arrival time and "late" (that guest would wait), and how many rooms are in each condition. The front desk never sees who cleans (PERMISSIONS: no staff data for front desk)."""
     with hotel_tx(me.hotel_id) as c:
         rows = [dict(r) for r in c.execute(text(
-            f"SELECT r.id, {ROOM}, r.occupancy, r.condition, t.status AS task_status, s.display_name AS cleaner, "
+            f"SELECT r.id, {ROOM}, r.occupancy, r.condition, t.id AS task_id, t.status AS task_status, t.staff_id, s.display_name AS cleaner, "
             f"q.n * {MINUTES_PER_ROOM} AS ready_in_minutes, coalesce(t.priority = 0 AND t.status <> 'ready', false) AS rushed, "
             f"{ARRIVAL} AS arrival_at, coalesce(t.status IS DISTINCT FROM 'ready' AND NOT (t.id IS NULL AND r.condition = 'inspected') "
             f"AND now() + interval '1 minute' * "
@@ -233,8 +235,65 @@ def rooms(me: Me = Depends(require("manager", "supervisor", "front_desk"))) -> d
             "ORDER BY r.floor, length(r.number), r.number")).mappings()]  # fmt: skip
     if me.role == "front_desk":
         for r in rows:
-            r["cleaner"] = None
+            r["cleaner"] = r["staff_id"] = r["task_id"] = None
     return {"rooms": rows, "counts": Counter(r["condition"] for r in rows)}
+
+
+@router.get("/staff/workload")
+def workload(me: Me = Depends(require(*INSPECTORS))) -> list[dict]:
+    """Cleaners on shift today: rooms given (open + finished today) of their limit, and their shift in hotel time."""
+    with hotel_tx(me.hotel_id) as c:
+        return [dict(r) for r in c.execute(text(
+            "SELECT x.id, x.name, x.n AS rooms, coalesce(x.lim, 0) AS max_rooms, "
+            "to_char(min(sh.starts_at AT TIME ZONE h.time_zone), 'HH24:MI') AS starts, "
+            "to_char(max(sh.ends_at AT TIME ZONE h.time_zone), 'HH24:MI') AS ends "
+            f"FROM ({LOAD}) x JOIN hotels h ON h.id = :h JOIN shifts sh ON sh.hotel_id = :h AND sh.staff_id = x.id "
+            f"AND sh.shift_date = {TODAY} AND sh.status <> 'absent' GROUP BY x.id, x.name, x.n, x.lim ORDER BY x.name, x.id"),
+            {"h": me.hotel_id}).mappings()]  # fmt: skip
+
+
+class AssignIn(BaseModel):
+    task_ids: list[uuid.UUID] = Field(min_length=1, max_length=50)
+    staff_id: uuid.UUID
+
+
+@router.post("/tasks/assign", status_code=204)
+def assign(body: AssignIn, me: Me = Depends(require(*INSPECTORS))) -> None:
+    """A supervisor gives or moves rooms to one cleaner: all of them or none. Only rooms nobody has started.
+    The same rules as agent #1: on shift today, never over the limit, no blocked or held room."""
+    h, ids = {"h": me.hotel_id}, set(body.task_ids)
+    with hotel_tx(me.hotel_id) as c:
+        # Agent #1's own lock, so a run at the same moment cannot push this cleaner over the limit.
+        c.execute(text("SELECT pg_advisory_xact_lock(hashtext(:k))"), {"k": f"agent:#1:{me.hotel_id}"})
+        if not c.execute(text("SELECT 1 FROM staff WHERE hotel_id = :h AND id = :s"), h | {"s": body.staff_id}).first():
+            raise fail(404, "NOT_FOUND", "Cleaner not found.")
+        try:  # never wait: the worker may hold the task (agent #2) and be waiting for the lock above
+            rows = c.execute(text(f"SELECT t.id, t.room_id, t.staff_id, t.status, ({BLOCKED} OR {HELD}) AS held FROM tasks t "
+                                  "JOIN rooms r ON r.hotel_id = t.hotel_id AND r.id = t.room_id "
+                                  "WHERE t.hotel_id = :h AND t.id = ANY(:ids) ORDER BY t.id FOR UPDATE OF t NOWAIT"),
+                             h | {"ids": list(ids)}).all()  # fmt: skip
+        except OperationalError as e:
+            if e.orig.sqlstate != "55P03":  # lock_not_available
+                raise
+            raise fail(409, "TRY_AGAIN", "One of these rooms is being changed right now. Try again.") from None
+        if len(rows) != len(ids):
+            raise fail(404, "NOT_FOUND", "Task not found.")
+        if any(t.held or t.status not in ("pending", "assigned") for t in rows):
+            raise fail(409, "CANNOT_MOVE", "A started, finished or blocked room cannot be moved.")
+        who = c.execute(text(f"SELECT n, lim FROM ({LOAD}) x WHERE id = :s"), h | {"s": body.staff_id}).first()
+        if who is None:
+            raise fail(409, "NOT_ON_SHIFT", "This cleaner is not on shift today.")
+        new = [t for t in rows if t.staff_id != body.staff_id]
+        if who.n + len(new) > (who.lim or 0):
+            raise fail(409, "CLEANER_FULL", "This cleaner would have too many rooms.")
+        for t in new:
+            c.execute(text("UPDATE tasks SET status = 'assigned', staff_id = :s, assign_reason = :why, updated_at = now(), "
+                           "updated_by = :by WHERE hotel_id = :h AND id = :t"),
+                      h | {"s": body.staff_id, "t": t.id, "by": str(me.user_id), "why": f"moved by the {me.role}"})  # fmt: skip
+            # The record of who moved what. No route in the Orchestrator: nothing else has to happen.
+            add_event(c, me.hotel_id, "task_moved", f"moved:{t.id}:{uuid.uuid4()}",
+                      {"room_id": t.room_id, "task_id": str(t.id), "from_staff_id": t.staff_id and str(t.staff_id),
+                       "to_staff_id": str(body.staff_id)}, by=str(me.user_id))  # fmt: skip
 
 
 class RushIn(BaseModel):
@@ -329,7 +388,7 @@ def set_flag(room_id: uuid.UUID, body: FlagIn, me: Me = Depends(require("manager
 
 
 class ArrivalIn(BaseModel):
-    at: str | None = Field(pattern=r"^([01]\d|2[0-3]):[0-5]\d$")  # "HH:MM" hotel time; None clears it
+    at: str | None = Field(pattern=r"^([01][0-9]|2[0-3]):[0-5][0-9]$")  # "HH:MM" hotel time; None clears it
 
 
 @router.post("/rooms/{room_id}/arrival", status_code=204)
@@ -349,68 +408,3 @@ def set_arrival(room_id: uuid.UUID, body: ArrivalIn, me: Me = Depends(require("m
         if not add_event(c, me.hotel_id, "arrival_time_set", f"arrival:{r.id}:{r.version}",
                          {"room_id": r.id, "at": r.at and r.at.isoformat()}, by=str(me.user_id)):  # fmt: skip
             raise fail(409, "TRY_AGAIN", "This change is already on its way.")
-
-
-# Step 2: damage report. Agent #4 already reads repair_requested / repair_done (rule R4: a blocking repair takes Ready away).
-# A pick list and no free-text note, so no guest data is ever saved (like RUSH_REASONS).
-# ponytail: no photo, no AI triage, one open/closed repair switch per room (as agent #4); per-issue repairs come with agent #6.
-DAMAGE_ITEMS = ("leak", "broken_furniture", "electrical", "bathroom_fixture", "window_or_door", "appliance", "stain_or_tear", "other")
-# The room's repair reports with no repair_done after them (same order as agent #4).
-OPEN_REPAIRS = ("SELECT e.id, e.payload, e.created_at FROM events_outbox e WHERE e.hotel_id = r.hotel_id "
-                "AND e.event_name = 'repair_requested' AND e.payload->>'room_id' = r.id::text AND NOT EXISTS (SELECT 1 "
-                "FROM events_outbox d WHERE d.hotel_id = e.hotel_id AND d.event_name = 'repair_done' "
-                "AND d.payload->>'room_id' = e.payload->>'room_id' AND (d.created_at, d.id) > (e.created_at, e.id))")
-
-
-class DamageIn(BaseModel):
-    item: Literal[DAMAGE_ITEMS]
-    blocks_room: bool = True  # True: no guest can use the room until it is fixed
-
-
-@router.post("/rooms/{room_id}/damage", status_code=204)
-def report_damage(room_id: uuid.UUID, body: DamageIn,
-                  me: Me = Depends(require("manager", "supervisor", "staff", "maintenance"))) -> None:  # fmt: skip
-    """Event repair_requested: agent #4 takes Ready away if it blocks the room. A cleaner reports only a room they hold.
-    The same item, reported again before the repair is done, is refused (ALREADY_REPORTED)."""
-    with hotel_tx(me.hotel_id) as c:
-        r = c.execute(text(f"SELECT r.id FROM rooms r WHERE r.id = :r {MINE if me.role == 'staff' else ''} FOR UPDATE OF r"),
-                      {"r": room_id, "u": me.user_id}).first()  # fmt: skip
-        if r is None:
-            raise fail(404, "NOT_FOUND", "Room not found.")
-        if not request_repair(c, me.hotel_id, r.id, body.item, body.blocks_room, by=str(me.user_id)):
-            raise fail(409, "ALREADY_REPORTED", "This damage is already reported.")
-
-
-def request_repair(c, hotel_id, room_id, item, blocks_room, by) -> bool:
-    """Event repair_requested for a room the caller has locked (FOR UPDATE). Also used by the guest QR page.
-    False if the same repair is still open: the key holds the room's newest repair_done, so it is new again after one."""
-    done = c.execute(text("SELECT d.id FROM events_outbox d WHERE d.hotel_id = :h AND d.event_name = 'repair_done' "
-                          "AND d.payload->>'room_id' = :r ORDER BY d.created_at DESC, d.id DESC LIMIT 1"),
-                     {"h": hotel_id, "r": str(room_id)}).scalar()  # fmt: skip
-    return add_event(c, hotel_id, "repair_requested", f"damage:{room_id}:{item}:{blocks_room}:{done}",
-                     {"room_id": room_id, "item": item, "blocks_room": blocks_room}, by=by)  # fmt: skip
-
-
-@router.post("/rooms/{room_id}/repair-done", status_code=204)
-def repair_done(room_id: uuid.UUID, me: Me = Depends(require("manager", "maintenance"))) -> None:
-    """Event repair_done: closes every open repair of the room. The room turns Dirty and gets a new cleaning task (#2, #1),
-    so it is Ready again only after a cleaner and the usual checks."""
-    with hotel_tx(me.hotel_id) as c:
-        r = c.execute(text(f"SELECT r.id, (SELECT o.id FROM ({OPEN_REPAIRS}) o ORDER BY o.created_at DESC, o.id DESC LIMIT 1) "
-                           "AS open_id FROM rooms r WHERE r.id = :r FOR UPDATE OF r"), {"r": room_id}).first()  # fmt: skip
-        if r is None:
-            raise fail(404, "NOT_FOUND", "Room not found.")
-        if r.open_id is None:
-            raise fail(409, "WRONG_STATE", "This room has no open repair.")
-        if not add_event(c, me.hotel_id, "repair_done", f"repair_done:{r.open_id}", {"room_id": r.id}, by=str(me.user_id)):
-            raise fail(409, "TRY_AGAIN", "This change is already on its way.")
-
-
-@router.get("/repairs")
-def open_repairs(me: Me = Depends(require("manager", "supervisor", "maintenance"))) -> list[dict]:
-    """Open repairs, oldest first. A report with blocks_room missing counts as blocking (as agent #4)."""
-    with hotel_tx(me.hotel_id) as c:
-        rows = c.execute(text("SELECT o.id, r.id AS room_id, r.number, r.floor, o.payload->>'item' AS item, "
-                              "o.payload->>'blocks_room' IS DISTINCT FROM 'false' AS blocks_room, o.created_at AS reported_at "
-                              f"FROM rooms r CROSS JOIN LATERAL ({OPEN_REPAIRS}) o ORDER BY o.created_at, o.id")).mappings()  # fmt: skip
-        return [dict(x) for x in rows]

@@ -1,5 +1,5 @@
 import { devices, expect, test, type Page } from '@playwright/test'
-import { logIn } from './helpers'
+import { logIn, openSection } from './helpers'
 
 // The owner's test: every role open at the same time, each in its own tab with its own login (like
 // manager.localhost, desk.localhost, cleaner.localhost… on one computer). A change in one tab must show up in
@@ -22,7 +22,9 @@ test('all roles in their own tabs at once: checkout → rush → clean → pass 
     await logIn(p, people[i])
     await hello(p, people[i])
   }
-  await expect(maintenance.getByText('Your screens are coming in the next steps.')).toBeVisible()
+  await expect(maintenance.getByRole('heading', { name: 'My repairs' })).toBeVisible()
+  await openSection(manager, 'All rooms')
+  await openSection(supervisor, 'Rooms to inspect')
 
   // 2. Manager tab: guest checked out; the worker gives the room to a cleaner.
   await card(manager).getByRole('button', { name: `Guest checked out, room ${n}` }).click()

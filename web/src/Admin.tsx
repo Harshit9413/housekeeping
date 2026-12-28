@@ -1,5 +1,5 @@
 import QRCode from 'qrcode'
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { api } from './api'
 import { Alert, big, Done, Skeleton, useAction, useLoad } from './ui'
@@ -12,12 +12,13 @@ type Rules = { version: number; rules: Record<string, boolean> | null }
 
 const WEB = ['manager', 'supervisor', 'front_desk', 'admin']
 const PHONE = ['staff', 'maintenance']
+const ROOM_TYPES = ['standard', 'regular', 'deluxe'] // the names are the hotel website's: hotel.<type>
 const field = 'field'
 const box = 'card space-y-3'
 const ZONES = typeof Intl.supportedValuesOf === 'function' ? Intl.supportedValuesOf('timeZone') : []
 
 /** A-01 setup only: hotel, users, rooms, readiness rules, checklist (view), lost and found (view). Every save writes an audit_log row. */
-export default function Admin() {
+export default function Admin({ open }: { open: boolean }) {
   const { t } = useTranslation()
   const parts = ['hotel', 'users', 'rooms', 'rules', 'checklist', 'lost', 'qr'] as const
   const [part, setPart] = useState<(typeof parts)[number]>('hotel')
@@ -32,7 +33,7 @@ export default function Admin() {
         ))}
       </nav>
       {part === 'hotel' && <HotelPart />}
-      {part === 'users' && <UsersPart />}
+      {part === 'users' && <UsersPart open={open} />}
       {part === 'rooms' && <RoomsPart />}
       {part === 'rules' && <RulesPart />}
       {part === 'checklist' && <ChecklistPart />}
@@ -88,7 +89,7 @@ function HotelForm({ saved }: { saved: Hotel }) {
   )
 }
 
-function UsersPart() {
+function UsersPart({ open }: { open: boolean }) {
   const { t } = useTranslation()
   const { data, error, load } = useLoad<User[]>('/admin/users')
   const [name, setName] = useState('')
@@ -101,7 +102,7 @@ function UsersPart() {
 
   const add = () => a.run(async () => {
     const r = await api<{ login: string; secret: string }>('/admin/users', { display_name: name, role, email: web ? email : null })
-    setSecret({ who: name, login: r.login, secret: r.secret })
+    if (!open) setSecret({ who: name, login: r.login, secret: r.secret })
     setName('')
     setEmail('')
     load()
@@ -135,7 +136,7 @@ function UsersPart() {
         {web
           ? <label className="block">{t('login.email')}
               <input className={field} type="email" required value={email} onChange={(e) => setEmail(e.target.value)} /></label>
-          : <p className="text-stone-700">{t('admin.users.phoneNote')}</p>}
+          : !open && <p className="text-stone-700">{t('admin.users.phoneNote')}</p>}
         <button className={`${big} btn-primary`} aria-disabled={a.busy}>{t('admin.users.addButton')}</button>
       </form>
       <Done text={a.msg} />
@@ -154,7 +155,7 @@ function UsersPart() {
           return (
             <li key={u.id} className={`${box} ${u.is_active ? 'border-l-4 border-l-emerald-500' : 'border-l-4 border-l-stone-400 bg-stone-100'}`}>
               <p className="text-lg font-bold">{u.display_name}</p>
-              <p>{u.email ?? t('admin.users.phoneLogin')} · {t(u.is_active ? 'admin.users.on' : 'admin.users.off')}{u.locked && ` · ${t('admin.users.locked')}`}</p>
+              <p>{(u.email || !open) && `${u.email ?? t('admin.users.phoneLogin')} · `}{t(u.is_active ? 'admin.users.on' : 'admin.users.off')}{!open && u.locked && ` · ${t('admin.users.locked')}`}</p>
               <label className="block">{t('admin.users.roleOf', { name: u.display_name })}
                 <select className={field} value={u.role} aria-disabled={a.busy}
                         onChange={(e) => change(u, { role: e.target.value }, t('admin.saved'))}>
@@ -165,7 +166,7 @@ function UsersPart() {
                         onClick={() => change(u, { is_active: !u.is_active }, t('admin.saved'))}>
                   {t(u.is_active ? 'admin.users.turnOff' : 'admin.users.turnOn', { name: u.display_name })}
                 </button>
-                {PHONE.includes(u.role) && (
+                {!open && PHONE.includes(u.role) && (
                   <button className={`${big} btn-ghost`} aria-disabled={a.busy} onClick={() => resetPin(u)}>
                     {t('admin.users.resetPin', { name: u.display_name })}
                   </button>
@@ -185,6 +186,7 @@ function RoomsPart() {
   const [edit, setEdit] = useState<Room | null>(null)
   const blank = { number: '', floor: 1, room_type: 'standard' }
   const [r, setR] = useState(blank)
+  const first = useRef<HTMLInputElement>(null)
   const a = useAction()
 
   const save = () => a.run(async () => {
@@ -200,12 +202,18 @@ function RoomsPart() {
       <form className={`${box} max-w-xl`} onSubmit={(e) => { e.preventDefault(); save() }}>
         <h3 className="text-lg font-bold">{edit ? t('admin.rooms.edit', { number: edit.number }) : t('admin.rooms.add')}</h3>
         <label className="block">{t('admin.rooms.number')}
-          <input className={field} required maxLength={10} value={r.number} onChange={(e) => setR({ ...r, number: e.target.value })} /></label>
+          <input ref={first} className={field} required inputMode="numeric" pattern="[1-9][0-9]{0,2}" title={t('admin.rooms.number')} value={r.number}
+                 onChange={(e) => { // a 4th digit is refused, never cut: a pasted 1205 must not become room 120
+                   const number = e.target.value.replace(/\D/g, '')
+                   if (number.length <= 3) setR({ ...r, number })
+                 }} /></label>
         <label className="block">{t('admin.rooms.floor')}
-          <input className={field} type="number" required min={0} max={200} value={r.floor}
+          <input className={field} type="number" required min={0} max={25} value={r.floor}
                  onChange={(e) => setR({ ...r, floor: Number(e.target.value) })} /></label>
         <label className="block">{t('admin.rooms.type')}
-          <input className={field} required maxLength={40} value={r.room_type} onChange={(e) => setR({ ...r, room_type: e.target.value })} /></label>
+          <select className={field} value={r.room_type} onChange={(e) => setR({ ...r, room_type: e.target.value })}>
+            {ROOM_TYPES.map((x) => <option key={x} value={x}>{t(`hotel.${x}`)}</option>)}
+          </select></label>
         <p className="text-stone-700">{t('admin.rooms.note')}</p>
         <div className="flex flex-wrap gap-2">
           <button className={`${big} btn-primary`} aria-disabled={a.busy}>{t('admin.save')}</button>
@@ -218,10 +226,16 @@ function RoomsPart() {
         {data?.map((x) => (
           <li key={x.id} className={box}>
             <p className="text-lg font-bold">{t('room', { number: x.number })}</p>
-            <p>{t('admin.rooms.line', { floor: x.floor, type: x.room_type })}</p>
+            <p>{t('admin.rooms.line', { floor: x.floor, type: t(`hotel.${x.room_type}`, { defaultValue: x.room_type }) })}</p>
             <p>{t(`occupancy.${x.occupancy}`)} · {t(`condition.${x.condition}`)}</p>
             <button className={`${big} btn-ghost`} aria-label={t('admin.rooms.edit', { number: x.number })}
-                    onClick={() => { setEdit(x); setR({ number: x.number, floor: x.floor, room_type: x.room_type }) }}>
+                    onClick={() => {
+                      setEdit(x)
+                      setR({ number: x.number, floor: x.floor, room_type: ROOM_TYPES.includes(x.room_type) ? x.room_type : 'standard' })
+                      // The form is at the top of a long list: bring it into view, or the button seems to do nothing.
+                      first.current?.focus({ preventScroll: true })
+                      first.current?.scrollIntoView({ block: 'center' })
+                    }}>
               {t('admin.rooms.editButton')}
             </button>
           </li>
@@ -361,7 +375,7 @@ function LostPart() {
   )
 }
 
-type Qr = { room_id: string; number: string; token: string }
+type Qr = { room_id: string; number: string; token: string; accepting: boolean }
 
 /** One QR sticker per room. The code is the page link with the room's secret after # (the browser never sends it). */
 function QrImg({ r }: { r: Qr }) {
@@ -388,6 +402,7 @@ function QrPart() {
           <li key={r.room_id} className={`${box} text-center`}>
             <p className="text-xl font-extrabold">{t('room', { number: r.number })}</p>
             <QrImg r={r} />
+            {!r.accepting && <p className="no-print text-sm font-semibold text-stone-700">{t('admin.qr.noGuest')}</p>}
             <a className="btn btn-ghost btn-sm no-print" href={`/guest/#${r.token}`} target="_blank" rel="noopener"
                aria-label={t('admin.qr.openLabel', { number: r.number })}>{t('admin.qr.open')}</a>
             <button className="btn btn-ghost btn-sm no-print" aria-disabled={act.busy} aria-label={t('admin.qr.renewLabel', { number: r.number })}

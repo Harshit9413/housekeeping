@@ -1,9 +1,11 @@
 import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import { LINEN_TYPES } from './Linen'
 import { api, errorKey } from './api'
 import { GuestRequests } from './GuestRequests'
 import { FoundItem } from './LostFound'
-import { Alert, big, Done, Flags, Skeleton, useLoad, type RoomFlags } from './ui'
+import { Alert, big, DAMAGE_ITEMS, Done, Flags, Skeleton, useAction, useLoad, type RoomFlags } from './ui'
+import { fold } from './LostFound'
 
 type Task = RoomFlags & {
   id: string
@@ -43,7 +45,7 @@ function MyRooms({ onOpen }: { onOpen: (id: string) => void }) {
   const { data, error } = useLoad<Task[]>('/tasks/mine')
   const done = useLoad<{ done: number }>('/tasks/mine/done').data?.done
   const card = (r: Task, next: boolean) => (
-    <button className={`card flex w-full flex-col items-start gap-1 text-left active:scale-[0.98] ${next ? 'border-2 border-brand-500 bg-brand-50/60 ring-4 ring-brand-100' : ''}`}
+    <button className={`card flex w-full flex-col items-start gap-1 border-l-8 text-left active:scale-[0.98] ${r.cleaning_type === 'departure' ? 'border-l-amber-600' : 'border-l-emerald-700'} ${next ? 'bg-brand-50/60 ring-4 ring-brand-300' : ''}`}
             onClick={() => onOpen(r.id)}>
       <span className="text-2xl font-extrabold text-stone-900">{t('room', { number: r.number })}</span>
       <span>{t(`types.${r.cleaning_type}`)}{r.status === 'cleaning' && <> · <b className="rounded-full bg-amber-100 px-2 text-amber-900">{t('cleaner.inProgress')}</b></>}</span>
@@ -175,6 +177,7 @@ function Room({ id, onBack }: { id: string; onBack: (msg: string) => void }) {
                   aria-disabled={busy} onClick={act}>
             {cleaning ? t('cleaner.finish') : t('cleaner.start')}
           </button>
+          <DamageReport roomId={data.room_id} number={data.number} />
           {['occupied', 'due_out'].includes(data.occupancy) && <section className="card space-y-2" aria-labelledby="guest-no">
             <h3 id="guest-no" className="text-lg font-bold">{t('cleaner.guest')}</h3>
             <p className="text-stone-700">{t('cleaner.guestHint')}</p>
@@ -184,6 +187,7 @@ function Room({ id, onBack }: { id: string; onBack: (msg: string) => void }) {
             </div>
           </section>}
           <FoundItem roomId={data.room_id} />
+          <LinenCollect roomId={data.room_id} number={data.number} />
         </>
       )}
     </section>
@@ -238,5 +242,77 @@ function Photos({ id, cleaning, saved, onSent }: { id: string; cleaning: boolean
         })}
       </ul>
     </fieldset>
+  )
+}
+
+/** Report damage on this room. Picks the damage type and whether it blocks the room.
+ *  POSTs to /rooms/{id}/damage; the worker turns Ready away if it blocks (agent #4, R4). */
+function DamageReport({ roomId, number }: { roomId: string; number: string }) {
+  const { t } = useTranslation()
+  const [open, setOpen] = useState(false)
+  const [item, setItem] = useState<(typeof DAMAGE_ITEMS)[number]>(DAMAGE_ITEMS[0])
+  const [blocks, setBlocks] = useState(true)
+  const act = useAction()
+
+  const send = () =>
+    act.run(async () => {
+      await api(`/rooms/${roomId}/damage`, { item, blocks_room: blocks })
+      setOpen(false)
+      return t('damage.sent', { number, item: t(`repairs.items.${item}`) })
+    })
+
+  return (<>
+    {/* Outside the fold: the card closes after sending, and the answer must still be seen. */}
+    <Done text={act.msg} />
+    <details className="card space-y-3" open={open} onToggle={(e) => setOpen(e.currentTarget.open)}>
+      <summary className={fold}><span aria-hidden>🔧</span> {t('damage.title')}</summary>
+      <Alert text={act.err} />
+      <p className="text-stone-700">{t('damage.note')}</p>
+      <label className="flex items-center gap-2">
+        <input type="checkbox" checked={blocks} onChange={(e) => setBlocks(e.target.checked)} className="h-6 w-6 accent-emerald-600" />
+        <span>{t('damage.blocks')}</span>
+      </label>
+      <div className="grid grid-cols-2 gap-2">
+        {DAMAGE_ITEMS.map((i) => (
+          <button key={i} className={`btn ${item === i ? 'btn-go' : 'btn-ghost'} min-h-12`} aria-pressed={item === i} onClick={() => setItem(i)}>
+            {t(`repairs.items.${i}`)}
+          </button>
+        ))}
+      </div>
+      <button className={`${big} btn-primary w-full`} aria-disabled={act.busy} onClick={send}>{t('damage.send')}</button>
+    </details>
+  </>)
+}
+
+/** A cleaner reports dirty linen collected from this room while cleaning. */
+function LinenCollect({ roomId, number }: { roomId: string; number: string }) {
+  const { t } = useTranslation()
+  const [item, setItem] = useState(LINEN_TYPES[0])
+  const [qty, setQty] = useState('1')
+  const box = useRef<HTMLInputElement>(null)
+  const act = useAction()
+
+  const send = () =>
+    box.current!.reportValidity() && act.run(async () => {
+      await api('/linens/collect-dirty', { linen_type: item, qty: Number(qty), room_id: roomId })
+      setQty('1')
+      return t('linen.collected', { number, n: qty, item: t(`linen.items.${item}`) })
+    })
+
+  return (
+    <details className="card space-y-3">
+      <summary className={fold}><span aria-hidden>🧺</span> {t('linen.collectDirty')}</summary>
+      <Done text={act.msg} />
+      <Alert text={act.err} />
+      <label className="block">{t('linen.item')}
+        <select className="field" value={item} onChange={(e) => setItem(e.target.value)}>
+          {LINEN_TYPES.map((x) => <option key={x} value={x}>{t(`linen.items.${x}`)}</option>)}
+        </select>
+      </label>
+      <label className="block">{t('linen.qty')}
+        <input ref={box} required className="field" type="number" min="1" max="200" value={qty} onChange={(e) => setQty(e.target.value)} />
+      </label>
+      <button className={`${big} btn-primary w-full`} aria-disabled={act.busy} onClick={send}>{t('linen.collect')}</button>
+    </details>
   )
 }

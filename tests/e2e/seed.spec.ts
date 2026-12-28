@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import { expect, test } from '@playwright/test'
-import { find, hotels, logIn, logins, noSeriousAxe } from './helpers'
+import { find, hotels, logIn, logins, noSeriousAxe, openSection } from './helpers'
 
 // P1-T12: log in as each of the 6 roles on the real app with the real seed (D-017), at desktop and phone size.
 const ROLES = [
@@ -51,6 +51,7 @@ test('a phone set to hotel A shows hotel A names only', async ({ page }) => {
 
 test('a manager can turn this browser into a staff phone', async ({ page }) => {
   await logIn(page, 'Manager A')
+  await openSection(page, 'All rooms')
   await page.getByRole('button', { name: 'Switch to staff PIN login' }).click()
   await expect(page.getByRole('heading', { name: 'Who are you?' })).toBeFocused()
   await expect(page.getByRole('list').getByRole('button', { name: 'Cleaner A1' })).toBeVisible()

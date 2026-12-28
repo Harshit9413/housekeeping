@@ -53,6 +53,7 @@ def test_add_users_shows_the_secret_once_and_they_can_log_in(hotel):  # noqa: F8
     mail = f"fd-{uuid.uuid4().hex[:8]}@example.test"
     assert ad.post(f"{A}/users", json={"display_name": "New desk", "role": "front_desk"}).json()["code"] == "BAD_INPUT"
     assert ad.post(f"{A}/users", json={"display_name": "New cleaner", "role": "staff", "email": mail}).json()["code"] == "BAD_INPUT"
+    assert ad.post(f"{A}/users", json={"display_name": "a\x00b", "role": "staff"}).json()["code"] == "BAD_INPUT"
     web = ad.post(f"{A}/users", json={"display_name": "New desk", "role": "front_desk", "email": mail}).json()
     assert client().post("/api/v1/auth/login", json={"email": mail, "password": web["secret"]}).status_code == 200
     assert ad.post(f"{A}/users", json={"display_name": "Copy", "role": "manager", "email": mail}).json()["code"] == "EMAIL_TAKEN"
@@ -94,14 +95,18 @@ def test_rooms(hotel):  # noqa: F811
     r = ad.post(f"{A}/rooms", json={"number": " 301 ", "floor": 3}).json()
     assert (r["number"], r["room_type"]) == ("301", "standard")
     assert ad.post(f"{A}/rooms", json={"number": "301", "floor": 3}).json()["code"] == "ROOM_NUMBER_TAKEN"
-    assert ad.post(f"{A}/rooms", json={"number": "", "floor": 3}).status_code == 400
+    good = {"number": "304", "floor": 3, "room_type": "standard"}
+    for bad in ({"number": ""}, {"number": "ugy"}, {"number": "30a"}, {"number": "0"}, {"number": "1000"}, {"number": "-1"},
+                {"floor": 26}, {"floor": -1}, {"room_type": "suite"}, {"room_type": ""}):  # fmt: skip
+        assert ad.post(f"{A}/rooms", json=good | bad).status_code == 400, bad
+        assert ad.post(f"{A}/rooms/{r['id']}", json=good | bad).status_code == 400, bad
     ad.post(f"{A}/rooms", json={"number": "302", "floor": 3})
     assert ad.post(f"{A}/rooms/{r['id']}", json={"number": "302", "floor": 3}).json()["code"] == "ROOM_NUMBER_TAKEN"
-    assert ad.post(f"{A}/rooms/{r['id']}", json={"number": "303", "floor": 3, "room_type": "suite"}).status_code == 200
+    assert ad.post(f"{A}/rooms/{r['id']}", json={"number": "999", "floor": 25, "room_type": "deluxe"}).status_code == 200
     assert ad.post(f"{A}/rooms/{uuid.uuid4()}", json={"number": "9", "floor": 0}).status_code == 404
     rooms = ad.get(f"{A}/rooms").json()
     assert [(x["number"], x["room_type"], x["occupancy"], x["condition"]) for x in rooms] == [
-        ("302", "standard", "vacant", "dirty"), ("303", "suite", "vacant", "dirty")]  # fmt: skip
+        ("302", "standard", "vacant", "dirty"), ("999", "deluxe", "vacant", "dirty")]  # fmt: skip
     assert [a[0] for a in audits(hotel["id"], "rooms")] == ["room_added", "room_added", "room_changed"]
     # another hotel's admin cannot see or change this hotel's rooms or users (hotel wall)
     other = other_admin()

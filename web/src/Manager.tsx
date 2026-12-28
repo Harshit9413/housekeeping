@@ -2,9 +2,11 @@ import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { api, errorKey } from './api'
 import DailyReport from './DailyReport'
+import Linen from './Linen'
 import LostFound from './LostFound'
+import Overview from './Overview'
 import { GuestRequests, OpenRepairs } from './GuestRequests'
-import { Alert, CHIP, Done, FlagOff, Flags, isReady, RoomBoard, Skeleton, TONE, topBar, useLoad, usePending, type RoomFlags } from './ui'
+import { Alert, CHIP, Done, FlagOff, Flags, isReady, RoomBoard, Sections, Skeleton, TONE, useLoad, usePending, type RoomFlags } from './ui'
 
 type Row = RoomFlags & {
   id: string
@@ -20,6 +22,9 @@ type Row = RoomFlags & {
 export default function Manager() {
   const { t } = useTranslation()
   const { data, error, load } = useLoad<{ rooms: Row[]; counts: Record<string, number> }>('/rooms')
+  const { data: requests } = useLoad<unknown[]>('/guest-requests')
+  const { data: repairs } = useLoad<unknown[]>('/repairs')
+  const { data: fixed } = useLoad<unknown[]>('/repairs/fixed')
   const sent = usePending(data?.rooms.filter((r) => r.occupancy !== 'vacant').map((r) => r.id))
   const [msg, setMsg] = useState('')
   const [err, setErr] = useState('')
@@ -44,13 +49,7 @@ export default function Manager() {
 
   const arrivals = data?.rooms.filter((r) => r.occupancy === 'arrival_today') ?? []
   const ready = arrivals.filter(isReady).length
-  return (
-    <>
-    <div className={topBar}>
-    <DailyReport />
-    <LostFound role="manager" />
-    </div>
-    <div className="mb-10 space-y-8"><GuestRequests /><OpenRepairs canClose /></div>
+  const rooms = (
     <section className="space-y-4">
       <div className="flex flex-wrap items-end justify-between gap-2">
         <h2 className="heading text-2xl font-extrabold">{t('rooms.title')}</h2>
@@ -82,6 +81,14 @@ export default function Manager() {
         </li>
       )} />}
     </section>
-    </>
   )
+  return <Sections list={[
+    { key: 'home', title: t('dash.title'), body: (go) => <Overview data={data} error={error} go={go} /> },
+    { key: 'rooms', title: t('rooms.title'), body: rooms },
+    { key: 'requests', title: t('guestRequests.title'), count: requests?.length, body: <GuestRequests page /> },
+    { key: 'repairs', title: t('repairs.title'), count: repairs ? repairs.length + (fixed?.length ?? 0) : undefined, body: <OpenRepairs manage /> },
+    { key: 'linen', title: t('linen.title'), body: <Linen /> },
+    { key: 'lost', title: t('lost.title'), body: <LostFound role="manager" /> },
+    { key: 'report', title: t('report.title'), body: <DailyReport /> },
+  ]} />
 }

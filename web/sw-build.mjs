@@ -4,9 +4,10 @@ import { createHash } from 'node:crypto'
 import { readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs'
 
 const hash = createHash('sha256')
+// The guest website's photos stay out: staff phones never need them offline.
 const files = []
 for (const f of readdirSync('out', { recursive: true }).sort()) {
-  if (f === 'sw.js' || !statSync(`out/${f}`).isFile()) continue
+  if (f === 'sw.js' || /^hotel\/.*\.jpg$/.test(f) || !statSync(`out/${f}`).isFile()) continue
   hash.update(f).update(readFileSync(`out/${f}`))
   files.push('/' + f.replace(/(^|\/)index\.html$/, '$1')) // out/index.html is served at /
 }

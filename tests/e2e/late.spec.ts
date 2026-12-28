@@ -22,20 +22,20 @@ test('front desk sets a guest arrival time and sees the room is late', async ({ 
   const time = new Date(Date.now() + 10 * 60_000).toLocaleTimeString('en-GB', { timeZone: 'Asia/Kolkata', hour: '2-digit', minute: '2-digit' })
 
   await logIn(page, 'Front Desk A')
-  await card.first().getByText('Set guest arrival time').click()  // the time box is folded away
-  await card.first().getByLabel(`Guest arrives at, room ${n}`).fill(time)
-  await card.first().getByRole('button', { name: `Save time, guest arrival for room ${n}` }).click()
+  await card.locator('summary').click()  // the time box is folded away
+  await card.getByLabel(`Guest arrives at, room ${n}`).fill(time)
+  await card.getByRole('button', { name: `Save time, guest arrival for room ${n}` }).click()
   await expect(said(page)).toHaveText(`✓ Room ${n}: guest at ${time} saved. The board updates in a few seconds.`)
 
-  // Not ready and the guest comes in 10 minutes: "Late", and the room joins "Arrivals waiting" (so two cards).
-  await expect(card).toHaveCount(2, { timeout: 15_000 })
-  await expect(card.first()).toContainText(`Guest at ${time}`)
-  await expect(card.first()).toContainText("Late: won't be ready in time")
+  // Not ready and the guest comes in 10 minutes: "Late", and the room moves up to "Arrivals waiting" (one card, not two).
+  await expect(card).toContainText(`Guest at ${time}`, { timeout: 15_000 })
+  await expect(card).toHaveCount(1)
+  await expect(card).toContainText("Late: won't be ready in time")
   await shot(page, info, '1-late')
 
-  await card.first().getByText('Set guest arrival time').click()  // the time box is folded away
-  await card.first().getByRole('button', { name: `Clear arrival time, room ${n}` }).click()
+  await card.locator('summary').click()  // the time box is folded away
+  await card.getByRole('button', { name: `Clear arrival time, room ${n}` }).click()
   await expect(said(page)).toHaveText(`✓ Room ${n}: arrival time cleared.`)
-  await expect(card).toHaveCount(1, { timeout: 15_000 })
-  await expect(card).not.toContainText('Guest at')
+  await expect(card).not.toContainText('Guest at', { timeout: 15_000 })
+  await expect(card).toHaveCount(1)
 })

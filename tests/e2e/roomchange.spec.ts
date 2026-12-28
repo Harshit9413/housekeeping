@@ -1,5 +1,5 @@
 import { expect, test, type Page, type TestInfo } from '@playwright/test'
-import { logIn, noSeriousAxe } from './helpers'
+import { logIn, noSeriousAxe, openSection } from './helpers'
 
 // Step 3: the supervisor changes one room on the real app, real database and real worker, at desktop and phone size.
 // Out of order → Back in service (Dirty, a cleaning task). No choice can make a room Clean, Inspected or Ready.
@@ -22,6 +22,7 @@ test('supervisor puts a room out of order and back in service', async ({ page },
   const go = page.getByRole('button', { name: `Change room ${n}` })
 
   await logIn(page, 'Supervisor A')
+  await openSection(page, 'Change a room')
   await expect(page.getByRole('heading', { name: 'Change a room' })).toBeVisible()
   await expect(row).toContainText('Clean')
   // Only safe choices: never Clean, Inspected or Ready.

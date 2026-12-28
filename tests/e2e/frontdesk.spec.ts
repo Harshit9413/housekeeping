@@ -1,5 +1,5 @@
 import { expect, test, type Page, type TestInfo } from '@playwright/test'
-import { logIn, noSeriousAxe } from './helpers'
+import { logIn, noSeriousAxe, openSection } from './helpers'
 
 // Front desk on the real app, real database and real worker, at desktop and phone size.
 // Manager presses "Guest checked out" → the agents give the room to a cleaner → the front desk sees the room's state
@@ -22,6 +22,7 @@ test('front desk sees the room board and rushes a room', async ({ page }, info) 
 
   // 1. Manager: guest checked out, the worker gives the room to a cleaner.
   await logIn(page, 'Manager A')
+  await openSection(page, 'All rooms')
   await card.getByRole('button', { name: `Guest checked out, room ${room.number}` }).click()
   await expect(card).toContainText(/Given to a cleaner · Cleaner A\d+/, { timeout: 15_000 })
   await page.getByRole('button', { name: 'Log out' }).click()
@@ -40,6 +41,16 @@ test('front desk sees the room board and rushes a room', async ({ page }, info) 
   // A room with no open task has nothing to rush.
   await expect(page.getByRole('listitem').filter({ has: page.getByText('Room 103', { exact: true }) }).getByRole('button', { name: /Rush/ })).toHaveCount(0)
   await shot(page, info, '1-board')
+
+  // Search keeps only the matching room; a quiet room opens its arrival time box from the bell.
+  const search = page.getByLabel('Find a room number')
+  await search.fill('103')
+  await expect(card).toHaveCount(0)
+  const quiet = page.getByRole('listitem').filter({ has: page.getByText('Room 103', { exact: true }) })
+  await quiet.locator('summary').click()
+  await expect(quiet.getByLabel('Guest arrives at, room 103', { exact: true })).toBeVisible()
+  await search.fill('')
+  await expect(card).toBeVisible()
 
   // 3. Rush it: the reason is a pick list (no guest data). The room moves up and shows "Rushed".
   await page.getByLabel('Reason for a rush').selectOption({ label: room.reason })

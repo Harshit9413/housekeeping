@@ -128,7 +128,7 @@ def test_something_broken_is_a_repair(h):
     assert [(r["number"], r["item"], r["blocks_room"]) for r in fixer(h).get(f"{API}/repairs").json()] == [("101", "other", False)]
     assert ask(tok, "something_broken").json()["code"] == "ALREADY_ASKED"  # one open broken report per room
     assert damage(h["manager"], h, "101", "other", blocks_room=False).json()["code"] == "ALREADY_REPORTED"  # same repair
-    assert fixer(h).post(f"{API}/rooms/{h['101']}/repair-done").status_code == 204
+    assert login(h["manager"]).post(f"{API}/rooms/{h['101']}/repair-done").status_code == 204
     assert ask(tok, "something_broken").status_code == 201  # repaired: a new report is fine
 
 
@@ -168,6 +168,8 @@ def test_new_qr_code_and_hotel_walls(h):
     old = token(h, "101")
     qr = login(h["manager"]).get(f"{API}/admin/guest-qr").json()
     assert [(q["number"], q["token"]) for q in qr] == [("101", old), ("102", token(h, "102"))]
+    checkout(h, "102")  # an empty room: the admin's card says that requests are off
+    assert [q["accepting"] for q in login(h["manager"]).get(f"{API}/admin/guest-qr").json()] == [True, False]
     assert login(h["supervisor"]).get(f"{API}/admin/guest-qr").status_code == 403
     assert login(h["manager"]).post(f"{API}/admin/rooms/{h['101']}/guest-token").status_code == 403  # admin only
     assert other_admin().post(f"{API}/admin/rooms/{h['101']}/guest-token").status_code == 404
@@ -255,3 +257,24 @@ def test_green_counts_only_today_and_checkout_clears_it(h):
     with owner().connect() as c:
         assert c.execute(text("SELECT green_on FROM rooms WHERE id = :r"), {"r": h["102"]}).scalar() is None
     assert last_task(h, "102")[0] in ("assigned", "pending") and board(h, "supervisor")["102"]["green"] is False
+
+
+def test_guest_rooms_and_cleaner_name_only_without_logins(h, monkeypatch):
+    """The demo door: the room codes and the cleaner's name show only while logins are off, for that one hotel."""
+    tok, rooms = token(h, "101"), f"{API}/guest/rooms"
+    assert client().get(rooms).json() == []
+    assert ask(tok).json()["open"] == [{"item": "towels", "qty": 1}]
+    with owner().connect() as c:
+        email = "SELECT email FROM users WHERE id = :u"
+        ours, theirs = (c.execute(text(email), {"u": u}).scalar_one() for u in (h["manager"], other_hotel()["manager"]))
+    monkeypatch.setattr(auth, "NO_LOGIN", theirs)  # another hotel is open: ours stays closed
+    assert client().get(rooms).json() == []
+    assert "demo" not in client().post(f"{API}/guest/room", json={"token": tok}).json()
+    monkeypatch.setattr(auth, "NO_LOGIN", ours)
+    checkout(h, "102")
+    got = {r["number"]: r["token"] for r in client().get(rooms).json()}
+    assert got["101"] == tok and "102" not in got  # an empty room takes no requests
+    view = client().post(f"{API}/guest/room", json={"token": tok}).json()
+    with owner().connect() as c:
+        name = c.execute(text("SELECT display_name FROM staff WHERE id = :s"), {"s": holder(h, "101")}).scalar_one()
+    assert view["demo"] is True and view["open"] == [{"item": "towels", "qty": 1, "cleaner": name}]

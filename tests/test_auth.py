@@ -231,7 +231,35 @@ def test_inactive_user_session_stops_working(hotel):
     assert cl.get("/api/v1/auth/me").status_code == 401
 
 
-PUBLIC = {"/api/v1/health", "/api/v1/auth/login", "/api/v1/auth/pin-users", "/api/v1/auth/pin-login"}
+def test_no_login_mode_is_off_by_default(hotel):
+    cl = client()
+    assert auth.NO_LOGIN == "" and cl.get("/api/v1/auth/people").json() == []
+    assert cl.post("/api/v1/auth/pick", json={"user_id": str(hotel["manager"])}).status_code == 404
+
+
+def test_no_login_mode_opens_one_hotel_only(hotel, monkeypatch):
+    with owner().begin() as c:
+        other = add(c, "hotels", name="Other Hotel", time_zone="Asia/Kolkata")
+        stranger = add(c, "users", hotel_id=other, role_id=add(c, "roles", hotel_id=other, name="staff"), display_name="Stranger")
+        c.execute(text("UPDATE users SET is_active = false WHERE id = :i"), {"i": hotel["maintenance"]})
+    monkeypatch.setattr(auth, "NO_LOGIN", email(hotel["manager"]))
+    cl = client()
+    names = [p["display_name"] for p in cl.get("/api/v1/auth/people").json()]
+    assert names == ["Fake manager", "Fake supervisor", "Fake front_desk", "Fake admin", "Fake staff"]
+    for user_id in (stranger, hotel["maintenance"], uuid.uuid4()):
+        r = cl.post("/api/v1/auth/pick", json={"user_id": str(user_id)})
+        assert r.status_code == 404 and "set-cookie" not in r.headers
+    assert cl.post("/api/v1/auth/pick", json={"user_id": str(hotel["staff"])}).json()["role"] == "staff"
+    assert cl.get("/api/v1/auth/me").json()["user_id"] == str(hotel["staff"])
+    assert cl.get("/api/v1/admin/users").status_code == 403  # the role walls stay
+
+
+PUBLIC = {
+    "/api/v1/health", "/api/v1/auth/login", "/api/v1/auth/pin-users", "/api/v1/auth/pin-login",
+    "/api/v1/auth/people", "/api/v1/auth/pick", "/api/v1/guest/rooms",  # only answer when HK_NO_LOGIN is set
+    "/api/v1/guest/room", "/api/v1/guest/requests", "/api/v1/guest/green",  # the room's QR token is the key
+    "/api/v1/website/requests",  # POST is for visitors; the GET check is in test_website_api.py
+}  # fmt: skip
 
 
 def test_every_route_has_permission_check():
@@ -240,9 +268,11 @@ def test_every_route_has_permission_check():
     def checked(dep):
         return getattr(dep.call, "roles", None) is not None or any(checked(d) for d in dep.dependencies)
 
-    routes = [r for r in main.app.routes if isinstance(r, APIRoute) and r.path.startswith("/api/v1")]
+    # FastAPI keeps an included router as one entry: look inside it, or only /health is checked.
+    flat = [r for x in main.app.routes for r in (x.original_router.routes if hasattr(x, "original_router") else [x])]
+    routes = [r for r in flat if isinstance(r, APIRoute) and r.path.startswith("/api/v1")]
     missing = [r.path for r in routes if r.path not in PUBLIC and not checked(r.dependant)]
-    assert routes and missing == []
+    assert len(routes) > 50 and missing == []
 
 
 # Step 1 fix 1: the public sample key, or a short key, must never sign logins.
@@ -339,7 +369,13 @@ def test_five_wrong_passwords_lock_the_login_for_5_minutes(hotel):
 
 
 def test_pin_must_be_6_digits(hotel):
-    assert pin_login(client(), hotel["staff"], pin="4821").status_code == 400
+    for bad in ("4821", "٤٨٢١٥٩"):  # too short; digits, but not 0-9
+        assert pin_login(client(), hotel["staff"], pin=bad).status_code == 400
+
+
+def test_a_login_with_a_nul_character_is_bad_input():
+    for bad in ({"email": "a\x00@example.test"}, {"password": "a\x00b"}):
+        assert client().post("/api/v1/auth/login", json={"email": "a@example.test", "password": PASSWORD} | bad).status_code == 400
 
 
 def test_non_ascii_cookie_is_refused_not_a_crash():

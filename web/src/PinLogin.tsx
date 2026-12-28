@@ -114,7 +114,7 @@ export default function PinLogin({ hotel, onLogin, onEmail }: {
       {/* A real PIN field (ISS-016, WCAG 3.3.8): a keyboard can type, paste and press Enter.
           autoComplete="off" (ISS-018): a shared phone must not save one person's PIN and offer it to the next.
           inputMode="none" keeps the phone keyboard closed, so the big pad below stays the main way to type. */}
-      <form className="space-y-4" onSubmit={(e) => { e.preventDefault(); if (!busy && pin.length >= 4) submit() }}>
+      <form className="space-y-4" onSubmit={(e) => { e.preventDefault(); if (!busy && pin.length === 6) submit() }}>
         <label htmlFor="pin" className="block">{t('pin.enterPin')}</label>
         <input id="pin" ref={pinBox} type="password" inputMode="none" autoComplete="off"
                readOnly={busy} value={pin} aria-invalid={!!error} aria-describedby={error ? 'pin-error' : undefined}

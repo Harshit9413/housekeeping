@@ -1,6 +1,7 @@
 import { execFileSync } from 'node:child_process'
 import { expect, test, type Page, type TestInfo } from '@playwright/test'
-import { logIn, noSeriousAxe } from './helpers'
+import { STACK } from '../../playwright.config'
+import { logIn, noSeriousAxe, openSection } from './helpers'
 
 // AI photo check on the real app: Admin turns R2 (photos) on → the cleaner must take 5 photos before Finish →
 // agent #3 (fake AI mode: every check passes) writes its advice → the supervisor sees the photos and the AI summary, passes
@@ -12,7 +13,7 @@ const said = (page: Page) => page.getByRole('status').filter({ hasText: /\S/ })
 
 // No screen sets the hotel's AI mode in the POC (tests/test_photos.py sets it the same way).
 const aiMode = (mode: 'ai' | null) =>
-  execFileSync('docker', ['exec', 'hk-e2e-db-1', 'psql', '-q', '-U', 'hk_admin', '-d', 'housekeeping', '-c',
+  execFileSync('docker', ['exec', `${STACK}-db-1`, 'psql', '-q', '-U', 'hk_admin', '-d', 'housekeeping', '-c',
     `UPDATE hotels SET inspection_mode = ${mode ? `'${mode}'` : 'NULL'} WHERE name = 'Demo Hotel A'`])
 
 async function shot(page: Page, info: TestInfo, name: string) {
@@ -46,6 +47,7 @@ test('photos: cleaner takes 5 photos → supervisor sees them and the AI summary
   try {
     // 1. Manager: checkout → agent #1 gives the room to a cleaner.
     await logIn(page, 'Manager A')
+    await openSection(page, 'All rooms')
     await card.getByRole('button', { name: `Guest checked out, room ${number}` }).click()
     await expect(card).toContainText(/Given to a cleaner · Cleaner A\d+/, { timeout: 15_000 })
     const cleaner = (await card.textContent())!.match(/Cleaner A\d+/)![0]
@@ -83,6 +85,7 @@ test('photos: cleaner takes 5 photos → supervisor sees them and the AI summary
 
     // 3. Supervisor: 5 photos, then agent #3's advice (the list refreshes every 10 s); Pass.
     await logIn(page, 'Supervisor A')
+    await openSection(page, 'Rooms to inspect')
     // the inspection card (the page also has a room board with the same room)
     const row = page.getByRole('listitem').filter({ has: page.getByText(`Room ${number}`, { exact: true }) }).filter({ hasText: 'Cleaned by' })
     await expect(row.getByRole('img')).toHaveCount(5, { timeout: 15_000 })
@@ -98,6 +101,7 @@ test('photos: cleaner takes 5 photos → supervisor sees them and the AI summary
 
     // 4. Manager: with R2 on, the photos count, so agent #4 makes the room Ready.
     await logIn(page, 'Manager A')
+    await openSection(page, 'All rooms')
     await expect(card).toContainText('Vacant · Inspected', { timeout: 15_000 })
     await expect(card).toContainText(`Ready · ${cleaner}`)
     await logOut(page)

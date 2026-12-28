@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
+import { createPortal } from 'react-dom'
 import { useTranslation } from 'react-i18next'
 import { api, errorKey } from './api'
+import Scene, { Skyline, type SceneName } from './Scene'
 
 export const FLAGS = ['vip', 'early_arrival', 'late_checkout', 'dnd', 'refused_service', 'make_up_room', 'green'] as const
 export type RoomFlags = Partial<Record<(typeof FLAGS)[number], boolean>>
@@ -50,7 +52,7 @@ export function FlagOff({ room, done }: { room: RoomFlags & { id: string; number
 const hm = (iso: string) => new Date(iso).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })
 
 /** Front desk: the time the guest arrives today. The server says "late"; the worker saves the time in a few seconds. */
-export function Arrival({ room, done }: { room: { id: string; number: string; arrival_at?: string | null; late?: boolean }; done: (msg: string, err: string) => void }) {
+export function Arrival({ room, done, small = false }: { small?: boolean; room: { id: string; number: string; arrival_at?: string | null; late?: boolean }; done: (msg: string, err: string) => void }) {
   const { t } = useTranslation()
   const [at, setAt] = useState('')
   const [busy, setBusy] = useState(false)
@@ -77,7 +79,8 @@ export function Arrival({ room, done }: { room: { id: string; number: string; ar
       )}
       {/* folded by default: 50 open time boxes made the phone board far too long */}
       <details>
-        <summary className="btn btn-ghost btn-sm w-fit list-none [&::-webkit-details-marker]:hidden"><span aria-hidden>🛎</span> {t('arrival.open')}</summary>
+        <summary className={`btn btn-ghost btn-sm list-none [&::-webkit-details-marker]:hidden ${small ? 'absolute top-2 right-2 w-12' : 'w-full'}`} title={small ? t('arrival.open') : undefined}>
+          <Icon name="requests" className="size-5" />{small ? <span className="sr-only">{t('arrival.open')}</span> : t('arrival.open')}</summary>
         <div className="mt-2 flex flex-wrap items-end gap-2">
         <label className="min-w-32 flex-1 text-sm font-semibold text-stone-700">
           {t('arrival.label')}
@@ -207,15 +210,18 @@ export function useAction() {
   const [msg, setMsg] = useState('')
   const [err, setErr] = useState('')
   const [busy, setBusy] = useState(false)
+  /** true = it worked. */
   async function run(fn: () => Promise<string>) {
-    if (busy) return
+    if (busy) return false
     setBusy(true)
     setErr('')
     setMsg('')
     try {
       setMsg(await fn())
+      return true
     } catch (e) {
       setErr(errorKey(e))
+      return false
     } finally {
       setBusy(false)
     }
@@ -224,5 +230,130 @@ export function useAction() {
 }
 
 export const big = 'btn'
-/** The closed headings at the top of a page (Daily report, Lost and found) sit side by side; an opened one takes the full width. */
-export const topBar = 'mb-10 flex flex-wrap items-start gap-x-8 border-b border-stone-200 pb-6'
+
+/** Line icons for the side menu and the dashboards. */
+const LINES: Record<string, string> = {
+  home: 'M4 4h7v7H4z M13 4h7v4h-7z M13 11h7v9h-7z M4 14h7v6H4z',
+  board: 'M4 4h6v6H4z M14 4h6v6h-6z M4 14h6v6H4z M14 14h6v6h-6z',
+  assign: 'M9 11a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7z M2.5 20a6.5 6.5 0 0 1 13 0 M19 8v6 M16 11h6',
+  inspect: 'M9 4h6v3H9z M9 5H5v16h14V5h-4 M8.5 14l2.5 2.5 4.5-5',
+  rooms: 'M3 19v-8 M3 16h18v3 M21 16v-2a4 4 0 0 0-4-4h-7v6 M6.5 13a1.5 1.5 0 1 0 0-3 1.5 1.5 0 0 0 0 3z',
+  change: 'M4 9h13l-3-3 M20 15H7l3 3',
+  requests: 'M6 16V11a6 6 0 0 1 12 0v5l2 2H4z M10 21h4',
+  repairs: 'M14.5 6.5a4 4 0 0 1 5-1.5l-2.5 2.5 1.5 2L21 7a4 4 0 0 1-5.5 5L8 19.5a2 2 0 0 1-3-3L12.5 9a4 4 0 0 1 2-2.5z',
+  linen: 'M4 9h16l-1.5 11h-13z M8 9l3-6 M16 9l-3-6 M9 13v4 M12 13v4 M15 13v4',
+  lost: 'M10.5 17a6.5 6.5 0 1 0 0-13 6.5 6.5 0 0 0 0 13z M15.5 15.5L21 21',
+  report: 'M4 20h16 M7 20v-7 M12 20V5 M17 20V10',
+  in: 'M11 4h8v16h-8 M3 12h11 M10 8l4 4-4 4',
+  out: 'M13 4H5v16h8 M10 12h11 M17 8l4 4-4 4',
+  website: 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18z M3 12h18 M12 3c3 3 3 15 0 18 M12 3c-3 3-3 15 0 18',
+  minibar: 'M10 3h4v5l2 3v10H8V11l2-3z M8 14h8',
+  clock: 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18z M12 7v5l3 2',
+  alert: 'M12 4L2.5 20h19z M12 10v4 M12 17v.5',
+}
+export function Icon({ name, className = 'size-6' }: { name: string; className?: string }) {
+  return (
+    <svg viewBox="0 0 24 24" className={`${className} shrink-0`} fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+      <path d={LINES[name]} />
+    </svg>
+  )
+}
+
+/** Same list as DAMAGE_ITEMS in db/models.py: what a cleaner or a manager can report as broken. */
+export const DAMAGE_ITEMS = ['leak', 'light', 'smashed', 'broken_furniture', 'electrical', 'bathroom_fixture', 'window_or_door', 'appliance', 'stain_or_tear', 'other'] as const
+
+/** Colour banner on top of a page: title, one line of help and a small moving hotel drawing. */
+export function Stage({ scene, tint, className = '', sceneClass = '', children }: { scene: SceneName; tint: string; className?: string; sceneClass?: string; children: ReactNode }) {
+  return (
+    <div className={`stage bg-linear-to-br ${tint} ${className}`}>
+      <span className="moon" aria-hidden />
+      <Skyline />
+      <Scene name={scene} className={`stage-scene ${sceneClass}`} />
+      {children}
+    </div>
+  )
+}
+
+export function Hero({ id, title, text, scene, tint }: { id: string; title: string; text: string; scene: SceneName; tint: string }) {
+  return (
+    <Stage scene={scene} tint={tint} className="stage-hero">
+      <div className="max-w-2xl p-5 sm:p-8">
+        <h2 id={id} className="title text-3xl text-white sm:text-5xl">{title}</h2>
+        <p className="mt-2 max-w-xl text-balance text-white sm:text-lg">{text}</p>
+      </div>
+    </Stage>
+  )
+}
+
+/** A row of big numbers. n is undefined while loading. */
+export function Stats({ cards }: { cards: { key: string; icon: string; label: string; n?: number; tint: string }[] }) {
+  return (
+    <div className="stagger grid grid-cols-2 gap-3 lg:grid-cols-4 lg:gap-4">
+      {cards.map((c) => (
+        <div key={c.key} data-stat={c.key} className="card flex flex-col gap-2 p-4 sm:flex-row sm:items-center sm:gap-4 sm:p-5">
+          <span className={`grid size-12 shrink-0 place-items-center rounded-xl ${c.tint}`}><Icon name={c.icon} /></span>
+          <div className="min-w-0">
+            <p className="text-xs font-bold tracking-wide text-slate-600 uppercase">{c.label}</p>
+            <p className="font-display overflow-hidden text-3xl font-extrabold text-slate-900"><span key={c.n} className="roll">{c.n ?? '–'}</span></p>
+          </div>
+        </div>
+      ))}
+    </div>
+  )
+}
+export const TINT = { good: 'bg-emerald-100 text-emerald-800', warn: 'bg-orange-100 text-orange-800', info: 'bg-sky-100 text-sky-800', bad: 'bg-rose-100 text-rose-800' }
+
+/** Nothing to show: a drawing, one clear sentence and what will appear here. */
+export function Empty({ scene, title, text }: { scene: SceneName; title: string; text: string }) {
+  return (
+    <div className="card flex flex-col items-center gap-2 p-6 text-center">
+      <Scene name={scene} className="w-full max-w-sm rounded-xl bg-linear-to-b from-slate-950 to-indigo-900" />
+      <p className="mt-2 text-lg font-bold text-slate-900">{title}</p>
+      <p className="max-w-lg text-slate-700">{text}</p>
+    </div>
+  )
+}
+
+/** One simple step per room for the dashboards. "ready" only when the server says so (isReady). */
+export const STAGES = ['dirty', 'progress', 'clean', 'ready', 'out'] as const
+export type Stage = (typeof STAGES)[number]
+export const stage = (r: { task_status: string | null; condition: string }): Stage =>
+  r.condition.startsWith('out_of') ? 'out'
+    : isReady(r) ? 'ready'
+      : r.task_status === 'cleaning' ? 'progress'
+        : ['clean', 'inspected'].includes(r.condition) ? 'clean' : 'dirty'
+export const STAGE_BG: Record<Stage, string> = { dirty: 'bg-rose-700', progress: 'bg-amber-700', clean: 'bg-sky-700', ready: 'bg-emerald-700', out: 'bg-stone-600' }
+export const STAGE_ICON: Record<Stage, string> = { dirty: '🧹', progress: '🫧', clean: '✨', ready: '✅', out: '🔧' }
+
+// "Asha Rao" -> AR; a numbered name ("Cleaner A1") -> A1, so two people never look the same.
+export const initials = (name: string) => {
+  const words = name.trim().split(/\s+/)
+  const last = words[words.length - 1]
+  return (/\d/.test(last) ? last.slice(0, 3) : words.map((w) => w[0]).join('').slice(0, 2)).toUpperCase()
+}
+
+type Go = (key: string) => void
+/** A page split into sections: the side menu (on a phone: a grid on top), and one open section at a time (the first one at the start).
+ *  `count`: open things waiting in a section that is not on screen, so nothing is missed.
+ *  The menu is drawn into App's #side box, outside <main>: main is animated, and "fixed" does not work inside it. */
+export function Sections({ list, light = false }: { list: { key: string; title: string; count?: number; body: ReactNode | ((go: Go) => ReactNode) }[]; light?: boolean }) {
+  const { t } = useTranslation()
+  const [open, setOpen] = useState(list[0].key)
+  const go: Go = (key) => { setOpen(key); window.scrollTo(0, 0) }
+  const body = list.find((s) => s.key === open)?.body
+  const side = document.getElementById('side')
+  return (
+    <>
+      {side && createPortal(
+        <nav aria-label={t('sections')} className={`side ${light ? 'side-light' : ''}`}>
+          {list.map((s) => (
+            <button key={s.key} aria-pressed={open === s.key} onClick={() => go(s.key)}>
+              <Icon name={s.key} /><span>{s.title}</span>
+              {!!s.count && <b>{s.count}</b>}
+            </button>
+          ))}
+        </nav>, side)}
+      {typeof body === 'function' ? body(go) : body}
+    </>
+  )
+}

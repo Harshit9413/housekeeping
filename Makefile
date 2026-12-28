@@ -16,7 +16,8 @@ check:
 
 # Browser tests: own throwaway stack on port 5174 (D-017). Needs `npm ci` and `npx playwright install chromium` once.
 e2e:
-	flock /tmp/hk-e2e.lock npx playwright test # one run at a time: every run uses the same hk-e2e stack
+	@# desktop and phone at the same time, each on its own throwaway stack; one run at a time
+	flock /tmp/hk-e2e.lock sh -c 'HK_E2E_PORT=5174 npx playwright test --project=desktop & a=$$!; HK_E2E_PORT=5175 npx playwright test --project=phone & b=$$!; wait $$a; x=$$?; wait $$b; y=$$?; [ $$x = 0 ] && [ $$y = 0 ]'
 
 seed:
 	docker compose run --rm --build migrate sh -c "alembic upgrade head && python -m db.seed"

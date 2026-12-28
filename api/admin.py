@@ -26,7 +26,7 @@ from db.seed import CREDITS, PEOPLE, SHIFT_DAYS
 router = APIRouter(prefix="/api/v1/admin")
 ADMIN = Depends(require("admin"))
 ZONES = available_timezones()
-Text = lambda n: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=n)]  # noqa: E731
+Text = lambda n: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=n, pattern=r"^[^\x00-\x1f\x7f]*$")]  # noqa: E731
 Days = Annotated[int, Field(ge=1, le=3650)]
 
 
@@ -41,7 +41,7 @@ class HotelIn(BaseModel):
 class NewUser(BaseModel):
     display_name: Text(80)
     role: Literal[WEB_ROLES + PHONE_ROLES]
-    email: str | None = Field(None, max_length=254, pattern=r"^[^@\s]+@[^@\s]+\.[^@\s]+$")  # web roles only
+    email: str | None = Field(None, max_length=254, pattern=r"^[^@\s\x00]+@[^@\s\x00]+\.[^@\s\x00]+$")  # web roles only
 
 
 class UserChange(BaseModel):
@@ -50,9 +50,9 @@ class UserChange(BaseModel):
 
 
 class RoomIn(BaseModel):
-    number: Text(10)
-    floor: int = Field(ge=0, le=200)
-    room_type: Text(40) = "standard"
+    number: Annotated[str, StringConstraints(strip_whitespace=True, pattern=r"^[1-9][0-9]{0,2}$")]  # 1 to 999
+    floor: int = Field(ge=0, le=25)
+    room_type: Literal["standard", "regular", "deluxe"] = "standard"  # same names as api/website.py
 
 
 class RulesIn(BaseModel):
@@ -149,6 +149,8 @@ def change_user(user_id: uuid.UUID, body: UserChange, me: Me = ADMIN) -> dict:
     if user_id == me.user_id:
         raise fail(409, "NOT_YOURSELF", "You cannot change your own account.")
     with hotel_tx(me.hotel_id) as c:
+        # Agent #1's lock: nobody gives this person a room while we list the rooms they must hand back.
+        c.execute(text("SELECT pg_advisory_xact_lock(hashtext(:k))"), {"k": f"agent:#1:{me.hotel_id}"})
         u = c.execute(text("SELECT u.display_name, r.name AS role, u.is_active FROM users u JOIN roles r ON r.id = u.role_id "
                            "WHERE u.hotel_id = :h AND u.id = :u FOR UPDATE OF u"), {"h": me.hotel_id, "u": user_id}).first()  # fmt: skip
         if u is None:
@@ -221,7 +223,7 @@ def guest_qr(me: Me = Depends(require("admin", "manager"))) -> list[dict]:
     """Each room's QR token, to print the stickers (api/guest.py). Plain text so it can be printed again."""
     with hotel_tx(me.hotel_id) as c:
         return [dict(r) for r in c.execute(text(
-            "SELECT id AS room_id, number, guest_token AS token FROM rooms WHERE hotel_id = :h "
+            "SELECT id AS room_id, number, guest_token AS token, occupancy IN ('occupied', 'due_out') AS accepting FROM rooms WHERE hotel_id = :h "
             "ORDER BY floor, length(number), number"), {"h": me.hotel_id}).mappings()]  # fmt: skip
 
 

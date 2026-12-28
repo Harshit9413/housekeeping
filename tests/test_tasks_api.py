@@ -599,8 +599,10 @@ def test_damage_takes_ready_away_and_repair_done_gives_a_new_cleaning(h):
     fix = fixer(h)
     assert [(r["number"], r["item"], r["blocks_room"]) for r in fix.get(f"{API}/repairs").json()] == [
         ("101", "broken_furniture", True), ("101", "electrical", False)]  # fmt: skip
-    assert fix.post(f"{API}/rooms/{h['101']}/repair-done").status_code == 204
-    assert fix.post(f"{API}/rooms/{h['101']}/repair-done").json()["code"] == "WRONG_STATE"  # one Done closes the room's repairs
+    assert fix.post(f"{API}/rooms/{h['101']}/repair-done").status_code == 403  # maintenance sends a photo (test_repairs_api.py)
+    boss = login(h["manager"])
+    assert boss.post(f"{API}/rooms/{h['101']}/repair-done").status_code == 204
+    assert boss.post(f"{API}/rooms/{h['101']}/repair-done").json()["code"] == "WRONG_STATE"  # one Done closes the room's repairs
     work()
     assert fix.get(f"{API}/repairs").json() == []
     assert room(h, "101").condition == "dirty"
@@ -629,7 +631,7 @@ def test_damage_refusals(h):
     assert login(other_hotel()["manager"]).get(f"{API}/repairs").json() == []  # hotel walls
     assert login(h["front_desk"]).get(f"{API}/repairs").status_code == 403
     assert cleaner(h).get(f"{API}/repairs").status_code == 403
-    assert login(h["supervisor"]).post(f"{API}/rooms/{h['102']}/repair-done").status_code == 403  # manager or maintenance
+    assert login(h["supervisor"]).post(f"{API}/rooms/{h['102']}/repair-done").status_code == 403  # manager only
     assert login(h["manager"]).post(f"{API}/rooms/{h['101']}/repair-done").json()["code"] == "WRONG_STATE"  # no repair open
     with hotel_tx(h["id"]) as c:
         assert c.execute(text("SELECT payload->>'note' FROM events_outbox WHERE event_name = 'repair_requested'")).scalars().all() == [None, None]
