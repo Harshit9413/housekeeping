@@ -1,0 +1,35 @@
+{
+  "name": "project-demo-full",
+  "format": "16:9",
+  "fps": 30,
+  "captions": true,
+  "style": { "bg": "#0c3a35", "dark": "#062421", "accent": "#D9A441", "text": "#ffffff", "muted": "#d5ece7", "font": "Noto Sans" },
+  "voice": { "engine": "kokoro", "name": "af_heart", "speed": 1.0, "lang": "en-us", "say": { "PostgreSQL": "Postgres", "CLI": "C L I" } },
+  "music": { "on": true, "loudness": -30 },
+  "scenes": [
+    {
+      "id": "intro", "type": "card",
+      "title": "REPLACE project name", "subtitle": "REPLACE one line: what it is for",
+      "lines": ["REPLACE: name and purpose.", "REPLACE: the problem people have today.", "REPLACE: how this project solves it."],
+      "points": [
+        { "title": "The problem", "text": "REPLACE", "line": 1 },
+        { "title": "The answer", "text": "REPLACE", "line": 2 }
+      ]
+    },
+    {
+      "id": "main", "type": "web", "label": "REPLACE part name",
+      "lines": ["REPLACE: what we see.", "REPLACE: what the person does, and why it helps."],
+      "zoom": [{ "line": 1, "box": [0.25, 0.25, 0.5, 0.5] }]
+    },
+    {
+      "id": "command", "type": "terminal", "label": "REPLACE part name",
+      "lines": ["REPLACE: what this command does."],
+      "commands": [{ "line": 0, "run": "REPLACE real command" }]
+    },
+    {
+      "id": "end", "type": "card",
+      "title": "REPLACE project name",
+      "lines": ["REPLACE: the outcome, and what to do next."]
+    }
+  ]
+}

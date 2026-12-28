@@ -1,0 +1,6 @@
+# big or temporary files; settings, scripts and subtitles stay in git
+audio/
+recordings/
+scenes/
+titles/
+logs/

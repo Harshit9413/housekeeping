@@ -1,0 +1,16 @@
+{
+  "name": "skill-demo",
+  "format": "16:9",
+  "web_command": "npx playwright test -c presentation/project-video/scripts/record.config.ts",
+  "scenes": [
+    { "id": "intro", "type": "card", "title": "Hotel Keeping Platform", "subtitle": "A smart control room for hotel rooms",
+      "lines": ["This is the Hotel Keeping Platform.", "It tells the team which room is ready, and which room comes next."],
+      "points": [{ "title": "One live picture", "text": "Every room, for every team", "line": 1 }] },
+    { "id": "website", "type": "web", "label": "Hotel website",
+      "lines": ["Guests start on the hotel website.", "They choose their dates, and press search.", "The booking form opens, with the dates already filled in."] },
+    { "id": "tests", "type": "terminal", "label": "Automatic tests", "cwd": "../..",
+      "lines": ["Behind the screens, automatic tests check the rules of the system."],
+      "commands": [{ "line": 0, "run": "uv run pytest --collect-only -q 2>/dev/null | tail -1", "show": "uv run pytest --collect-only -q | tail -1", "timeout": 60 }] },
+    { "id": "end", "type": "card", "title": "Thank you for watching", "lines": ["Thank you for watching."] }
+  ]
+}
