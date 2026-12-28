@@ -853,6 +853,17 @@
     "deluxeText": "Treat yourself to *pure luxury* with a *private lounge*, *wide views* and a *grand king bed*. The bathroom feels like a *private spa*.",
     "deluxeAlt": "Large hotel suite with a sofa and a wide window",
     "bookNow": "Book Now",
+    "found": {
+      "title": "Rooms for your dates",
+      "none": "No free room for these dates",
+      "free": "Free",
+      "full": "Not free",
+      "bookThis": "Book Now for these dates: {{room}}",
+      "mixText": "No single room type has enough rooms, but a mix of types does.",
+      "mix": "Book a Mix",
+      "noneText": "Try other dates, or ask the front desk. They will answer by email.",
+      "askDesk": "Ask the Front Desk"
+    },
     "bookThis": "Book Now: {{room}}",
     "spaTitle": "Our Luxury SPA",
     "spaText": "Leave the busy world at the door. Our spa is a calm corner of the hotel, made for rest and renewal. Choose a massage, a warm sauna or a treatment planned just for you. Our therapists use fine natural oils and gentle, proven methods. Whether you want deep rest, glowing skin or one quiet hour, this is the place for it.",

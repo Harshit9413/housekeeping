@@ -53,6 +53,16 @@
 .search > button:active { scale: 0.96; }
 .page .search :focus-visible { outline-color: var(--teal); box-shadow: none; }
 
+/* What the search found */
+.found { width: fit-content; min-width: min(560px, calc(100% - 2rem)); max-width: calc(100% - 2rem); margin: 1.2rem auto 0; padding: 1.4rem 1.6rem; border-radius: 20px; background: #fff; text-align: center; box-shadow: 0 12px 30px rgb(50 33 15 / 0.35); }
+.page p.found { margin: 1.2rem auto 0; }
+.found h2 { font-size: 1.6rem; }
+.found li { display: grid; grid-template-columns: 1fr auto 8.5rem; align-items: center; gap: 1rem; min-height: 64px; text-align: left; }
+.found li + li { border-top: 1px solid #d9cdbd; }
+.found ul { margin-top: 0.6rem; }
+.found p { margin: 0.6rem 0 1rem; }
+.page .found :focus-visible { outline-color: var(--teal); box-shadow: none; }
+
 /* ---- Shared section parts ---- */
 .title { overflow: hidden; font-size: clamp(2.1rem, 3vw, 2.8rem); padding-bottom: 0.12em; }
 .title > span { display: block; }
@@ -245,6 +255,9 @@ html:has(.dialog[open], .viewer[open]) { overflow: hidden; }
   .bar a { font-size: 1rem; }
   .welcome { padding-right: 4rem; }
   .search { display: grid; width: auto; }
+  .found { padding: 1.2rem 1rem; }
+  .found li { grid-template-columns: 1fr auto; padding: 0.6rem 0; }
+  .found li button { grid-column: 1 / -1; }
   .search input[type='date'] { width: 100%; }
   .search fieldset > div { justify-content: space-between; }
   .photo { border-radius: 18px; }

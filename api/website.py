@@ -16,7 +16,7 @@ from email.message import EmailMessage
 from typing import Annotated, Literal
 
 import structlog
-from fastapi import APIRouter, BackgroundTasks, Depends
+from fastapi import APIRouter, BackgroundTasks, Depends, Query
 from pydantic import BaseModel, Field, StringConstraints
 from sqlalchemy import text
 
@@ -124,23 +124,47 @@ def send_mail(hotel_id: uuid.UUID, request_id: uuid.UUID, hotel: str, body: Room
         c.execute(text("UPDATE website_requests SET mail = :m WHERE id = :i AND hotel_id = :h"), {"m": state, "i": request_id, "h": hotel_id})
 
 
+def site_hotel(c) -> uuid.UUID:
+    """The hotel this website belongs to; the rest of the transaction sees only that hotel."""
+    hotel = open_hotel(c) or c.execute(text("SELECT hotel_of_website()")).scalar()
+    if not hotel:
+        raise fail(404, "NOT_FOUND", "This website has no hotel yet.")
+    set_hotel(c, hotel)
+    return hotel
+
+
+def check_stay(today: date, arrive: date, leave: date) -> None:
+    if not today <= arrive < leave:
+        raise fail(400, "BAD_INPUT", "Check-in must be today or later, and check-out after check-in.")
+    if (arrive - today).days > MAX_AHEAD or (leave - arrive).days > MAX_NIGHTS:
+        raise fail(400, "BAD_INPUT", f"Book up to {MAX_NIGHTS} nights, at most {MAX_AHEAD} days ahead.")
+
+
+@router.get("/website/free")
+def free_types(arrive: date, leave: date, rooms: Annotated[int, Query(ge=1, le=9)]) -> list[Literal["standard", "regular", "deluxe", "any"]]:
+    """What can be booked for this stay; "any" = enough rooms when the types are mixed. Holds nothing.
+    Public, so it never tells how many rooms are free or which."""
+    with engine().begin() as c:
+        hotel = site_hotel(c)
+        today = c.execute(text("SELECT (now() AT TIME ZONE time_zone)::date FROM hotels WHERE id = :h"), {"h": hotel}).scalar_one()
+        check_stay(today, arrive, leave)
+        ask = {"h": hotel, "today": today, "arrive": arrive, "leave": leave, "rooms": rooms}
+        return [k for k in ("standard", "regular", "deluxe", "any")
+                if len(c.execute(text(FREE_ROOMS), ask | {"room_type": None if k == "any" else k}).all()) == rooms]  # fmt: skip
+
+
 @router.post("/website/requests")
 def send(body: Annotated[RoomIn | MessageIn, Field(discriminator="kind")], after: BackgroundTasks) -> Sent:
     with engine().begin() as c:
-        hotel = open_hotel(c) or c.execute(text("SELECT hotel_of_website()")).scalar()
-        if not hotel:
-            raise fail(404, "NOT_FOUND", "This website has no hotel yet.")
-        set_hotel(c, hotel)
+        hotel = site_hotel(c)
         c.execute(text("SELECT pg_advisory_xact_lock(hashtext('website'), hashtext(:h))"), {"h": str(hotel)})
         n, today, hotel_name = c.execute(text("SELECT (SELECT count(*) FROM website_requests w WHERE w.hotel_id = h.id "
                                   "AND w.created_at > now() - interval '1 hour'), (now() AT TIME ZONE h.time_zone)::date, h.name "
                                   "FROM hotels h WHERE h.id = :h"), {"h": hotel}).one()  # fmt: skip
         if n >= PER_HOUR:
             raise fail(429, "TOO_MANY", "Too many requests in the last hour. Please try again later.")
-        if body.kind == "room" and not today <= body.arrive < body.leave:
-            raise fail(400, "BAD_INPUT", "Check-in must be today or later, and check-out after check-in.")
-        if body.kind == "room" and ((body.arrive - today).days > MAX_AHEAD or (body.leave - body.arrive).days > MAX_NIGHTS):
-            raise fail(400, "BAD_INPUT", f"Book up to {MAX_NIGHTS} nights, at most {MAX_AHEAD} days ahead.")
+        if body.kind == "room":
+            check_stay(today, body.arrive, body.leave)
         row = dict.fromkeys(FIELDS) | body.model_dump()
         free = c.execute(text(FREE_ROOMS), row | {"h": hotel, "today": today}).all() if body.kind == "room" else []
         if body.kind == "room" and len(free) < body.rooms:

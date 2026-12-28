@@ -116,6 +116,32 @@ def test_booking_picks_a_free_room_and_never_twice(site):
     assert {r["mail"] for r in seen} == {None}
 
 
+def free(**change):
+    stay = {k: ROOM[k] for k in ("arrive", "leave", "rooms")} | change
+    return client().get(f"{API}/website/free", params=stay)
+
+
+def test_search_says_what_is_free_and_holds_nothing(site):
+    assert free().json() == ["standard", "any"]  # rooms 101 and 102
+    rooms_of(site, ("901", {}))
+    assert free().json() == free().json() == ["standard", "deluxe", "any"]
+    assert free(rooms=2).json() == ["standard", "any"]
+    assert free(rooms=3).json() == ["any"]  # only as a mix
+    assert free(rooms=4).json() == []
+    assert login(site["front_desk"]).get(URL).json() == []
+    assert book() == ["901"]
+    assert free().json() == ["standard", "any"]
+    assert free(arrive=ROOM["leave"], leave=str(DAY + timedelta(days=3))).json() == ["standard", "deluxe", "any"]
+
+
+@pytest.mark.parametrize("bad", [
+    {"arrive": "2020-01-01"}, {"leave": ROOM["arrive"]}, {"leave": str(DAY + timedelta(days=31))}, {"rooms": 0}, {"rooms": 10}, {"arrive": "x"},
+    {"arrive": str(date.today() + timedelta(days=367)), "leave": str(date.today() + timedelta(days=368))},
+])  # fmt: skip
+def test_search_refuses_bad_dates_and_counts(site, bad):
+    assert free(**bad).status_code == 400
+
+
 def test_a_done_booking_still_holds_its_room(site):
     rooms_of(site, ("901", {}))
     assert book() == ["901"]

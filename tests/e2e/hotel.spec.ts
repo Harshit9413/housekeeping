@@ -16,6 +16,8 @@ async function seeAll(page: Page) {
     await expect.poll(() => img.evaluate((el: HTMLImageElement) => el.naturalWidth)).toBeGreaterThan(0)
 }
 
+const day = (n: number) => new Date(Date.now() + n * 86_400_000).toISOString().slice(0, 10)
+
 test('hotel website: every part arrives on scroll, booking asks the front desk', async ({ page }, info) => {
   await page.goto('/hotel/')
   await expect(page.getByRole('heading', { level: 1 })).toHaveText(/Enjoy Your\s*Dream Vacation/)
@@ -30,15 +32,27 @@ test('hotel website: every part arrives on scroll, booking asks the front desk',
   const dialog = page.getByRole('dialog', { name: 'Ask for a room' })
   await page.getByRole('button', { name: 'Book Your Room' }).first().click()
   await expect(search.getByLabel('Check-in date')).toBeFocused()
-  await search.getByLabel('Check-in date').fill('2030-05-01')
-  await search.getByLabel('Check-out date').fill('2030-05-03')
+  await search.getByLabel('Check-in date').fill(day(90))
+  await search.getByLabel('Check-out date').fill(day(92))
   await search.getByRole('button', { name: 'Search', exact: true }).click()
-  await expect(dialog.getByLabel('Check-in date')).toHaveValue('2030-05-01')
-  await expect(dialog.getByLabel('Check-out date')).toHaveValue('2030-05-03')
+  // The answer comes before any name or email. No deluxe room here (admin.spec.ts may have added a regular one).
+  const found = page.getByRole('region', { name: 'Rooms for your dates' })
+  await expect(found.getByRole('heading')).toBeFocused()
+  const deluxe = found.getByRole('listitem').filter({ hasText: 'Suite Deluxe' })
+  await expect(deluxe).toContainText('Not free')
+  await expect(deluxe.getByRole('button')).toHaveCount(0)
+  await noSeriousAxe(page)
+  await page.screenshot({ path: info.outputPath('found.png') })
+  await found.getByRole('button', { name: 'Book Now for these dates: Standard Room' }).click()
+  await expect(dialog.getByRole('combobox')).toHaveValue('standard')
+  await expect(dialog.getByLabel('Check-in date')).toHaveValue(day(90))
+  await expect(dialog.getByLabel('Check-out date')).toHaveValue(day(92))
   await page.screenshot({ path: info.outputPath('ask.png') })
   await noSeriousAxe(page)
   await page.keyboard.press('Escape')
   await expect(dialog).toBeHidden()
+  await search.getByLabel('Check-out date').fill(day(93)) // other dates: the old answer goes away
+  await expect(found).toBeHidden()
   await page.getByRole('button', { name: 'Book Now: Suite Deluxe' }).click()
   await expect(page.locator('html')).toHaveCSS('overflow-y', 'hidden') // the page behind the pop-up stays still
   await expect(dialog.getByRole('combobox')).toHaveValue('deluxe')
@@ -110,7 +124,6 @@ test('hotel website: a room request and a message reach the front desk', async (
   const writer = `Web Writer ${info.project.name}`
   const thanks = page.getByText('Thank you. The front desk has your request.')
 
-  const day = (n: number) => new Date(Date.now() + n * 86_400_000).toISOString().slice(0, 10)
   const [arrive, leave] = [day(60), day(62)] // the website takes bookings up to a year ahead
 
   await page.goto('/hotel/')
