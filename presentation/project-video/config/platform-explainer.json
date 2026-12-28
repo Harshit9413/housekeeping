@@ -1,0 +1,82 @@
+{
+  "name": "platform-explainer",
+  "format": "16:9",
+  "fps": 30,
+  "captions": true,
+  "style": { "bg": "#0c3a35", "dark": "#062421", "accent": "#D9A441", "text": "#ffffff", "muted": "#d5ece7", "font": "Noto Sans" },
+  "voice": { "engine": "kokoro", "name": "af_heart", "speed": 1.0, "lang": "en-us", "say": { "QR": "Q R" } },
+  "music": { "on": true, "loudness": -30 },
+  "web_command": "npx playwright test -c presentation/project-video/scripts/record.config.ts",
+  "scenes": [
+    { "id": "px-intro", "type": "card", "title": "Hotel Keeping Platform", "subtitle": "A smart control room for hotel housekeeping",
+      "lines": [
+        "This is the Hotel Keeping Platform, a control room for hotel housekeeping.",
+        "In many hotels, the front desk phones housekeeping to ask if a room is ready.",
+        "Here every team sees the same live picture, and the system decides when a room is ready."
+      ],
+      "points": [
+        { "title": "The problem", "text": "Phone calls and guesses about rooms", "line": 1 },
+        { "title": "The answer", "text": "One live picture for every team", "line": 2 }
+      ] },
+    { "id": "px-website", "type": "web", "label": "Hotel website",
+      "lines": [
+        "It starts on the hotel website, where guests look at the rooms.",
+        "A guest picks the dates and presses search.",
+        "The booking request opens with the dates filled in, ready for the front desk."
+      ] },
+    { "id": "px-manager", "type": "web", "label": "Manager",
+      "lines": [
+        "The manager's dashboard shows every stage of every room, in numbers.",
+        "In All rooms, the guest in room 101, a VIP room, checks out.",
+        "In a real hotel this news comes from the booking system. Here, one button stands in for it.",
+        "Nobody assigns the room. The system sets its priority and gives it to a cleaner with free time."
+      ] },
+    { "id": "px-frontdesk", "type": "web", "label": "Front desk",
+      "lines": [
+        "The front desk sees room 101 being cleaned, and about when it will be ready.",
+        "They see the room's state, but never the cleaner's name.",
+        "A guest arrives early, so the front desk rushes the room.",
+        "The room is marked Rushed, and moves to the top of the cleaner's list."
+      ] },
+    { "id": "px-cleaner", "type": "web", "label": "Cleaner's phone",
+      "lines": [
+        "On the cleaner's phone, room 101 is the next room, with the reason it comes first.",
+        "The checklist stays locked until the cleaner presses Start.",
+        "If a must do item is missing, Finish is refused. The server checks this too.",
+        "With every item ticked, the room goes to the supervisor for inspection."
+      ] },
+    { "id": "px-supervisor", "type": "web", "label": "Supervisor",
+      "lines": [
+        "The supervisor sees room 101 waiting for inspection.",
+        "A failed room goes back to the same cleaner. This one passes."
+      ] },
+    { "id": "px-ready", "type": "web", "label": "Room ready",
+      "lines": [
+        "Back with the manager, room 101 is now Ready.",
+        "Nobody pressed a Ready button. There is no such button.",
+        "The system checked the rules: guest gone, cleaning done, inspection passed. Only then is the room Ready."
+      ] },
+    { "id": "px-report", "type": "web", "label": "Daily report",
+      "lines": [
+        "The daily report counts today's cleanings, inspections and ready rooms.",
+        "Each number says how it is counted, and speed is never shown alone."
+      ] },
+    { "id": "px-more", "type": "card", "title": "Also in the platform",
+      "lines": [
+        "There is more around this loop.",
+        "Linen and laundry counts, and repairs with a photo and AI advice.",
+        "Lost and found with manager approval, and guest requests by room QR code."
+      ],
+      "points": [
+        { "title": "Linen and laundry", "text": "Clean and dirty counts", "line": 1 },
+        { "title": "Repairs", "text": "Photo, AI advice, supervisor decides", "line": 1 },
+        { "title": "Lost and found", "text": "Returns need a manager", "line": 2 },
+        { "title": "Guest requests", "text": "Room QR code, no app", "line": 2 }
+      ] },
+    { "id": "px-tests", "type": "terminal", "label": "Automatic tests", "cwd": "../..",
+      "lines": ["Behind the screens, automatic tests check the rules of the system."],
+      "commands": [{ "line": 0, "run": "uv run pytest --collect-only -q 2>/dev/null | tail -1", "show": "uv run pytest --collect-only -q | tail -1", "timeout": 60 }] },
+    { "id": "px-end", "type": "card", "title": "Hotel Keeping Platform", "subtitle": "One live picture. Rooms set Ready only by the rules.",
+      "lines": ["One live picture for every team, and rooms set Ready only by the rules. Thank you for watching."] }
+  ]
+}
