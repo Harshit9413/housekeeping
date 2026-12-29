@@ -230,7 +230,13 @@ function FindBooking() {
   const { t } = useTranslation()
   const [email, setEmail] = useState('')
   const act = useAction()
-  if (act.msg) return <p role="status" tabIndex={-1} ref={focus} className={s.sent}>{act.msg}</p>
+  if (act.msg) return (
+    <>
+      <h2>{t('hotel.find.sentTitle')}</h2>
+      <p role="status" tabIndex={-1} ref={focus}>{act.msg}</p>
+      <p className={s.notice}>{t('hotel.find.wait')}</p>
+    </>
+  )
   return (
     <form aria-labelledby="find" onSubmit={(e) => {
       e.preventDefault()
@@ -297,8 +303,9 @@ export function BookingPage() {
   ] as const).filter(([, v]) => v)
 
   return (
-    <HotelShell here="booking" photo="reception" title={[t('hotel.mine.t1'), t('hotel.mine.t2')]} text={t('hotel.mine.text')}>
+    <HotelShell here="booking" photo="hero" title={[t('hotel.mine.t1'), t('hotel.mine.t2')]} text={t('hotel.mine.text')}>
       {() => (
+        <div className={s.desk}>
         <section className={s.booking}>
           {/* always in the page, so a screen reader hears the answer when it comes */}
           <p role="status" className={b || err || find ? 'sr-only' : ''}>{b ? t(`hotel.mine.${b.status}`, { name: b.name }) : err || find ? '' : t('app.loading')}</p>
@@ -311,7 +318,7 @@ export function BookingPage() {
               <dl>{rows!.map(([k, v]) => <div key={k}><dt>{t(`hotel.mine.${k}`)}</dt><dd>{v}</dd></div>)}</dl>
               {b.extras.length > 0 && b.status !== 'cancelled' && <p>{t('hotel.extras.note')}</p>}
               {(b.status === 'waiting' || b.status === 'answered') && <p>{t(`hotel.mine.${b.status}Text`)}</p>}
-              {b.status === 'booked' && <p><CancelRule until={b.can_cancel ? b.cancel_until : null} /></p>}
+              {b.status === 'booked' && <p className={s.notice}><CancelRule until={b.can_cancel ? b.cancel_until : null} /></p>}
               {act.err && <p role="alert">{t(act.err)}</p>}
               {b.can_cancel && (step === 'sure' ? (
                 <div role="group" aria-labelledby="sure" className={s.sure}>
@@ -324,6 +331,19 @@ export function BookingPage() {
             </>
           )}
         </section>
+        <section className={b ? s.help : `${s.help} ${s.wide}`}>
+          <h2>{t(b ? 'hotel.mine.goodTitle' : 'hotel.find.howTitle')}</h2>
+          <ol>
+            {[1, 2, 3].map((n) => (
+              <li key={n}>
+                <h3>{t(`hotel.${b ? 'mine.good' : 'find.how'}${n}`)}</h3>
+                <p>{t(`hotel.${b ? 'mine.good' : 'find.how'}${n}Text`)}</p>
+              </li>
+            ))}
+          </ol>
+          <p>{t('hotel.mine.stuck')} <a className={s.mine} href="/hotel/contact/">{t('hotel.mine.contact')}</a></p>
+        </section>
+        </div>
       )}
     </HotelShell>
   )

@@ -6,7 +6,8 @@ test('no login: tap a name, go straight in, switch person', async ({ page }, inf
   const me = { user_id: 'u2', display_name: 'Admin A', role: 'admin', hotel_id: 'h', hotel_name: 'Demo Hotel A', language: 'en' }
   const user = { id: 'u1', display_name: 'Cleaner A1', role: 'staff', email: null, is_active: true, has_pin: true, locked: false }
   await page.route('**/api/v1/auth/people', (r) => r.fulfill({ json: [
-    { user_id: 'u2', display_name: 'Admin A', role: 'admin' }, { user_id: 'u1', display_name: 'Cleaner A1', role: 'staff' }] }))
+    { user_id: 'u2', display_name: 'Admin A', role: 'admin' }, { user_id: 'u1', display_name: 'Cleaner A1', role: 'staff' },
+    { user_id: 'u3', display_name: 'Maintenance A1', role: 'maintenance' }] }))
   await page.route('**/api/v1/auth/pick', (r) => r.fulfill({ json: me }))
   await page.route('**/api/v1/auth/logout', (r) => r.fulfill({ status: 204 }))
   await page.route('**/api/v1/admin/users', (r) => r.fulfill({ json: [user] }))
@@ -16,6 +17,15 @@ test('no login: tap a name, go straight in, switch person', async ({ page }, inf
   await expect(page.getByLabel('Password')).toHaveCount(0)
   await noSeriousAxe(page)
   await page.screenshot({ path: info.outputPath('pick.png'), fullPage: true })
+
+  // Cleaners and maintenance are in lists: choosing a name goes straight in.
+  for (const [list, name, user_id] of [['Cleaner', 'Cleaner A1', 'u1'], ['Maintenance', 'Maintenance A1', 'u3']]) {
+    await expect(page.getByRole('button', { name })).toHaveCount(0)
+    const picked = page.waitForRequest('**/api/v1/auth/pick', { timeout: 10_000 })
+    await page.getByRole('combobox', { name: list }).selectOption({ label: name })
+    expect((await picked).postDataJSON()).toEqual({ user_id })
+    await page.getByRole('button', { name: 'Switch person' }).click()
+  }
 
   await page.getByRole('button', { name: 'Admin A' }).click()
   await expect(page.getByRole('heading', { name: 'Hello, Admin A' })).toBeFocused()

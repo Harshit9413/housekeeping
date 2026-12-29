@@ -1,9 +1,11 @@
 import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { api, errorKey, type Me } from './api'
-import { Stage } from './ui'
 
 export type Person = { user_id: string; display_name: string; role: string }
+
+// Many people can have these jobs, so they get a list; the others get a button each.
+const LISTS = { staff: 'pin.cleaner', maintenance: 'roles.maintenance' }
 
 /** Logins are off (HK_NO_LOGIN): tap a name and go straight in. */
 export default function PickPerson({ people, onPick }: { people: Person[]; onPick: (me: Me) => void }) {
@@ -28,22 +30,17 @@ export default function PickPerson({ people, onPick }: { people: Person[]; onPic
   }
 
   return (
-    <section className="grid items-start gap-5 lg:grid-cols-2">
-      <Stage scene="hotel" tint="from-slate-950 via-indigo-950 to-rose-900" className="stage-tall">
-        <div className="space-y-2 p-6 sm:p-10">
-          <h1 ref={h1} tabIndex={-1} className="title text-4xl text-white sm:text-6xl">{t('pin.title')}</h1>
-          <p className="sm:text-xl">{t('pin.pickName')}</p>
-        </div>
-      </Stage>
-      <div className="space-y-4">
+    <section className="space-y-4">
+      <h1 ref={h1} tabIndex={-1} className="heading text-3xl font-extrabold">{t('pin.title')}</h1>
+      <p>{t('pin.pickName')}</p>
       {error && (
         <p role="alert" className="animate-shake rounded-xl border-l-4 border-red-600 bg-red-50 p-3 font-semibold text-red-800">⚠ {t(error)}</p>
       )}
       <ul className="stagger grid grid-cols-2 gap-3">
-        {people.map((p) => (
+        {people.filter((p) => !(p.role in LISTS)).map((p) => (
           <li key={p.user_id}>
             <button aria-disabled={busy} onClick={() => pick(p.user_id)}
-                    className="flex h-full min-h-12 w-full flex-col items-center gap-1 tilt rounded-2xl border-2 border-white bg-white/90 p-3 text-lg font-semibold shadow-sm transition duration-150 hover:border-brand-300 hover:bg-brand-50 active:scale-95">
+                    className="flex h-full min-h-12 w-full flex-col items-center gap-1 tilt rounded-2xl border-2 border-stone-200 bg-white p-3 text-lg font-semibold shadow-sm transition duration-150 hover:border-brand-300 hover:bg-brand-50 active:scale-95">
               <span className="grid size-12 place-items-center rounded-full bg-brand-100 text-xl font-bold text-brand-800" aria-hidden>
                 {p.display_name.slice(0, 1).toUpperCase()}
               </span>
@@ -53,6 +50,15 @@ export default function PickPerson({ people, onPick }: { people: Person[]; onPic
           </li>
         ))}
       </ul>
+      {Object.entries(LISTS).map(([role, label]) => people.some((p) => p.role === role) && (
+        <label key={role} className="block space-y-1">
+          <span className="font-semibold">{t(label)}</span>
+          <select className="field" value="" aria-disabled={busy} onChange={(e) => pick(e.target.value)}>
+            <option value="" disabled>{t('pin.choose')}</option>
+            {people.filter((p) => p.role === role).map((p) => <option key={p.user_id} value={p.user_id}>{p.display_name}</option>)}
+          </select>
+        </label>
+      ))}
       {rooms.length > 0 && (
         <section className="card space-y-2">
           <h2 className="text-xl font-bold">{t('guest.door.title')}</h2>
@@ -65,7 +71,6 @@ export default function PickPerson({ people, onPick }: { people: Person[]; onPic
           </label>
         </section>
       )}
-      </div>
     </section>
   )
 }

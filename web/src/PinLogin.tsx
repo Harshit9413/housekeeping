@@ -5,7 +5,7 @@ import { api, errorKey, type Me } from './api'
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 // Shape only. Colours and text size are added per key, so two classes never fight over the same property.
 const pad = 'h-full min-h-12 rounded-2xl border-2 font-semibold shadow-sm transition duration-150 active:scale-95'
-const key = `${pad} border-white bg-white/90 hover:border-brand-300 hover:bg-brand-50 active:bg-brand-100 disabled:opacity-50`
+const key = `${pad} border-stone-200 bg-white hover:border-brand-300 hover:bg-brand-50 active:bg-brand-100 disabled:opacity-50`
 
 /** The hotel this phone belongs to. The setup link /?hotel=<id> saves it once (D-010: no password in the link). */
 export function phoneHotel(): string | null {

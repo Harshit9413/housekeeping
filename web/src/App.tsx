@@ -7,6 +7,17 @@ import PinLogin, { phoneHotel } from './PinLogin'
 import RoleHome from './RoleHome'
 import UpdateBar from './UpdateBar'
 
+/** A hotel desk bell: the app's logo. */
+function Bell() {
+  return (
+  <span className="grid size-10 animate-pop place-items-center rounded-xl bg-brand-50 text-brand-600 ring-1 ring-brand-100" aria-hidden>
+    <svg viewBox="0 0 24 24" className="size-6" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+      <path d="M4 17a8 8 0 0 1 16 0" /><path d="M2 20h20" /><path d="M12 9V6" /><path d="M10 6h4" />
+    </svg>
+  </span>
+  )
+}
+
 export default function App() {
   const { t } = useTranslation()
   // undefined = still asking the server; null = not logged in.
@@ -32,7 +43,12 @@ export default function App() {
   useEffect(() => {
     if (matchMedia('(prefers-reduced-motion: reduce)').matches) return
     const move = (e: PointerEvent) => {
-      const el = e.pointerType === 'mouse' && (e.target as Element).closest<HTMLElement>('.stage, .card, .tilt')
+      if (e.pointerType !== 'mouse') return
+      const photo = document.querySelector<HTMLElement>('.login-photo') // it drifts, and light falls where the mouse is
+      photo?.style.setProperty('--at', `${e.clientX}px ${e.clientY}px`)
+      photo?.style.setProperty('--drift', `${(0.5 - e.clientX / innerWidth) * 28}px ${(0.5 - e.clientY / innerHeight) * 18}px`)
+      photo?.style.setProperty('--seen', '1')
+      const el = (e.target as Element).closest<HTMLElement>('.stage, .card, .tilt')
       if (!el) return
       const r = el.getBoundingClientRect()
       const x = (e.clientX - r.left) / r.width, y = (e.clientY - r.top) / r.height
@@ -61,24 +77,36 @@ export default function App() {
   else if (hotel && !email) screen = <PinLogin hotel={hotel} onLogin={setMe} onEmail={() => setEmail(true)} />
   else screen = <Login onLogin={setMe} onBack={hotel ? () => setEmail(false) : undefined} />
 
+  // Logged out: a hotel photo over the whole page with the form in a white box, the same for names, PIN and email.
+  if (me === null) return (
+    <>
+      <UpdateBar />
+      <div className="login-photo grid min-h-dvh max-lg:grid-rows-[auto_1fr] lg:grid-cols-2">
+        <header className="flex flex-col justify-between gap-10 p-5 text-white sm:p-8 lg:sticky lg:top-0 lg:h-dvh lg:p-12">
+          <p className="flex items-center gap-3 font-display text-xl font-extrabold tracking-tight sm:text-2xl"><Bell />{t('app.name')}</p>
+          <div className="max-w-md space-y-2">
+            <p className="font-display text-2xl font-extrabold tracking-tight sm:text-3xl lg:text-5xl">{t('login.photoTitle')}</p>
+            <p className="lg:text-xl">{t('login.photoText')}</p>
+          </div>
+        </header>
+        <main className="mx-auto w-full max-w-xl animate-rise p-4 sm:p-8 lg:self-center"><div className="rounded-3xl bg-white p-5 shadow-2xl sm:p-8">{screen}</div></main>
+      </div>
+    </>
+  )
+
   const shift = me?.role === 'manager' ? 'md:pl-28' : ['supervisor', 'front_desk'].includes(me?.role ?? '') ? 'md:pl-56' : '' // room for the side menu
   return (
     <div className={shift}>
       <UpdateBar />
       <header className="sticky top-0 z-10 border-b border-stone-200 bg-white/90 backdrop-blur-md">
         <p className="mx-auto flex max-w-7xl items-center gap-3 px-4 py-2.5 sm:px-6">
-          {/* A hotel desk bell: the app's logo. */}
-          <span className="grid size-10 animate-pop place-items-center rounded-xl bg-brand-50 text-brand-600 ring-1 ring-brand-100" aria-hidden>
-            <svg viewBox="0 0 24 24" className="size-6" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-              <path d="M4 17a8 8 0 0 1 16 0" /><path d="M2 20h20" /><path d="M12 9V6" /><path d="M10 6h4" />
-            </svg>
-          </span>
+          <Bell />
           <span className="font-display text-xl font-extrabold tracking-tight text-stone-800 sm:text-2xl">{t('app.name')}</span>
           {me && <span className="ml-auto hidden rounded-full bg-slate-100 px-4 py-2 text-sm font-semibold text-slate-700 sm:block">{me.hotel_name}</span>}
         </p>
       </header>
       <div id="side" />
-      <main className={`mx-auto animate-rise p-4 sm:p-6 ${me && ['manager', 'supervisor', 'front_desk', 'admin'].includes(me.role) ? 'max-w-7xl' : !me && !email && people.length ? 'max-w-6xl' : 'max-w-md'}`}>{screen}</main>
+      <main className={`mx-auto animate-rise p-4 sm:p-6 ${me && ['manager', 'supervisor', 'front_desk', 'admin'].includes(me.role) ? 'max-w-7xl' : 'max-w-md'}`}>{screen}</main>
     </div>
   )
 }
