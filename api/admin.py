@@ -22,6 +22,7 @@ from api.tasks import CHECKLIST
 from api.website import Prices, prices_of
 from db import hotel_tx
 from db.events import add_event
+from db.rooms import OCCUPANCY
 from db.seed import CREDITS, PEOPLE, SHIFT_DAYS
 
 router = APIRouter(prefix="/api/v1/admin")
@@ -254,8 +255,8 @@ def new_password(user_id: uuid.UUID, me: Me = ADMIN) -> dict:
 def rooms(me: Me = ADMIN) -> list[dict]:
     with hotel_tx(me.hotel_id) as c:
         return [dict(r) for r in c.execute(text(
-            "SELECT id, number, floor, room_type, occupancy, condition FROM rooms WHERE hotel_id = :h "
-            "ORDER BY floor, length(number), number"), {"h": me.hotel_id}).mappings()]  # fmt: skip
+            f"SELECT r.id, r.number, r.floor, r.room_type, {OCCUPANCY} AS occupancy, r.condition FROM rooms r WHERE r.hotel_id = :h "
+            "ORDER BY r.floor, length(r.number), r.number"), {"h": me.hotel_id}).mappings()]  # fmt: skip
 
 
 @router.post("/rooms", status_code=201)

@@ -10,6 +10,13 @@ from sqlalchemy import Connection, text
 # The next guest's arrival time, ignored once it is 12 hours old, so yesterday's time never makes a room look late.
 # ponytail: no PMS arrivals yet; a person types the time. Cleared by hand or forgotten after 12 hours.
 ARRIVAL = "(CASE WHEN r.arrival_at > now() - interval '12 hours' THEN r.arrival_at END)"
+# A website booking (w) whose guest should be here: it holds rooms, its stay has begun and is not over, and nobody checked them in yet.
+DUE_IN = ("(w.room_ids IS NOT NULL AND w.cancelled_at IS NULL AND w.checked_in_at IS NULL AND "
+          "(SELECT (now() AT TIME ZONE hw.time_zone)::date FROM hotels hw WHERE hw.id = w.hotel_id) BETWEEN w.arrive AND w.leave - 1)")
+# What the staff screens show: an empty room with such a booking is "Arrival today". Worked out when read, so a cancelled booking
+# takes it away by itself. rooms.occupancy itself changes only when the guest checks in or out.
+OCCUPANCY = (f"CASE WHEN r.occupancy = 'vacant' AND EXISTS (SELECT 1 FROM website_requests w WHERE w.hotel_id = r.hotel_id "
+             f"AND r.id = ANY(w.room_ids) AND {DUE_IN}) THEN 'arrival_today' ELSE r.occupancy END")
 FIELDS = {"occupancy", "condition", "dnd", "refused_service", "make_up_room", "late_checkout", "early_arrival", "vip", "arrival_at", "green_on"}
 
 

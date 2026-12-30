@@ -27,6 +27,8 @@ from sqlalchemy import text
 
 from api.auth import NO_NUL, Me, audit, fail, open_hotel, require
 from db import engine, hotel_tx, set_hotel
+from db.events import add_event
+from db.rooms import DUE_IN
 
 log = structlog.get_logger()
 router = APIRouter(prefix="/api/v1")
@@ -171,6 +173,9 @@ class WebsiteRequest(BaseModel):
     total: int | None
     currency: str | None
     cancelled_at: datetime | None
+    checked_in_at: datetime | None
+    due_in: bool  # the guest can be checked in now
+    not_ready: list[str] | None  # of its rooms: not cleaned and checked yet
 
 
 class Sent(BaseModel):
@@ -374,7 +379,7 @@ def my_booking(c, token: str, lock: str = ""):
         raise fail(404, "NOT_FOUND", "This booking link is not valid.")
     status = ("cancelled" if r["cancelled_at"] else "booked" if r["room_ids"] else "answered" if r["status"] == "done" else "waiting")
     last = r["cancel_until"] if r["room_ids"] else r["arrive"]  # without a room there is nothing to be late for, until the stay starts
-    can = status != "cancelled" and last is not None and r["today"] <= last
+    can = status != "cancelled" and not r["checked_in_at"] and last is not None and r["today"] <= last
     return r, Booking(**dict(r) | {"extras": r["extras"] or [], "status": status, "can_cancel": can})
 
 
@@ -450,14 +455,21 @@ def open_requests(booked: bool = False, me: Me = Depends(desk)) -> list[WebsiteR
              else "w.status = 'open' ORDER BY w.created_at, w.id")  # fmt: skip
     with hotel_tx(me.hotel_id) as c:
         return [WebsiteRequest(**r) for r in c.execute(
-            text(f"SELECT id, created_at, {', '.join(FIELDS)}, mail, total, currency, cancelled_at, (SELECT array_agg(r.number ORDER BY r.number) FROM rooms r "
+            text(f"SELECT id, created_at, {', '.join(FIELDS)}, mail, total, currency, cancelled_at, checked_in_at, {DUE_IN} AS due_in, "
+                 f"(SELECT array_agg(r.number ORDER BY r.number) FROM rooms r WHERE r.hotel_id = w.hotel_id AND r.id = ANY(w.room_ids) AND NOT {READY}) AS not_ready, "
+                 "(SELECT array_agg(r.number ORDER BY r.number) FROM rooms r "
                  "WHERE r.hotel_id = w.hotel_id AND r.id = ANY(w.room_ids)) AS room_numbers FROM website_requests w "
                  f"WHERE w.hotel_id = :h AND {which}"), {"h": me.hotel_id}).mappings()]  # fmt: skip
 
 
+# The same rule as isReady in ui.tsx: agent #4 said Ready, or nothing is left to do in an inspected room.
+READY = ("(coalesce((SELECT t.status = 'ready' FROM tasks t WHERE t.hotel_id = r.hotel_id AND t.room_id = r.id ORDER BY t.id DESC LIMIT 1), "
+         "r.condition = 'inspected'))")
+
+
 def desk_row(c, me: Me, request_id: uuid.UUID):
-    r = c.execute(text("SELECT id, hotel_id, kind, status, done_at, updated_by, cancelled_at, room_ids FROM website_requests "
-                       "WHERE id = :i AND hotel_id = :h FOR UPDATE"), {"i": request_id, "h": me.hotel_id}).mappings().first()  # fmt: skip
+    r = c.execute(text("SELECT id, hotel_id, kind, status, done_at, updated_by, cancelled_at, room_ids, checked_in_at, "
+                       f"{DUE_IN} AS due_in FROM website_requests w WHERE id = :i AND hotel_id = :h FOR UPDATE"), {"i": request_id, "h": me.hotel_id}).mappings().first()  # fmt: skip
     if not r:
         raise fail(404, "NOT_FOUND", "There is no such request.")
     return r
@@ -479,13 +491,36 @@ def done(request_id: uuid.UUID, body: DoneIn = DoneIn(), me: Me = Depends(desk))
         trace(c, r, "website_request_done", {"status": "done"}, me)
 
 
+@router.post("/website/requests/{request_id}/checkin", status_code=204)
+def check_in(request_id: uuid.UUID, me: Me = Depends(desk)) -> None:
+    """The guest is here: every room of the booking becomes Occupied, or none. The Orchestrator changes the rooms, as for a checkout.
+    A room that is not cleaned yet is not refused: the screen says so first, and the front desk decides."""
+    with hotel_tx(me.hotel_id) as c:
+        r = desk_row(c, me, request_id)
+        if not r["due_in"]:
+            raise fail(409, "WRONG_STATE", "This booking has changed, or it is not for today.")
+        rooms = c.execute(text("SELECT r.id, r.occupancy, r.condition IN ('out_of_order', 'out_of_service') OR EXISTS (SELECT 1 FROM repairs p "
+                               "WHERE p.hotel_id = r.hotel_id AND p.room_id = r.id AND p.blocks_room AND p.fixed_at IS NULL) AS closed "
+                               "FROM rooms r WHERE r.hotel_id = :h AND r.id = ANY(:ids) ORDER BY r.id FOR UPDATE"),
+                          {"h": me.hotel_id, "ids": r["room_ids"]}).all()  # fmt: skip
+        if any(x.closed for x in rooms):
+            raise fail(409, "ROOM_CLOSED", "A room of this booking is out of service.")
+        if any(x.occupancy in ("occupied", "due_out") for x in rooms):
+            raise fail(409, "ROOM_NOT_EMPTY", "The guest before is still in the room.")
+        c.execute(text("UPDATE website_requests SET checked_in_at = now(), updated_at = now(), updated_by = :u "
+                       "WHERE id = :i AND hotel_id = :h"), {"i": request_id, "h": me.hotel_id, "u": str(me.user_id)})  # fmt: skip
+        trace(c, r, "website_booking_checked_in", {"checked_in": True}, me)
+        for x in rooms:
+            add_event(c, me.hotel_id, "pms.checkin", f"checkin:{request_id}:{x.id}", {"room_id": x.id}, by=str(me.user_id))
+
+
 @router.post("/website/requests/{request_id}/cancel", status_code=204)
 def desk_cancel(request_id: uuid.UUID, me: Me = Depends(desk)) -> None:
     """The guest asked the front desk, also when it is too late to cancel online. Frees the rooms; no fee is worked out here."""
     with hotel_tx(me.hotel_id) as c:
         r = desk_row(c, me, request_id)
-        if not r["room_ids"] or r["cancelled_at"]:
-            raise fail(409, "WRONG_STATE", "This booking holds no room.")
+        if not r["room_ids"] or r["cancelled_at"] or r["checked_in_at"]:  # a guest who is here checks out
+            raise fail(409, "WRONG_STATE", "This booking holds no room, or the guest is already here.")
         c.execute(text("UPDATE website_requests SET cancelled_at = now(), status = 'done', done_at = now(), updated_at = now(), updated_by = :u "
                        "WHERE id = :i AND hotel_id = :h"), {"i": request_id, "h": me.hotel_id, "u": str(me.user_id)})  # fmt: skip
         trace(c, r, "website_booking_cancelled", {"status": "done", "cancelled": True}, me)

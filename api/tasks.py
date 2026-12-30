@@ -23,7 +23,7 @@ from db.events import add_event
 from db.jobs import add_job
 from db.models import MINIBAR_ITEMS
 from db.photos import SLOTS, current_photos
-from db.rooms import ARRIVAL
+from db.rooms import ARRIVAL, OCCUPANCY
 from worker.agents.a01_assignment import BLOCKED, HELD, LOAD, TODAY
 
 router = APIRouter(prefix="/api/v1")
@@ -223,7 +223,7 @@ def rooms(me: Me = Depends(require("manager", "supervisor", "front_desk"))) -> d
     arrival time and "late" (that guest would wait), and how many rooms are in each condition. The front desk never sees who cleans (PERMISSIONS: no staff data for front desk)."""
     with hotel_tx(me.hotel_id) as c:
         rows = [dict(r) for r in c.execute(text(
-            f"SELECT r.id, {ROOM}, r.occupancy, r.condition, t.id AS task_id, t.status AS task_status, t.staff_id, s.display_name AS cleaner, "
+            f"SELECT r.id, {ROOM}, {OCCUPANCY} AS occupancy, r.condition, t.id AS task_id, t.status AS task_status, t.staff_id, s.display_name AS cleaner, "
             f"q.n * {MINUTES_PER_ROOM} AS ready_in_minutes, coalesce(t.priority = 0 AND t.status <> 'ready', false) AS rushed, "
             f"{ARRIVAL} AS arrival_at, coalesce(t.status IS DISTINCT FROM 'ready' AND NOT (t.id IS NULL AND r.condition = 'inspected') "
             f"AND now() + interval '1 minute' * "

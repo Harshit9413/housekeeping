@@ -9,7 +9,8 @@ type Request = { id: string; name: string; email: string } & (
   | { kind: 'message'; message: string }
   | { kind: 'room'; room_type: string | null; arrive: string; leave: string; rooms: number; adults: number; children: number
       room_numbers: string[] | null; mail: 'sent' | 'failed' | null
-      extras: (typeof EXTRAS)[number][] | null; total: number | null; currency: string | null; cancelled_at: string | null }
+      extras: (typeof EXTRAS)[number][] | null; total: number | null; currency: string | null; cancelled_at: string | null
+      checked_in_at: string | null; due_in: boolean; not_ready: string[] | null }
 )
 
 const date = (d: string) => new Date(`${d}T00:00`).toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' })
@@ -35,6 +36,17 @@ export function WebsiteRequests() {
   // cancelled: what this card shows. The server refuses Done when the guest cancelled since.
   const done = (r: Request) => change(r, 'done', { cancelled: r.kind === 'room' && !!r.cancelled_at }, 'websiteRequests.doneMsg')
   const cancel = (r: Request) => change(r, 'cancel', {}, 'websiteRequests.cancelMsg')
+
+  // From the first day of the stay until the guest is here.
+  const checkIn = (r: Request) => r.kind === 'room' && (r.checked_in_at ? <p className="font-bold text-emerald-800">{t('websiteRequests.checkedIn')}</p>
+    : r.due_in && (sure === `in ${r.id}` ? (
+      <div className="flex flex-wrap gap-2" role="group" aria-label={t('websiteRequests.checkInFor', { name: r.name })}>
+        <p className="w-full font-bold">{t('websiteRequests.sureIn', { name: r.name, rooms: r.room_numbers?.join(', ') })}</p>
+        {!!r.not_ready?.length && <p className="w-full font-bold text-red-800">{t('websiteRequests.notReady', { rooms: r.not_ready.join(', ') })}</p>}
+        <button type="button" className="btn btn-primary btn-sm" aria-disabled={act.busy} onClick={() => change(r, 'checkin', {}, 'websiteRequests.checkedInMsg')}>{t('websiteRequests.checkIn')}</button>
+        <button type="button" autoFocus className="btn btn-ghost btn-sm" onClick={() => setSure('')}>{t('websiteRequests.notNow')}</button>
+      </div>
+    ) : <button type="button" className="btn btn-primary btn-sm" aria-label={t('websiteRequests.checkInFor', { name: r.name })} onClick={() => setSure(`in ${r.id}`)}>{t('websiteRequests.checkIn')}</button>))
 
   return (
     <section className="space-y-3" aria-labelledby="website-requests">
@@ -65,6 +77,7 @@ export function WebsiteRequests() {
               </>
             )}
             <a href={`mailto:${r.email}`} className="flex min-h-12 items-center break-all underline">{r.email}</a>
+            {checkIn(r)}
             <button type="button" className="btn btn-go btn-sm" aria-disabled={act.busy}
               aria-label={t('websiteRequests.doneFor', { name: r.name })} onClick={() => done(r)}>{t('websiteRequests.done')}</button>
           </li>
@@ -80,13 +93,14 @@ export function WebsiteRequests() {
                 <p>{t('websiteRequests.dates', { arrive: date(r.arrive), leave: date(r.leave) })}</p>
                 <p className="font-bold">{t('websiteRequests.assigned', { rooms: r.room_numbers?.join(', ') })}</p>
                 <a href={`mailto:${r.email}`} className="flex min-h-12 items-center break-all underline">{r.email}</a>
-                {sure === r.id ? (
+                {checkIn(r)}
+                {!r.checked_in_at && (sure === r.id ? (
                   <div className="flex flex-wrap gap-2" role="group" aria-label={t('websiteRequests.sure', { name: r.name })}>
                     <p className="w-full font-bold">{t('websiteRequests.sure', { name: r.name })}</p>
                     <button type="button" className="btn btn-primary btn-sm" aria-disabled={act.busy} onClick={() => cancel(r)}>{t('hotel.mine.yes')}</button>
                     <button type="button" autoFocus className="btn btn-ghost btn-sm" onClick={() => setSure('')}>{t('hotel.mine.keep')}</button>
                   </div>
-                ) : <button type="button" className="btn btn-ghost btn-sm" aria-label={t('websiteRequests.cancelFor', { name: r.name })} onClick={() => setSure(r.id)}>{t('websiteRequests.cancel')}</button>}
+                ) : <button type="button" className="btn btn-ghost btn-sm" aria-label={t('websiteRequests.cancelFor', { name: r.name })} onClick={() => setSure(r.id)}>{t('websiteRequests.cancel')}</button>)}
               </li>
             ))}
           </ul>

@@ -22,6 +22,8 @@ BLOCKED = ("out_of_order", "out_of_service")
 ROUTES = {
     # The guest left, so their Do Not Disturb / refused-service sign and green option go too.
     "pms.checkout": ({"occupancy": "vacant", "condition": "dirty", "dnd": False, "refused_service": False, "green_on": None}, (("agent:#2", a02_priority.run), ("agent:#1", a01_assignment.run))),
+    # The guest is in the room (api/website.py, "Check in"). The time they were expected is over.
+    "pms.checkin": ({"occupancy": "occupied", "arrival_at": None}, ()),
     "cleaning_done": ({"condition": "clean"}, (("agent:#4", a04_readiness.run),)),
     "inspection_passed": ({"condition": "inspected"}, (("agent:#4", a04_readiness.run),)),
     "inspection_failed": ({"condition": "dirty"}, (("agent:#1", a01_assignment.run),)),

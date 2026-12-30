@@ -19,6 +19,8 @@ type Row = RoomFlags & {
   cleaner: string | null
 }
 
+const hasGuest = (r: Row) => r.occupancy === 'occupied' || r.occupancy === 'due_out' // someone who can check out
+
 /** P3-T19 (M-01): every room, counts by state, and the "Guest checked out" demo button (stands in for the PMS). */
 export default function Manager() {
   const { t } = useTranslation()
@@ -26,7 +28,7 @@ export default function Manager() {
   const { data: requests } = useLoad<unknown[]>('/guest-requests')
   const { data: repairs } = useLoad<unknown[]>('/repairs')
   const { data: fixed } = useLoad<unknown[]>('/repairs/fixed')
-  const sent = usePending(data?.rooms.filter((r) => r.occupancy !== 'vacant').map((r) => r.id))
+  const sent = usePending(data?.rooms.filter(hasGuest).map((r) => r.id))
   const [msg, setMsg] = useState('')
   const [err, setErr] = useState('')
   const [busy, setBusy] = useState(false)
@@ -75,7 +77,7 @@ export default function Manager() {
           {r.task_status && <p className="text-sm text-stone-700">{t(`task.${r.task_status}`)}{r.cleaner && ` · ${r.cleaner}`}</p>}
           <Flags room={r} />
           <FlagOff room={r} done={(m, e) => { setMsg(m); setErr(e); if (m) setTimeout(load, 2000) }} />
-          {r.occupancy !== 'vacant' && (sent.pending.includes(r.id)
+          {hasGuest(r) && (sent.pending.includes(r.id)
             ? <p className="mt-auto flex min-h-12 items-center gap-2 font-semibold text-brand-800"><span className="size-4 animate-spin rounded-full border-2 border-brand-200 border-t-brand-700" aria-hidden />{t('rooms.sending')}</p>
             : <button className="btn btn-ghost btn-sm mt-auto w-full" aria-disabled={busy}
                       aria-label={t('rooms.checkoutRoom', { number: r.number })} onClick={() => checkout(r)}><span aria-hidden>🧳</span> {t('rooms.checkout')}</button>)}

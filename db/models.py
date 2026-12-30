@@ -467,7 +467,8 @@ class WebsiteRequest(HotelOwned, Base):
     """The hotel website (0021): a visitor books a room, or writes a message. The front desk answers and taps Done.
     0023: room_ids = the rooms picked for the booking (NULL = none was free), mail = did the email go out.
     0024: price, extras and last day to cancel as they were when booked; token_hash = the guest's private code, hashed.
-    0025: found_hash = a second code, sent when the guest lost the first link; found_at = when."""
+    0025: found_hash = a second code, sent when the guest lost the first link; found_at = when.
+    0028: checked_in_at = the front desk checked the guest in."""
 
     __tablename__ = "website_requests"
 
@@ -493,9 +494,11 @@ class WebsiteRequest(HotelOwned, Base):
     cancelled_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     found_hash: Mapped[str | None] = mapped_column(Text)
     found_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    checked_in_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
     __table_args__ = (
         CheckConstraint("kind = 'room' OR num_nonnulls(found_hash, found_at) = 0", name="found"),
+        CheckConstraint("checked_in_at IS NULL OR (room_ids IS NOT NULL AND cancelled_at IS NULL)", name="checked_in"),
         Index("uq_website_requests_found_hash", "found_hash", unique=True),
         CheckConstraint("extras <@ ARRAY['pickup', 'early_checkin']", name="extras"),
         CheckConstraint("total >= 0 AND (total IS NULL) = (currency IS NULL) AND (total IS NULL OR room_ids IS NOT NULL)", name="total"),
