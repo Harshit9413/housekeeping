@@ -251,7 +251,7 @@ export function useAction() {
       setBusy(false)
     }
   }
-  return { msg, err, busy, run }
+  return { msg, err, busy, run, clear: () => setErr('') }
 }
 
 export const big = 'btn'

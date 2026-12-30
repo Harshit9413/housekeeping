@@ -80,6 +80,21 @@ def test_two_guests_per_room_children_included(site):
     assert book(rooms=2, adults=3, children=1) == ["901", "902"]
 
 
+@pytest.mark.parametrize("rooms, adults, children, code", [
+    (3, 1, 0, "TOO_FEW_ADULTS"), (2, 1, 0, "TOO_FEW_ADULTS"), (3, 1, 2, "TOO_FEW_ADULTS"), (3, 2, 1, "TOO_FEW_ADULTS"),
+    (1, 1, 0, None), (1, 1, 1, None), (3, 3, 0, None), (3, 3, 3, None), (2, 4, 0, None),
+    (1, 2, 1, "TOO_MANY_GUESTS"), (1, 9, 9, "TOO_MANY_GUESTS"),
+])  # fmt: skip
+def test_every_room_needs_an_adult(site, rooms, adults, children, code):
+    rooms_of(site, ("901", {}), ("902", {}), ("903", {}))
+    r = client().post(URL, json=ROOM | {"rooms": rooms, "adults": adults, "children": children})
+    if code:
+        assert (r.status_code, r.json()["code"]) == (400, code)
+        assert login(site["front_desk"]).get(URL).json() == []  # nothing was saved
+    else:
+        assert r.status_code == 200 and len(r.json()["rooms"]) == rooms
+
+
 def test_the_same_booking_sent_again_is_refused(site, monkeypatch):
     monkeypatch.setattr(website, "REPEAT_SECONDS", 120)
     rooms_of(site, *((str(n), {}) for n in range(901, 907)))
@@ -142,7 +157,7 @@ def book(**change):
 def test_booking_picks_a_free_room_and_never_twice(site):
     rooms_of(site, ("901", {"occupancy": "occupied"}), ("902", {"occupancy": "vacant"}), ("903", {"condition": "out_of_order"}),
              ("904", {"condition": "out_of_service"}))  # fmt: skip
-    assert book(rooms=3) == []  # too few: none at all, and nothing is held
+    assert book(rooms=3, adults=3) == []  # too few: none at all, and nothing is held
     assert book() == ["902"]  # the empty room first
     assert book() == ["901"]
     assert book() == []

@@ -118,6 +118,50 @@ for (const timezoneId of ['Pacific/Kiritimati', 'Pacific/Pago_Pago']) // never t
     await context.close()
   })
 
+test('hotel website: every room needs an adult, in the search and in the form', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  let sends = 0 // counted and stopped here
+  await page.route('**/api/v1/website/requests', (r) => { sends++; return r.fulfill({ status: 400, json: { code: 'TOO_FEW_ADULTS' } }) })
+  await page.goto('/hotel/')
+  const search = page.getByRole('form', { name: 'Find a room' })
+  const dialog = page.getByRole('dialog', { name: 'Ask for a room' })
+  const few = 'Each room needs at least 1 adult. Please add adults or choose fewer rooms.'
+  const many = 'Each room is for 2 guests, children included.'
+  await expect(search.getByLabel('Check-in date')).toHaveAttribute('min', /./) // the page has started: typing before that is lost
+  for (const form of [search, dialog]) {
+    if (form === dialog) {
+      await page.getByRole('button', { name: 'Book Now: Standard Room' }).click()
+      await dialog.getByLabel('Your name').fill('Fake Guest')
+      await dialog.getByLabel('Email').fill('guest@example.test')
+    }
+    await form.getByLabel('Check-in date').fill(day(90))
+    await form.getByLabel('Check-out date').fill(day(92))
+    const alert = (form === dialog ? dialog : page).getByRole('alert').filter({ hasText: /Each room/ })
+    const boxes = ['Rooms', 'Adults', 'Children'].map((name) => form.getByRole('spinbutton', { name }))
+    for (const [numbers, says] of [
+      ['310', few], ['210', few], ['312', few], ['321', few], ['110', ''], ['111', ''], ['330', ''], ['333', ''], ['240', ''], ['121', many], ['199', many],
+    ] as const) {
+      for (const [i, box] of boxes.entries()) await box.fill(numbers[i])
+      if (says) await expect(alert, numbers).toContainText(says)
+      else await expect(alert, numbers).toHaveCount(0)
+      for (const [i, box] of boxes.entries()) await expect(box, numbers).toHaveValue(numbers[i]) // never changed for the guest
+      if (form === dialog) await expect(dialog.getByText(/^Total/), numbers).toHaveCount(says ? 0 : 1)
+    }
+    for (const [i, box] of boxes.entries()) await box.fill('310'[i])
+    await form.getByLabel('Children').press('Enter') // Send and Search do nothing while the numbers are wrong
+    await expect(alert).toContainText(few)
+    await expect(page.getByRole('region', { name: 'Rooms for your dates' })).toHaveCount(0)
+  }
+  await noSeriousAxe(page)
+  expect(sends).toBe(0)
+  // The server's own answer (its check does not depend on this page) has words too.
+  for (const [i, label] of ['Rooms', 'Adults', 'Children'].entries()) await dialog.getByRole('spinbutton', { name: label }).fill('110'[i])
+  await expect(dialog.getByText(/^Total/)).toBeVisible()
+  await dialog.getByRole('button', { name: 'Send request' }).click()
+  await expect(dialog.getByRole('alert')).toContainText(few)
+  expect(sends).toBe(1)
+})
+
 test('hotel website: a later check-in moves the check-out, in the search and in the form', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' })
   await page.goto('/hotel/')
@@ -252,6 +296,139 @@ test('hotel website: with "less motion" on, nothing is hidden', async ({ page })
       els.filter((el) => getComputedStyle(el).transform !== 'none' || getComputedStyle(el).clipPath !== 'none').length)
     expect(moved, path).toBe(0)
   }
+})
+
+// The booking form with a price lookup the test controls. Bookings are caught here: nothing is saved.
+async function priceForm(page: Page) {
+  const quote = (total: number, nights = 2) => ({ currency: 'INR', sample: true, extras: { pickup: 500 }, nights, cancel_until: null, totals: { any: total, standard: total } })
+  const lookups: { leave: string; answer: (total: number, nights?: number) => Promise<void>; fail: () => Promise<void> }[] = []
+  await page.route('**/api/v1/website/free?*', (r) => new Promise<void>((done) => {
+    const once = (f: () => Promise<void>) => f().catch(() => {}).then(done)
+    lookups.push({ leave: new URL(r.request().url()).searchParams.get('leave')!, answer: (n, nights) => once(() => r.fulfill({ json: quote(n, nights) })), fail: () => once(() => r.fulfill({ status: 500, json: { code: 'UNKNOWN' } })) })
+  }))
+  const sent: Record<string, unknown>[] = []
+  const server = { changed: false }
+  await page.route('**/api/v1/website/requests', (r) => {
+    sent.push(r.request().postDataJSON())
+    return server.changed ? r.fulfill({ status: 409, json: { code: 'PRICE_CHANGED' } })
+      : r.fulfill({ status: 201, json: { rooms: ['101'], mail: false, total: sent.at(-1)!.shown_total, currency: 'INR', token: null } })
+  })
+  await page.goto('/hotel/')
+  await page.getByRole('button', { name: 'Book Now: Standard Room' }).click()
+  const dialog = page.getByRole('dialog')
+  await dialog.getByLabel('Your name').fill('Fast Guest')
+  await dialog.getByLabel('Email').fill('fast@example.com')
+  const send = dialog.getByRole('button', { name: 'Send request' })
+  await expect(send).toBeEnabled() // no dates yet: not stuck on "Checking the price…", the fields say what is missing
+  await expect(dialog.getByText('Checking the price…')).toHaveCount(0)
+  await send.click()
+  expect(await dialog.getByLabel('Check-in date').evaluate((i: HTMLInputElement) => i.validity.valueMissing)).toBe(true)
+  await dialog.getByLabel('Check-in date').fill(day(80))
+  await dialog.getByLabel('Check-out date').fill(day(82))
+  return { dialog, send, lookups, sent, server, last: (n: number) => expect.poll(() => lookups.length).toBeGreaterThanOrEqual(n).then(() => lookups.at(-1)!), changed: dialog.getByText('We have just updated the price') }
+}
+
+test('hotel website: Send waits while the price loads, then one click books', async ({ page }) => {
+  const { dialog, send, sent, last, changed } = await priceForm(page)
+  await expect(dialog.getByRole('status').filter({ hasText: 'Checking the price…' })).toBeVisible()
+  await expect(send).toBeDisabled()
+  await send.evaluate((b: HTMLButtonElement) => b.click())
+  await dialog.getByLabel('Email').press('Enter')
+  await expect(dialog.getByRole('alert')).toHaveCount(0)
+  await noSeriousAxe(page)
+  await (await last(1)).answer(9000)
+  await expect(dialog.getByRole('status').filter({ hasText: 'Total ₹9,000 for 2 nights' })).toBeVisible()
+  await expect(dialog.getByText('Checking the price…')).toHaveCount(0)
+  await expect(changed).toHaveCount(0)
+  expect(sent).toHaveLength(0) // never sent by itself
+  await send.click()
+  await expect(page.getByRole('dialog', { name: 'Your room is booked' })).toBeVisible()
+  expect(sent).toMatchObject([{ shown_total: 9000, shown_currency: 'INR' }])
+})
+
+test('hotel website: a price that cannot be loaded says so, and Try again keeps what the guest typed', async ({ page }, info) => {
+  const { dialog, send, sent, lookups, last, changed } = await priceForm(page)
+  await (await last(1)).fail()
+  await expect(dialog.getByRole('alert')).toHaveText('We could not get the price. Please try again.')
+  await expect(send).toBeDisabled()
+  await noSeriousAxe(page)
+  await page.screenshot({ path: info.outputPath('no-price.png') })
+  const before = lookups.length
+  await dialog.getByRole('button', { name: 'Try again' }).click()
+  await expect(dialog.getByText('Checking the price…')).toBeVisible()
+  await expect(dialog.getByRole('alert')).toHaveCount(0)
+  await expect(send).toBeFocused()
+  await (await last(before + 1)).answer(9000)
+  await expect(dialog.getByText('Total ₹9,000 for 2 nights')).toBeVisible()
+  await expect(dialog.getByLabel('Your name')).toHaveValue('Fast Guest')
+  await expect(dialog.getByLabel('Email')).toHaveValue('fast@example.com')
+  await expect(dialog.getByLabel('Check-out date')).toHaveValue(day(82))
+  await expect(changed).toHaveCount(0)
+  await send.click()
+  await expect(page.getByRole('dialog', { name: 'Your room is booked' })).toBeVisible()
+  expect(sent).toHaveLength(1)
+})
+
+test('hotel website: new dates while the price loads show only the newest total', async ({ page }) => {
+  const { dialog, send, lookups, last } = await priceForm(page)
+  await last(1)
+  const old = [...lookups]
+  await dialog.getByLabel('Check-out date').fill(day(83))
+  const newest = await last(old.length + 1)
+  expect(newest.leave).toBe(day(83))
+  for (const l of old) await l.answer(1111) // the old answer comes late
+  await expect(dialog.getByText('Checking the price…')).toBeVisible()
+  await expect(dialog.getByText(/₹1,111/)).toHaveCount(0)
+  await expect(send).toBeDisabled()
+  await newest.answer(13500, 3)
+  await expect(dialog.getByText('Total ₹13,500 for 3 nights')).toBeVisible()
+  await dialog.getByLabel('Check-out date').fill(day(84)) // the total of the old dates goes at once
+  await expect(dialog.getByText('Checking the price…')).toBeVisible()
+  await expect(dialog.getByText(/₹13,500/)).toHaveCount(0)
+  await dialog.getByLabel('Check-out date').fill('') // no date: not stuck, the field says what is missing
+  await expect(dialog.getByText('Checking the price…')).toHaveCount(0)
+  await expect(send).toBeEnabled()
+})
+
+test('hotel website: a price that really changed is shown, checked by the guest, then sent', async ({ page }) => {
+  const { dialog, send, sent, server, lookups, last, changed } = await priceForm(page)
+  await (await last(1)).answer(9000)
+  server.changed = true
+  const again = async (total: number) => {
+    const before = lookups.length
+    await send.click()
+    await expect(dialog.getByRole('alert')).toHaveText('We have just updated the price. Please check the total, then send again.')
+    await expect(send).toBeDisabled()
+    await (await last(before + 1)).answer(total)
+    await expect(dialog.getByText(`Total ₹${total.toLocaleString('en')} for 2 nights`)).toBeVisible()
+    await expect(changed).toBeVisible() // stays until the guest sends again or edits
+  }
+  await again(9500)
+  await dialog.getByLabel('Your name').fill('Fast Guest Two')
+  await expect(changed).toHaveCount(0)
+  await again(9800)
+  server.changed = false
+  await send.click()
+  await expect(page.getByRole('dialog', { name: 'Your room is booked' })).toBeVisible()
+  expect(sent.map((x) => x.shown_total)).toEqual([9000, 9500, 9800])
+})
+
+test('hotel website: the message form has no price and never waits for one', async ({ page }) => {
+  let lookups = 0
+  await page.route('**/api/v1/website/free?*', () => { lookups++ }) // never answered
+  await page.route('**/api/v1/website/requests', (r) => r.fulfill({ status: 201, json: { rooms: [], mail: false, total: null, currency: null, token: null } }))
+  await page.goto('/hotel/contact/')
+  const form = page.getByRole('form')
+  await form.getByLabel('Your name').fill('Fast Guest')
+  await form.getByLabel('Email').fill('fast@example.com')
+  await form.getByLabel('Message').fill('Is there parking?')
+  const send = form.getByRole('button')
+  await expect(send).toBeEnabled()
+  await expect(form.getByText('Checking the price…')).toHaveCount(0)
+  await send.click()
+  await expect(form).toHaveCount(0)
+  await expect(page.getByRole('alert').filter({ hasText: /\S/ })).toHaveCount(0)
+  expect(lookups).toBe(0)
 })
 
 test('hotel website: price and extras before booking, then the guest cancels with the private link', async ({ page }, info) => {

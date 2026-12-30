@@ -2,7 +2,7 @@
 import { Gilda_Display, Sacramento } from 'next/font/google'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
-import { api, ApiError } from './api'
+import { api } from './api'
 import './i18n'
 import { useAction, useLoad } from './ui'
 import s from './Hotel.module.css'
@@ -42,7 +42,12 @@ export const change = <T extends Record<string, string>>(f: T, k: string, v: str
 
 export const STAY = { arrive: '', leave: '', rooms: '1', adults: '2', children: '0' }
 export const GUESTS_PER_ROOM = 2 // every type, children count too; the server checks it again (api/website.py)
-export const tooMany = (f: Record<string, string>) => +f.rooms > 0 && +f.adults + +f.children > +f.rooms * GUESTS_PER_ROOM
+/** What is wrong with the guest numbers (a text key), or ''. An empty box is still being typed. The server has the same two rules. */
+export function guestError({ rooms, adults, children }: Record<string, string>) {
+  if (!(+rooms > 0)) return ''
+  if (+adults + +children > +rooms * GUESTS_PER_ROOM) return 'errors.TOO_MANY_GUESTS'
+  return adults !== '' && +adults < +rooms ? 'errors.TOO_FEW_ADULTS' : ''
+}
 export type Ask = ({ kind: 'room'; room_type: string } & typeof STAY) | { kind: 'message'; message: string }
 
 export const EXTRAS = ['pickup', 'early_checkin'] as const
@@ -81,35 +86,40 @@ export function RequestForm({ ask, label, onSent }: { ask: Ask; label?: string; 
   const [f, setF] = useState<Record<string, string>>({ name: '', email: '', ...ask })
   const [extras, setExtras] = useState<string[]>([])
   const [got, setGot] = useState<{ key: string; quote: Quote } | null>(null)
+  const [failed, setFailed] = useState('') // the key whose price could not be loaded
   const [again, setAgain] = useState(0)
   const [token, setToken] = useState<string | null>(null)
   const today = usePrices()?.today ?? day(undefined, 0) // the hotel's date; the guest's own until it is loaded
   const { arrive, leave, rooms } = f
   const picked = useRef(leave ?? '')
+  const sendButton = useRef<HTMLButtonElement>(null)
   const key = [arrive, leave, rooms, again].join()
   const quote = got?.key === key ? got.quote : null // never a price of other dates
 
   // The price for these dates, before the guest sends anything. Dates still being typed get no price.
+  // The same limits as the fields below, so a stay without a price always has a field that says what is wrong with it.
+  const priced = ask.kind === 'room' && !!arrive && !!leave && arrive >= today && arrive <= day(today, 365) && leave > arrive && leave <= day(arrive, 30)
+    && Number.isInteger(+rooms) && +rooms >= 1 && +rooms <= 9
   useEffect(() => {
-    if (ask.kind !== 'room' || !arrive || !leave || arrive < today || leave <= arrive || leave > day(arrive, 30) || !/^[1-9]$/.test(rooms)) return
+    if (!priced) return
     let old = false
-    getQuote({ arrive, leave, rooms }).then((quote) => { if (!old) setGot({ key, quote }) }, () => {}) // no price: Send asks again
-    return () => { old = true }
+    setFailed('')
+    const fail = () => { if (!old) setFailed(key) }
+    const slow = setTimeout(fail, 10_000) // never wait for ever; a later answer still counts
+    getQuote({ arrive, leave, rooms: String(+rooms) }).then((quote) => { if (!old) setGot({ key, quote }) }, fail).finally(() => clearTimeout(slow))
+    return () => { old = true; clearTimeout(slow) }
   }, [ask.kind, key, today]) // eslint-disable-line react-hooks/exhaustive-deps
   const offer = got?.quote // the extras stay on the screen while a new price loads
   const offered = EXTRAS.filter((k) => offer?.extras[k] != null)
   const chosen = offered.filter((k) => extras.includes(k))
   const stay = quote?.totals[f.room_type || 'any']
-  const over = ask.kind === 'room' && tooMany(f) // said at once, and no price for a stay that cannot be booked
+  const wrong = ask.kind === 'room' ? guestError(f) : '' // said at once, and no price for a stay that cannot be booked
+  const unpriced = priced && !quote && !wrong // no total on the screen yet: Send waits for it
   const total = stay === undefined ? null : stay + chosen.reduce((sum, k) => sum + offer!.extras[k]!, 0)
   const field = (k: string) => ({
-    value: f[k], onChange: (e: { target: { value: string } }) => setF(change(f, k, e.target.value, picked)),
+    value: f[k], onChange: (e: { target: { value: string } }) => { setF(change(f, k, e.target.value, picked)); act.clear() },
   })
   const send = () => act.run(async () => {
-    if (ask.kind === 'room' && !quote) { // still loading, or it failed: never book a price the guest has not seen
-      setAgain(again + 1)
-      throw new ApiError('PRICE_CHANGED')
-    }
     const r = await api<{ rooms: string[]; mail: boolean; total: number | null; currency: string | null; token: string | null }>('/website/requests', ask.kind === 'message' ? f : {
       ...f, room_type: f.room_type || null, rooms: +f.rooms, adults: +f.adults, children: +f.children, extras: chosen,
       shown_total: total, shown_currency: total === null ? null : quote!.currency,
@@ -132,7 +142,7 @@ export function RequestForm({ ask, label, onSent }: { ask: Ask; label?: string; 
   )
   // No name="" on the inputs: even without JavaScript nothing typed here can end up in the address bar.
   return (
-    <form aria-label={label ?? t(`hotel.ask.${ask.kind}Title`)} onSubmit={(e) => { e.preventDefault(); if (!over) send() }}>
+    <form aria-label={label ?? t(`hotel.ask.${ask.kind}Title`)} onSubmit={(e) => { e.preventDefault(); if (!wrong && (quote || ask.kind === 'message')) send() }}>
       <label>{t('hotel.contactPage.name')}<input required maxLength={80} pattern={NAME} title={t('hotel.ask.nameHint')} autoComplete="name" {...field('name')} /></label>
       <EmailField {...field('email')} />
       {ask.kind === 'message' ? (
@@ -158,26 +168,36 @@ export function RequestForm({ ask, label, onSent }: { ask: Ask; label?: string; 
               <legend>{t('hotel.extras.title')}</legend>
               {offered.map((k) => (
                 <label key={k}>
-                  <input type="checkbox" checked={extras.includes(k)} onChange={(e) => setExtras(e.target.checked ? [...extras, k] : extras.filter((x) => x !== k))} />
+                  <input type="checkbox" checked={extras.includes(k)} onChange={(e) => { setExtras(e.target.checked ? [...extras, k] : extras.filter((x) => x !== k)); act.clear() }} />
                   {t('hotel.extras.with', { extra: t(`hotel.extras.${k}`), price: money(offer!.extras[k]!, offer!.currency) })}
                 </label>
               ))}
               <p>{t('hotel.extras.note')}</p>
             </fieldset>
           )}
-          <div role="status" className={s.total}>
-            {!over && quote && (total === null ? <p>{t('hotel.price.notFree')}</p> : (
+          <div className={s.total}>
+            <div role="status">
+              {unpriced && failed !== key && <p>{t('hotel.price.checking')}</p>}
+              {!wrong && quote && (total === null ? <p>{t('hotel.price.notFree')}</p> : (
+                <>
+                  <p><b>{t('hotel.price.total', { price: money(total, quote.currency), count: quote.nights })}</b></p>
+                  <p><CancelRule until={quote.cancel_until} /></p>
+                  {quote.sample && <p>{t('hotel.price.sample')}</p>}
+                </>
+              ))}
+            </div>
+            {unpriced && failed === key && (
               <>
-                <p><b>{t('hotel.price.total', { price: money(total, quote.currency), count: quote.nights })}</b></p>
-                <p><CancelRule until={quote.cancel_until} /></p>
-                {quote.sample && <p>{t('hotel.price.sample')}</p>}
+                <p role="alert">{t('hotel.price.failed')}</p>
+                {/* the button goes away when pressed, so the focus moves to the one that now waits */}
+                <button type="button" className={s.retry} onClick={() => { setAgain(again + 1); sendButton.current?.focus() }}>{t('hotel.price.again')}</button>
               </>
-            ))}
+            )}
           </div>
         </>
       )}
-      {(over || act.err) && <p role="alert">{t(over ? 'errors.TOO_MANY_GUESTS' : act.err === 'errors.TOO_MANY' ? 'hotel.ask.tooMany' : act.err)}</p>}
-      <button className={s.gold} aria-disabled={act.busy}>{t(ask.kind === 'room' ? 'hotel.ask.sendRoom' : 'hotel.contactPage.send')}</button>
+      {(wrong || act.err) && <p role="alert">{t(wrong || (act.err === 'errors.TOO_MANY' ? 'hotel.ask.tooMany' : act.err))}</p>}
+      <button ref={sendButton} className={s.gold} aria-disabled={act.busy || unpriced}>{t(ask.kind === 'room' ? 'hotel.ask.sendRoom' : 'hotel.contactPage.send')}</button>
     </form>
   )
 }

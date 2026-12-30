@@ -1,7 +1,7 @@
 'use client'
 import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import HotelShell, { Backdrop, CancelRule, change, day, focus, getQuote, money, PerNight, Photo, rich, STAY, Title, tooMany, usePrices, type Quote } from './HotelShell'
+import HotelShell, { Backdrop, CancelRule, change, day, focus, getQuote, guestError, money, PerNight, Photo, rich, STAY, Title, usePrices, type Quote } from './HotelShell'
 import { useAction } from './ui'
 import s from './Hotel.module.css'
 
@@ -18,7 +18,7 @@ export default function Hotel() {
   const act = useAction()
   const [own, setOwn] = useState<string>() // set in the browser: the built page may be days old
   const today = prices?.today ?? own // the hotel's date; the guest's own until it is loaded
-  const over = tooMany(stay) // said at once, and gone as soon as it fits
+  const wrong = guestError(stay) // said at once, and gone as soon as it fits
 
   useEffect(() => setOwn(day(undefined, 0)), [])
 
@@ -43,7 +43,7 @@ export default function Hotel() {
       action={<button type="button" className={s.gold} onClick={toDates}>{t('hotel.bookRoom')}</button>}>
       {(ask) => (
         <>
-          <form className={s.search} aria-label={t('hotel.searchForm')} onSubmit={(e) => { e.preventDefault(); if (!over) search() }}>
+          <form className={s.search} aria-label={t('hotel.searchForm')} onSubmit={(e) => { e.preventDefault(); if (!wrong) search() }}>
             <label>{t('hotel.checkIn')}
               <input ref={checkIn} type="date" required min={today} max={today && day(today, 365)} {...field('arrive')} />
             </label>
@@ -60,7 +60,7 @@ export default function Hotel() {
             </fieldset>
             <button type="submit" aria-disabled={act.busy}>{t('hotel.search')}</button>
           </form>
-          {(over || act.err) && <p role="alert" className={s.found}>{t(over ? 'errors.TOO_MANY_GUESTS' : act.err)}</p>}
+          {(wrong || act.err) && <p role="alert" className={s.found}>{t(wrong || act.err)}</p>}
           {free && (
             <section className={s.found} aria-labelledby="found">
               <h2 id="found" tabIndex={-1} ref={focus}>{t(free.length ? 'hotel.found.title' : 'hotel.found.none')}</h2>
