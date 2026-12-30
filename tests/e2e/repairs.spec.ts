@@ -82,9 +82,13 @@ test('a leak goes cleaner → manager → maintenance → supervisor → report'
 
   // 5. The supervisor checks, with the photo and the AI summary: not fixed → back to the same person; fixed again → good work.
   const supervisor = await tab('Supervisor A')
+  let down = true // the photo cannot load at first; the page must try again by itself
+  await supervisor.route('**/api/v1/photos/*', (r) => down ? r.fulfill({ status: 500, body: 'Internal Server Error' }) : r.continue())
   await openSection(supervisor, 'Open repairs')
   const toCheck = supervisor.getByRole('region', { name: 'Fixed: please check' }).getByRole('listitem').filter({ hasText: `Room ${n}` })
   await expect(toCheck).toContainText(`Reported by ${cleanerName}`, { timeout: 15_000 })
+  await expect(toCheck.getByRole('img', { name: /Repair/ })).toHaveJSProperty('naturalWidth', 0)
+  down = false
   await expect(toCheck.getByRole('img', { name: /Repair/ })).toHaveJSProperty('naturalWidth', 64, { timeout: 15_000 })
   await expect(toCheck).toContainText('AI summary (advice only, you decide)', { timeout: 30_000 })
   await expect(toCheck).toContainText('Looks fixed')

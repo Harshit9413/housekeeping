@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { api, errorKey } from './api'
 import LostFound from './LostFound'
+import Profile from './Profile'
 import { GuestRequests, Minibar } from './GuestRequests'
 import { Alert, Arrival, CONDITIONS, Done, Flags, ICON, Icon, isReady, Sections, Skeleton, stage, STAGE_BG, Stats, TINT, useLoad, type RoomFlags } from './ui'
 import { WebsiteRequests } from './WebsiteRequests'
@@ -166,5 +167,6 @@ export default function FrontDesk() {
     { key: 'website', title: t('websiteRequests.title'), count: website?.length, body: <WebsiteRequests /> },
     { key: 'minibar', title: t('minibar.title'), count: minibar?.length, body: <Minibar /> },
     { key: 'lost', title: t('lost.title'), body: <LostFound role="front_desk" /> },
+    { key: 'profile', title: t('profile.title'), body: <Profile /> },
   ]} />
 }

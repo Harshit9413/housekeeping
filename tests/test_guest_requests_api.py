@@ -1,6 +1,7 @@
 """Guest requests by QR code on real PostgreSQL: the public page (token in the body), who gets a request, the lists,
 Done, checkout cancels, a new QR code, hotel walls. Fake data only."""
 
+import pytest
 from sqlalchemy import text
 
 from api import auth
@@ -9,6 +10,7 @@ from tests.conftest import owner
 from tests.test_admin import other_admin
 from tests.test_auth import add, client, hotel, login, pin_login  # noqa: F401 (fixture)
 from db.events import add_event
+from tests.test_photos import jpeg
 from tests.test_tasks_api import API, board, change, checkout, cleaner, damage, fixer, flags, h, other_hotel, work  # noqa: F401 (fixture)
 from worker.agents.a01_assignment import WHY_HELD
 
@@ -18,8 +20,10 @@ def token(h, n):
         return c.execute(text("SELECT guest_token FROM rooms WHERE id = :r"), {"r": h[n]}).scalar_one()
 
 
-def ask(tok, item="towels", qty=1):
-    return client().post(f"{API}/guest/requests", json={"token": tok, "item": item, "qty": qty})
+def ask(tok, item="towels", qty=1, **extra):
+    if item == "something_broken":
+        extra = {"details": "The shower is cold"} | extra
+    return client().post(f"{API}/guest/requests", json={"token": tok, "item": item, "qty": qty} | extra)
 
 
 def staff_of(user_id):
@@ -126,10 +130,127 @@ def test_something_broken_is_a_repair(h):
     tok = token(h, "101")
     assert ask(tok, "something_broken").status_code == 201
     assert [(r["number"], r["item"], r["blocks_room"]) for r in fixer(h).get(f"{API}/repairs").json()] == [("101", "other", False)]
-    assert ask(tok, "something_broken").json()["code"] == "ALREADY_ASKED"  # one open broken report per room
+    assert ask(tok, "something_broken").json()["code"] == "ALREADY_REPORTED"  # one open report at a time
     assert damage(h["manager"], h, "101", "other", blocks_room=False).json()["code"] == "ALREADY_REPORTED"  # same repair
     assert login(h["manager"]).post(f"{API}/rooms/{h['101']}/repair-done").status_code == 204
     assert ask(tok, "something_broken").status_code == 201  # repaired: a new report is fine
+
+
+@pytest.fixture
+def m(h):  # noqa: F811
+    """h plus one maintenance person who gets the repairs."""
+    with owner().begin() as c:
+        add(c, "staff", hotel_id=h["id"], user_id=h["maintenance"], display_name="Fake fixer", staff_kind="maintenance")
+    return h
+
+
+def seen(tok):
+    """What the guest page lists after a reload."""
+    return client().post(f"{API}/guest/room", json={"token": tok}).json()["open"]
+
+
+def mended(h, how):
+    """The open repair of room 101: 'start', 'fixed' (Start, photo, Fixed) or 'closed' (the manager's Repair done)."""
+    if how == "closed":
+        return login(h["manager"]).post(f"{API}/rooms/{h['101']}/repair-done").status_code
+    fix = fixer(h)
+    [job] = fix.get(f"{API}/repairs/mine").json()
+    if how == "fixed":
+        assert fix.put(f"{API}/repairs/{job['id']}/photos/fixed", content=jpeg((64, 48)), headers={"Content-Type": "image/jpeg"}).status_code == 201
+    return fix.post(f"{API}/repairs/{job['id']}/{how}").status_code
+
+
+def repair_count(h):
+    with owner().connect() as c:
+        return c.execute(text("SELECT count(*) FROM repairs WHERE room_id = :r"), {"r": h["101"]}).scalar_one()
+
+
+COLD = {"item": "something_broken", "status": "assigned", "details": "The shower is cold"}
+
+
+def test_an_open_repair_is_listed_and_a_repeat_makes_no_second_one(m):
+    tok = token(m, "101")
+    assert ask(tok, "something_broken").json()["open"] == [COLD]  # straight after sending
+    assert seen(tok) == [COLD]  # and after a reload
+    assert ask(tok, "something_broken", details="Still cold").json()["code"] == "ALREADY_REPORTED"
+    assert repair_count(m) == 1 and seen(tok) == [COLD]
+    assert ask(tok, qty=2).json()["open"] == [{"item": "towels", "qty": 2}, COLD]
+    assert ask(tok).json()["code"] == "ALREADY_ASKED"  # towels keep their own answer
+    assert mended(m, "start") == 204
+    assert seen(tok)[1]["status"] == "fixing"
+
+
+@pytest.mark.parametrize("how", ["fixed", "closed"])
+def test_a_finished_repair_leaves_the_list_and_a_new_one_is_fine(m, how):
+    tok = token(m, "101")
+    ask(tok, "something_broken")
+    if how == "fixed":
+        assert mended(m, "start") == 204
+    assert mended(m, how) == 204
+    assert seen(tok) == []
+    assert ask(tok, "something_broken", details="Now the lamp").json()["open"] == [COLD | {"details": "Now the lamp"}]
+    assert repair_count(m) == 2
+
+
+def test_a_repair_that_was_not_fixed_is_back_on_the_list(m):
+    tok = token(m, "101")
+    ask(tok, "something_broken")
+    assert mended(m, "start") == mended(m, "fixed") == 204
+    sup = login(m["supervisor"])
+    [job] = sup.get(f"{API}/repairs/fixed").json()
+    assert sup.post(f"{API}/repairs/{job['id']}/check", json={"good": False}).status_code == 204
+    assert seen(tok) == [COLD]
+
+
+@pytest.mark.parametrize("fixed_before", [False, True])
+def test_the_next_guest_never_sees_the_last_guests_repair(m, fixed_before):
+    tok = token(m, "101")
+    ask(tok, "something_broken")
+    if fixed_before:  # fixed, the guest leaves, and only then the supervisor says "not fixed": it is open again
+        assert mended(m, "start") == mended(m, "fixed") == 204
+    checkout(m, "101")
+    if fixed_before:
+        sup = login(m["supervisor"])
+        [job] = sup.get(f"{API}/repairs/fixed").json()
+        assert sup.post(f"{API}/repairs/{job['id']}/check", json={"good": False}).status_code == 204
+    back_in(m, "101")  # a new guest, the same QR code
+    assert seen(tok) == []
+    assert len(login(m["manager"]).get(f"{API}/repairs").json()) == 1  # the staff still have it
+    assert ask(tok, "something_broken", details="The lamp").json()["open"] == [COLD | {"status": "new", "details": "The lamp"}]
+    assert len(login(m["manager"]).get(f"{API}/repairs").json()) == 2
+
+
+def test_a_staff_report_is_not_the_guests(h):
+    tok = token(h, "101")
+    assert damage(h["manager"], h, "101", "other", blocks_room=False).status_code == 204
+    assert seen(tok) == []
+    assert ask(tok, "something_broken").status_code == 201  # what the staff noted does not stop the guest
+
+
+def test_what_is_broken_is_saved_and_shown_to_staff(h):
+    words = "The <b>shower</b> is cold.\nनल टूटा है & \"drips\""
+    assert ask(token(h, "101"), "something_broken", details=f"  {words}\n ").status_code == 201
+    for who in (fixer(h), login(h["manager"]), login(h["supervisor"])):  # the same text, not changed; the pages show it as plain text
+        assert [r["details"] for r in who.get(f"{API}/repairs").json()] == [words]
+    with owner().connect() as c:  # the guest's words stay in one place
+        assert "shower" not in c.execute(text("SELECT payload::text FROM events_outbox WHERE hotel_id = :h AND event_name = 'repair_requested'"),
+                                         {"h": h["id"]}).scalar_one()  # fmt: skip
+
+
+def test_what_is_broken_is_needed_and_at_most_300_characters(h):
+    tok = token(h, "101")
+    no_details = client().post(f"{API}/guest/requests", json={"token": tok, "item": "something_broken", "qty": 1})
+    for r in (no_details, *(ask(tok, "something_broken", details=bad) for bad in (None, "", " \n\t ", "x" * 301, "a\0b", 5, ["x"]))):
+        assert (r.status_code, r.json()["code"]) == (400, "BAD_INPUT")
+    assert fixer(h).get(f"{API}/repairs").json() == []  # nothing was saved
+    assert ask(tok, "something_broken", details=f" {'म' * 300} ").status_code == 201  # 300 after the spaces are gone
+    for item in ("towels", "pillows", "blanket", "toiletries"):  # one tap, no details, as before
+        assert ask(tok, item).status_code == 201
+
+
+def test_reports_without_details_still_show(h):
+    assert damage(h["manager"], h, "101", "leak").status_code == 204  # staff reports, and every report from before 0026
+    assert [(r["item"], r["details"]) for r in fixer(h).get(f"{API}/repairs").json()] == [("leak", None)]
 
 
 def test_done_rules(h):

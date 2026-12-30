@@ -1,5 +1,5 @@
 import { expect, test, type Page, type TestInfo } from '@playwright/test'
-import { logIn, noSeriousAxe, openSection } from './helpers'
+import { logIn, logOut, noSeriousAxe, openSection } from './helpers'
 
 // Front desk on the real app, real database and real worker, at desktop and phone size.
 // Manager presses "Guest checked out" → the agents give the room to a cleaner → the front desk sees the room's state
@@ -25,7 +25,7 @@ test('front desk sees the room board and rushes a room', async ({ page }, info) 
   await openSection(page, 'All rooms')
   await card.getByRole('button', { name: `Guest checked out, room ${room.number}` }).click()
   await expect(card).toContainText(/Given to a cleaner · Cleaner A\d+/, { timeout: 15_000 })
-  await page.getByRole('button', { name: 'Log out' }).click()
+  await logOut(page)
   await expect(page.getByRole('heading', { name: 'Log in' })).toBeFocused()
 
   // 2. Front desk: the board, no arrivals in the demo data, the room's state but no cleaner name.

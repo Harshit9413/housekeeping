@@ -7,13 +7,35 @@
   "login": {
     "title": "Log in",
     "text": "Welcome back. Use your work email.",
+    "for": "{{name}} ({{role}}): use your email and password.",
     "photoTitle": "Every room ready on time",
     "photoText": "Cleaning, repairs and guest requests in one place.",
     "email": "Email",
     "password": "Password",
     "submit": "Log in",
     "phoneLink": "Cleaner or maintenance? Use the hotel phone link.",
-    "backToNames": "Back to the list of names"
+    "backToNames": "Back to the list of names",
+    "new": "New here? Sign up"
+  },
+  "signup": {
+    "title": "Sign up",
+    "text": "For managers, supervisors, front desk and admins. Your hotel's admin must approve you before you can log in.",
+    "name": "Your name",
+    "password": "Password (at least 10 characters, with letters and numbers)",
+    "submit": "Sign up",
+    "sentTitle": "Request sent",
+    "sent": "Ask your admin to approve you. Then log in with your email and password. Already have an account? Just log in.",
+    "back": "Back to log in"
+  },
+  "profile": {
+    "title": "Profile"
+  },
+  "password": {
+    "title": "Change my password",
+    "current": "Current password",
+    "new": "New password (at least 10 characters, with letters and numbers)",
+    "submit": "Change password",
+    "done": "Password changed. Your other devices are logged out."
   },
   "pin": {
     "title": "Who are you?",
@@ -36,8 +58,10 @@
     "role": "Role: {{role}}",
     "empty": "Your screens are coming in the next steps.",
     "logout": "Log out",
-    "switch": "Switch person",
-    "staffLogin": "Switch to staff PIN login"
+    "notMine": "You cannot open this page",
+    "notMineText": "You are logged in as {{role}}. This page is for another role.",
+    "toMine": "Go to my start page",
+    "otherLogin": "Log in as someone else"
   },
   "roles": {
     "manager": "Manager",
@@ -54,10 +78,14 @@
   },
   "errors": {
     "INVALID_LOGIN": "Wrong email or password. Check both and try again.",
+    "WRONG_PASSWORD": "The current password is wrong. Try again.",
+    "WEAK_PASSWORD": "This password is too easy to guess. Please choose a stronger one: mix letters and numbers, and do not use a common word like \"password123\".",
     "INVALID_PIN": "Wrong PIN. Try again.",
     "PIN_LOCKED": "Locked after wrong PINs. Try later or ask your supervisor.",
     "LOGIN_LOCKED": "Too many wrong tries. Wait 5 minutes and try again.",
     "BAD_INPUT": "Something you typed is not in the right form. Check it and try again.",
+    "ALREADY_SENT": "We already have this booking from you. If you need more rooms, change the number of rooms.",
+    "TOO_MANY_GUESTS": "Each room is for 2 guests, children included. Please add rooms or choose fewer guests.",
     "PRICE_CHANGED": "We have just updated the price. Please check the total, then send again.",
     "MAIL_OFF": "We cannot send emails right now. Please contact the front desk.",
     "TOO_LATE": "It is too late to cancel online. Please contact the front desk.",
@@ -72,7 +100,9 @@
     "ALREADY_RUSHED": "This room is already rushed. It is first in the cleaner's list.",
     "BAD_TIME_ZONE": "Pick a time zone from the list, for example Asia/Kolkata.",
     "EMAIL_TAKEN": "Someone already uses this email. Use another one.",
-    "NOT_YOURSELF": "You cannot change your own account. Ask another admin.",
+    "NOT_YOURSELF": "You cannot change your own account.",
+    "ADMIN_ROLE": "The admin's role cannot be changed.",
+    "ONE_ADMIN": "This hotel already has an admin. Pick another role.",
     "ROLE_GROUP": "Phone roles and web roles log in differently. Add a new user instead.",
     "ROOM_NUMBER_TAKEN": "This hotel already has a room with this number.",
     "TRY_AGAIN": "Someone changed this at the same moment. Try again.",
@@ -281,7 +311,20 @@
       "turnOff": "Turn off {{name}}",
       "turnOn": "Turn on {{name}}",
       "resetPin": "New PIN for {{name}}",
-      "pinReset": "New PIN made for {{name}}."
+      "pinReset": "New PIN made for {{name}}.",
+      "waiting": "Waiting for approval",
+      "waitingNote": "Check with the person first that they signed up. The email address is not checked.",
+      "approve": "Approve {{name}}",
+      "approved": "{{name}} can log in now.",
+      "decline": "Decline {{name}}",
+      "declined": "{{name}} was declined.",
+      "delete": "Delete {{name}}",
+      "deleteSure": "Delete {{name}}? They can no longer log in. This cannot be undone. Their name stays on past records.",
+      "deleted": "{{name}} was deleted.",
+      "rename": "Change the name of {{name}}",
+      "newName": "New name for {{name}}",
+      "resetPassword": "New password for {{name}}",
+      "passwordReset": "New password made for {{name}}."
     },
     "rooms": {
       "title": "Rooms",
@@ -571,11 +614,24 @@
     "sending": "Sending…",
     "sent": "Sent. Usually within 30 minutes.",
     "sentBroken": "Sent. Our repair team will take a look.",
+    "broken": {
+      "label": "What is broken?",
+      "hint": "For example: the shower does not get hot.",
+      "send": "Send",
+      "cancel": "Cancel"
+    },
     "open": "Already asked for",
+    "repair": {
+      "told": "Our repair team has been told.",
+      "fixing": "Our repair team is working on it.",
+      "details": "You wrote: {{details}}"
+    },
     "errors": {
+      "details": "Please write what is broken, in 300 characters or less.",
       "invalid": "This QR code does not work. Please call the front desk.",
       "noGuest": "Requests are off for this room right now. Please call the front desk.",
       "already": "You already asked for this. It is on its way.",
+      "alreadyBroken": "You already told us about this. Our repair team will take a look.",
       "tooMany": "Too many requests from this room. Please call the front desk.",
       "network": "No connection. Check your Wi-Fi and try again.",
       "unknown": "Something went wrong. Please call the front desk.",
@@ -632,6 +688,7 @@
     },
     "reported": "Reported by {{name}}, {{when}}",
     "guest": "the guest",
+    "details": "The guest wrote:",
     "redo": "Sent back: not fixed yet",
     "status": {
       "new": "New: nobody has it yet",
@@ -973,6 +1030,13 @@
     "foot": "Luxury Hotel. Demo website: bookings and messages go to the front desk, nothing is paid here.",
     "close": "Close",
     "gallery": "Gallery",
+    "lost": {
+      "t1": "Page",
+      "t2": "not found",
+      "text": "Sorry, we could not find that page. The address may be typed wrong.",
+      "home": "Home",
+      "staff": "Staff sign-in"
+    },
     "roomsPage": {
       "t1": "Rooms Made",
       "t2": "For Slow Mornings",
@@ -989,8 +1053,8 @@
       },
       "deluxe": {
         "a": "Grand king bed",
-        "b": "Sofa corner",
-        "c": "Late check-out"
+        "b": "Sofa corner and late check-out",
+        "c": "Room for two guests"
       },
       "glance": "Rooms at a Glance",
       "extra": "Included",
@@ -1071,7 +1135,8 @@
       "next": "Next"
     },
     "ask": {
-      "nameHint": "Please write your name.",
+      "nameHint": "Please enter a valid name. Use letters, spaces, hyphens and apostrophes only.",
+      "done": { "booked": "Your room is booked", "noRoom": "We have your request", "message": "Your message is sent" },
       "emailHint": "One email address, like name@example.com",
       "messageHint": "Please write your message.",
       "roomTitle": "Ask for a room",

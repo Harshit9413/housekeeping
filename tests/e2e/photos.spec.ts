@@ -1,7 +1,7 @@
 import { execFileSync } from 'node:child_process'
 import { expect, test, type Page, type TestInfo } from '@playwright/test'
 import { STACK } from '../../playwright.config'
-import { logIn, noSeriousAxe, openSection } from './helpers'
+import { find, logIn, logOut, noSeriousAxe, openSection } from './helpers'
 
 // AI photo check on the real app: Admin turns R2 (photos) on → the cleaner must take 5 photos before Finish →
 // agent #3 (fake AI mode: every check passes) writes its advice → the supervisor sees the photos and the AI summary, passes
@@ -20,12 +20,6 @@ async function shot(page: Page, info: TestInfo, name: string) {
   await noSeriousAxe(page)
   const path = process.env.HK_E2E_EVIDENCE ? `test-results/evidence/photos-${name}-${info.project.name}.png` : info.outputPath(`${name}.png`)
   await page.screenshot({ path, fullPage: true })
-}
-
-async function logOut(page: Page) {
-  await page.getByRole('button', { name: 'Log out' }).click()
-  await expect(page.getByRole('heading', { name: /Who are you\?|Log in/ })).toBeFocused()
-  await page.evaluate(() => localStorage.clear())
 }
 
 async function setR2(page: Page, on: boolean) {
@@ -90,6 +84,12 @@ test('photos: cleaner takes 5 photos → supervisor sees them and the AI summary
     const row = page.getByRole('listitem').filter({ has: page.getByText(`Room ${number}`, { exact: true }) }).filter({ hasText: 'Cleaned by' })
     await expect(row.getByRole('img')).toHaveCount(5, { timeout: 15_000 })
     await expect(row.getByRole('link', { name: `Open the Bed photo of room ${number} full size` })).toBeVisible()
+    // The front desk logs in on another tab and takes over the shared cookie: this tab's photos must still load.
+    const desk = find('Front Desk A')
+    expect((await page.request.post('/api/v1/auth/login', { data: { email: desk.login, password: desk.secret } })).status()).toBe(200)
+    await page.reload()
+    await expect(row.getByRole('img')).toHaveCount(5, { timeout: 15_000 })
+    for (const img of await row.getByRole('img').all()) await expect(img).toHaveJSProperty('naturalWidth', 8)
     await expect(row).toContainText('AI summary (advice only, you decide)', { timeout: 25_000 })
     await expect(row).not.toContainText('AI check running') // the waiting line goes once the advice is in
     await expect(row).toContainText('✓ Looks fine')

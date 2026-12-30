@@ -27,7 +27,9 @@ from db.photos import photo_path
 router = APIRouter(prefix="/api/v1")
 
 STATUS = "CASE WHEN p.started_at IS NOT NULL THEN 'fixing' WHEN p.staff_id IS NOT NULL THEN 'assigned' ELSE 'new' END AS status"
-JOB = f"p.id, p.room_id, r.number, r.floor, p.item, p.blocks_room, p.redo, p.created_at AS reported_at, {STATUS}"
+# An open report of the guest who is in the room now: what the guest page lists, and what stops a second report.
+GUEST_OPEN = "p.guest_now AND p.fixed_at IS NULL"
+JOB = f"p.id, p.room_id, r.number, r.floor, p.item, p.blocks_room, p.details, p.redo, p.created_at AS reported_at, {STATUS}"
 JOB += (", CASE WHEN p.created_by <> 'guest' THEN coalesce((SELECT w.display_name FROM users w "
         "WHERE w.hotel_id = p.hotel_id AND w.id::text = p.created_by), '?') END AS reported_by")  # null = the guest
 FROM = "FROM repairs p JOIN rooms r ON r.hotel_id = p.hotel_id AND r.id = p.room_id "
@@ -86,14 +88,19 @@ def give_waiting(c, hotel_id) -> None:
         FROM waiting w JOIN free f USING (n) WHERE r.id = w.id"""), {"h": hotel_id})
 
 
-def request_repair(c, hotel_id, room_id, item, blocks_room, by, redo_staff_id=None) -> bool:
+def request_repair(c, hotel_id, room_id, item, blocks_room, by, redo_staff_id=None, details=None, guest_now=False) -> bool:
     """A new repair and its event, for a room the caller has locked (FOR UPDATE), given to a free person if there is one.
     Also used by the guest QR page.
-    False if the same repair is still open. redo_staff_id: the job was not fixed and goes back to this person."""
-    new = c.execute(text("INSERT INTO repairs (hotel_id, room_id, item, blocks_room, redo, staff_id, assigned_at, created_by, updated_by) "
-                         "VALUES (:h, :r, :i, :b, CAST(:s AS uuid) IS NOT NULL, :s, CASE WHEN CAST(:s AS uuid) IS NOT NULL THEN now() END, "
+    details: what the guest wrote. guest_now: that guest is in the room now. redo_staff_id: the job was not fixed and goes back to this person.
+    False if the same repair is still open. A guest hears that only about their own report, never about one of the staff or an earlier guest."""
+    same = GUEST_OPEN if guest_now else "p.item = :i AND p.blocks_room = :b AND p.fixed_at IS NULL"
+    if c.execute(text(f"SELECT 1 FROM repairs p WHERE p.hotel_id = :h AND p.room_id = :r AND {same} LIMIT 1"),
+                 {"h": hotel_id, "r": room_id} | ({} if guest_now else {"i": item, "b": blocks_room})).first():  # fmt: skip
+        return False
+    new = c.execute(text("INSERT INTO repairs (hotel_id, room_id, item, blocks_room, details, guest_now, redo, staff_id, assigned_at, created_by, updated_by) "
+                         "VALUES (:h, :r, :i, :b, :d, :g, CAST(:s AS uuid) IS NOT NULL, :s, CASE WHEN CAST(:s AS uuid) IS NOT NULL THEN now() END, "
                          ":by, :by) ON CONFLICT DO NOTHING RETURNING id"),
-                    {"h": hotel_id, "r": room_id, "i": item, "b": blocks_room, "s": redo_staff_id, "by": by}).scalar()  # fmt: skip
+                    {"h": hotel_id, "r": room_id, "i": item, "b": blocks_room, "d": details, "g": guest_now, "s": redo_staff_id, "by": by}).scalar()  # fmt: skip
     if new is None:
         return False
     give_waiting(c, hotel_id)
@@ -265,4 +272,5 @@ def check(repair_id: uuid.UUID, body: CheckIn, me: Me = Depends(require(*INSPECT
             raise fail(409, "WRONG_STATE", "This repair is not waiting for a check.")
         save(c, me, r.id, "checked_at = now(), outcome = :o", o="good" if body.good else "not_fixed")
         if not body.good:
-            request_repair(c, me.hotel_id, r.room_id, r.item, r.blocks_room, str(me.user_id), redo_staff_id=r.staff_id)
+            request_repair(c, me.hotel_id, r.room_id, r.item, r.blocks_room, str(me.user_id), redo_staff_id=r.staff_id, details=r.details,
+                           guest_now=r.guest_now)  # fmt: skip

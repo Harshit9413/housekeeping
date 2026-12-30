@@ -26,7 +26,7 @@ export async function noSeriousAxe(page: Page) {
   })
   if (stuck.length) console.warn('animations still running before axe:', stuck)
   const { violations } = await new AxeBuilder({ page }).withTags(AXE_TAGS).analyze()
-  expect(violations.filter((v) => v.impact === 'serious' || v.impact === 'critical').map((v) => v.id)).toEqual([])
+  expect(violations.filter((v) => v.impact === 'serious' || v.impact === 'critical').map((v) => [v.id, ...v.nodes.map((n) => n.target.join(' '))])).toEqual([]) // which elements; never their html (it could hold a PIN)
 }
 
 /** Manager and supervisor: open one section of the page from the menu. */
@@ -45,7 +45,7 @@ export async function logIn(page: Page, person: string) {
     for (const digit of secret) await page.getByRole('button', { name: digit, exact: true }).click()
     expect((await page.getByLabel('Type your PIN').inputValue()).length).toBe(6) // only the length: a value check would print the PIN on failure
   } else {
-    await page.goto('/')
+    await page.goto('/login')
     await expect(page.getByRole('heading', { name: 'Log in' })).toBeFocused()
     await noSeriousAxe(page)
     await page.getByLabel('Email').fill(login)
@@ -54,3 +54,14 @@ export async function logIn(page: Page, person: string) {
   await page.getByRole('button', { name: 'Log in', exact: true }).click()
 }
 
+
+/** Management logs out inside Profile; cleaners and maintenance at the top of their page. */
+export async function logOut(page: Page) {
+  const profile = page.getByRole('button', { name: 'Profile', exact: true })
+  const out = page.getByRole('button', { name: 'Log out' })
+  await expect(profile.or(out).first()).toBeVisible() // count() does not wait for the page after a log in
+  if (await profile.count()) await profile.click()
+  await out.click() // exactly one, or this fails
+  await expect(page.getByRole('heading', { name: /Who are you\?|Log in/ })).toBeFocused()
+  await page.evaluate(() => localStorage.clear()) // the next person is on another device
+}

@@ -1,10 +1,13 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { api, type Me } from './api'
+import { api, ApiError, LOGIN_ENDED, saveTabToken, tabToken, type Me } from './api'
 import Login from './Login'
+import { isPageOf, PAGES, ROLE_PATH } from './pages'
+import { usePath } from './usePage'
 import PickPerson, { type Person } from './PickPerson'
 import PinLogin, { phoneHotel } from './PinLogin'
 import RoleHome from './RoleHome'
+import Signup from './Signup'
 import UpdateBar from './UpdateBar'
 
 /** A hotel desk bell: the app's logo. */
@@ -22,22 +25,69 @@ export default function App() {
   const { t } = useTranslation()
   // undefined = still asking the server; null = not logged in.
   const [me, setMe] = useState<Me | null | undefined>(undefined)
-  const [people, setPeople] = useState<Person[]>([]) // not empty = logins are off (HK_NO_LOGIN): tap a name
+  const [people, setPeople] = useState<Person[]>([]) // not empty = the names screen is on (HK_NO_LOGIN)
+  const [who, setWho] = useState<Person>() // the name chosen on the names screen
   const [email, setEmail] = useState(false) // a manager can still use email on a set-up phone
-  const [hotel, setHotel] = useState(phoneHotel) // read the setup link once, not on every render
+  const [at] = usePath()
+  const signup = at === 'signup'
+  const [hotel, setHotel] = useState(phoneHotel) // opened with the staff phone link
+  // The main address and /login always show the login, also for someone logged in: they never turn into a role's page by themselves.
+  // Only the phone link (?hotel=<id>) goes on to the page of a cleaner who is still logged in.
+  const landing = (at === undefined || at === 'login') && !phoneHotel()
+  useEffect(() => { if (me) { setWho(undefined); setEmail(false) } }, [at]) // eslint-disable-line react-hooks/exhaustive-deps
+  /** Opens the page asked for before the login (`next`, only one of this role's pages), or the start page. */
+  const loggedIn = (is: Me) => {
+    const mine = ROLE_PATH[is.role], next = new URLSearchParams(location.search).get('next') ?? ''
+    if (landing) history.pushState(null, '', isPageOf(mine, next) ? next : `/${mine}`)
+    setMe(is)
+  }
 
   useEffect(() => {
-    // Tidy the saved setup link out of the address bar. Not during render: Next.js turns replaceState into a router update.
-    const url = new URL(location.href)
-    if (hotel && url.searchParams.get('hotel') === hotel) {
-      url.searchParams.delete('hotel')
-      history.replaceState(null, '', url)
-    }
     // The login cookie is httponly, so only the server can say who we are (a refresh keeps the login).
     // Names first, so the login form never flashes up when logins are off.
     api<Person[]>('/auth/people').then(setPeople, () => {})
-      .then(() => api<Me>('/auth/me')).then(setMe, () => setMe(null))
-  }, [hotel])
+      .then(() => api<Me>('/auth/me')).catch((e) => {
+        // This tab's own login has ended, but the browser may hold a newer one (logged in again in another tab): use that.
+        if (!(e instanceof ApiError && e.status === 401 && tabToken())) throw e
+        saveTabToken(null)
+        return api<Me>('/auth/me')
+      }).then(setMe, () => setMe(null))
+  }, [])
+
+  // Logged out on a staff page: the login has its own address, and `next` brings the person back to the page they asked for.
+  useEffect(() => {
+    // location, not `at`: right after a log out `at` is still the old page
+    if (me === null && location.pathname.split('/')[1] in PAGES) history.replaceState(null, '', `/login?next=${encodeURIComponent(location.pathname)}`)
+  }, [me, at])
+
+  // The login ended while a page was open (time is over, logged out elsewhere, turned off): leave the page.
+  // No answer from the server is not a log out. Someone else's login in this browser never takes over an open page.
+  const now = useRef(me)
+  now.current = me
+  useEffect(() => {
+    let busy = false
+    const check = async () => {
+      const was = now.current
+      if (!was || busy) return
+      busy = true
+      const ended = (e: unknown) => { if (e instanceof ApiError && e.status === 401) return null; throw e }
+      try {
+        let is = await api<Me>('/auth/me').catch(ended)
+        if (!is && tabToken()) { saveTabToken(null); is = await api<Me>('/auth/me').catch(ended) }
+        if (is?.user_id !== was.user_id) loggedOut(was)
+      } catch { /* no network: stay */ } finally { busy = false }
+    }
+    window.addEventListener(LOGIN_ENDED, check)
+    return () => window.removeEventListener(LOGIN_ENDED, check)
+  }, []) // eslint-disable-line react-hooks/exhaustive-deps
+
+  /** Cleaners and maintenance go back to their phone link, everyone else to the login. */
+  function loggedOut(was: Me, next = location.pathname) {
+    const q = new URLSearchParams(['staff', 'maintenance'].includes(was.role) ? { hotel: was.hotel_id } : next ? { next } : {})
+    history.replaceState(null, '', `/login${q.size ? `?${q}` : ''}`)
+    setMe(null); setEmail(false); setWho(undefined); setHotel(phoneHotel())
+    if (people.length) api<Person[]>('/auth/people').then(setPeople, () => {}) // Admin may have added someone
+  }
 
   // Tells CSS where the pointer is inside a panel or card (index.css does the light, tilt and depth). Off for less motion.
   useEffect(() => {
@@ -67,23 +117,22 @@ export default function App() {
       <span className="size-6 animate-spin rounded-full border-4 border-brand-200 border-t-brand-600" aria-hidden />{t('app.loading')}
     </p>
   )
-  else if (me) screen = (
-    <RoleHome me={me} open={people.length > 0} onLogout={() => {
-      setMe(null); setEmail(false); setHotel(phoneHotel())
-      if (people.length) api<Person[]>('/auth/people').then(setPeople, () => {}) // Admin may have added someone
-    }} />
+  else if (me && !landing) screen = (
+    <RoleHome me={me} onLogout={() => loggedOut(me, '')} />
   )
-  else if (people.length) screen = <PickPerson people={people} onPick={setMe} />
-  else if (hotel && !email) screen = <PinLogin hotel={hotel} onLogin={setMe} onEmail={() => setEmail(true)} />
-  else screen = <Login onLogin={setMe} onBack={hotel ? () => setEmail(false) : undefined} />
+  else if (signup) screen = <Signup onBack={() => history.pushState(null, '', '/login')} />
+  else if (people.length && !who) screen = <PickPerson people={people} onLogin={setWho} />
+  else if (who && ['staff', 'maintenance'].includes(who.role)) screen = <PinLogin person={who} onLogin={loggedIn} onEmail={() => setEmail(true)} onBack={() => setWho(undefined)} />
+  else if (hotel && !email && !who) screen = <PinLogin hotel={hotel} onLogin={loggedIn} onEmail={() => setEmail(true)} />
+  else screen = <Login who={who} onLogin={loggedIn} onSignup={me ? undefined : () => history.pushState(null, '', '/signup')}
+                       onBack={who || hotel ? () => { setWho(undefined); setEmail(false) } : undefined} />
 
-  // Logged out: a hotel photo over the whole page with the form in a white box, the same for names, PIN and email.
-  if (me === null) return (
+  // Logged out, or a login address: a hotel photo over the whole page with the form in a white box, the same for names, PIN and email.
+  if (me === null || (me && landing)) return (
     <>
       <UpdateBar />
       <div className="login-photo grid min-h-dvh max-lg:grid-rows-[auto_1fr] lg:grid-cols-2">
-        <header className="flex flex-col justify-between gap-10 p-5 text-white sm:p-8 lg:sticky lg:top-0 lg:h-dvh lg:p-12">
-          <p className="flex items-center gap-3 font-display text-xl font-extrabold tracking-tight sm:text-2xl"><Bell />{t('app.name')}</p>
+        <header className="flex flex-col justify-end p-5 text-white sm:p-8 lg:sticky lg:top-0 lg:h-dvh lg:p-12">
           <div className="max-w-md space-y-2">
             <p className="font-display text-2xl font-extrabold tracking-tight sm:text-3xl lg:text-5xl">{t('login.photoTitle')}</p>
             <p className="lg:text-xl">{t('login.photoText')}</p>

@@ -135,3 +135,27 @@ def test_failed_password_change_never_shows_the_password(alembic_cfg, database, 
     shown = "".join(traceback.format_exception(err.value)) + out + errs + caplog.text + (db_out + db_errs).decode()
     assert "permission denied" in (db_out + db_errs).decode()  # the database really refused and logged it
     assert APP_PASSWORD not in shown
+
+
+def test_0027_marks_only_the_report_of_the_guest_in_the_room(alembic_cfg):
+    """Open guest reports from before 0027: the guest in the room keeps theirs, an earlier guest's and the staff's stay out."""
+    with owner().begin() as c:
+        h = hotel(c)
+        rooms = [add(c, "rooms", hotel_id=h, number=str(n), floor=1, occupancy=o) for n, o in ((1, "occupied"), (2, "vacant"), (3, "occupied"), (4, "occupied"))]
+        for r in rooms:
+            by = "test" if r == rooms[3] else "guest"
+            c.execute(text("INSERT INTO repairs (hotel_id, room_id, item, blocks_room, created_at, created_by, updated_by) "
+                           "VALUES (:h, :r, 'other', false, now() - interval '1 hour', :by, 'test')"), {"h": h, "r": r, "by": by})  # fmt: skip
+        c.execute(text("INSERT INTO events_outbox (hotel_id, event_name, idempotency_key, payload, created_by, updated_by) "
+                       "VALUES (:h, 'pms.checkout', 'old', jsonb_build_object('room_id', CAST(:r AS text)), 'test', 'test')"), {"h": h, "r": str(rooms[2])})
+        # room 3 also has the report of the guest who is there now: going back must work with two open ones, and keeps the newest
+        c.execute(text("INSERT INTO repairs (hotel_id, room_id, item, blocks_room, guest_now, created_at, created_by, updated_by) "
+                       "VALUES (:h, :r, 'other', false, true, now() + interval '1 second', 'guest', 'new')"), {"h": h, "r": rooms[2]})
+    try:
+        command.downgrade(alembic_cfg, "0026")
+        command.upgrade(alembic_cfg, "head")
+        with owner().connect() as c:
+            assert c.execute(text("SELECT room_id FROM repairs WHERE hotel_id = :h AND guest_now ORDER BY room_id"), {"h": h}).scalars().all() == [rooms[0], rooms[2]]
+            assert c.execute(text("SELECT updated_by FROM repairs WHERE room_id = :r AND fixed_at IS NULL"), {"r": rooms[2]}).scalars().all() == ["new"]
+    finally:
+        command.upgrade(alembic_cfg, "head")

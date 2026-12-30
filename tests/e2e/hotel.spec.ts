@@ -63,6 +63,83 @@ test('hotel website: every part arrives on scroll, booking asks the front desk',
   await page.screenshot({ path: info.outputPath('hotel.png'), fullPage: true })
 })
 
+test('hotel website: more than 2 guests per room is refused, in the search and in the form', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await page.goto('/hotel/')
+  const search = page.getByRole('form', { name: 'Find a room' })
+  const found = page.getByRole('region', { name: 'Rooms for your dates' })
+  const tooMany = 'Each room is for 2 guests, children included.'
+  await expect(search.getByLabel('Check-in date')).toHaveAttribute('min', /./) // the page has started: typing before that is lost
+  await search.getByLabel('Check-in date').fill(day(90))
+  await search.getByLabel('Check-out date').fill(day(92))
+  await search.getByLabel('Adults').fill('9')
+  await search.getByLabel('Children').fill('9')
+  await expect(page.getByRole('alert').filter({ hasText: tooMany })).toBeVisible() // at once
+  await search.getByRole('button', { name: 'Search', exact: true }).click()
+  await expect(page.getByRole('alert').filter({ hasText: tooMany })).toBeVisible()
+  await expect(found).toHaveCount(0)
+  await noSeriousAxe(page)
+  await search.getByLabel('Adults').fill('2')
+  await search.getByLabel('Children').fill('0')
+  await expect(page.getByRole('alert').filter({ hasText: tooMany })).toHaveCount(0) // gone as soon as it fits
+  await search.getByRole('button', { name: 'Search', exact: true }).click()
+  await found.getByRole('button', { name: 'Book Now for these dates: Standard Room' }).click()
+  const dialog = page.getByRole('dialog', { name: 'Ask for a room' })
+  await dialog.getByLabel('Your name').fill('Fake Guest')
+  await dialog.getByLabel('Email').fill('guest@example.test')
+  await expect(dialog.getByText(/^Total/)).toBeVisible()
+  await dialog.getByLabel('Adults').fill('9')
+  await expect(dialog.getByRole('alert')).toContainText(tooMany)
+  await expect(dialog.getByText(/^Total/)).toHaveCount(0) // no price for a stay that cannot be booked
+  await dialog.getByRole('button', { name: 'Send request' }).click()
+  await expect(dialog.getByRole('alert')).toContainText(tooMany)
+  await noSeriousAxe(page)
+  await dialog.getByLabel('Adults').fill('2')
+  await expect(dialog.getByRole('alert')).toHaveCount(0)
+  await expect(dialog.getByText(/^Total/)).toBeVisible()
+
+  // Three sends in the same moment (faster than any redraw): one request.
+  let sends = 0
+  await page.route('**/api/v1/website/requests', (r) => { sends++; return r.fulfill({ status: 409, json: { code: 'ALREADY_SENT' } }) })
+  await dialog.getByRole('button', { name: 'Send request' }).evaluate((b: HTMLButtonElement) => { b.click(); b.click(); b.click() })
+  await expect(dialog.getByRole('alert')).toContainText('We already have this booking')
+  expect(sends).toBe(1)
+})
+
+for (const timezoneId of ['Pacific/Kiritimati', 'Pacific/Pago_Pago']) // never the same date, so one of them differs from the hotel's
+  test(`hotel website: the first date to book is the hotel's today, seen from ${timezoneId}`, async ({ browser }, info) => {
+    const context = await browser.newContext({ timezoneId, baseURL: info.project.use.baseURL })
+    const page = await context.newPage()
+    await page.goto('/hotel/')
+    const { today } = await (await page.request.get('/api/v1/website/prices')).json()
+    await expect(page.getByRole('form', { name: 'Find a room' }).getByLabel('Check-in date')).toHaveAttribute('min', today)
+    await page.getByRole('button', { name: 'Book Now: Standard Room' }).click()
+    await expect(page.getByRole('dialog').getByLabel('Check-in date')).toHaveAttribute('min', today)
+    await context.close()
+  })
+
+test('hotel website: a later check-in moves the check-out, in the search and in the form', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await page.goto('/hotel/')
+  const search = page.getByRole('form', { name: 'Find a room' })
+  const dialog = page.getByRole('dialog', { name: 'Ask for a room' })
+  await expect(search.getByLabel('Check-in date')).toHaveAttribute('min', /./) // the page has started: typing before that is lost
+  for (const form of [search, dialog]) {
+    if (form === dialog) await page.getByRole('button', { name: 'Book Now: Standard Room' }).click()
+    const [checkIn, checkOut] = [form.getByLabel('Check-in date'), form.getByLabel('Check-out date')]
+    await checkIn.fill(day(90))
+    await checkOut.fill(day(92))
+    await checkIn.fill(day(91)) // still before check-out: nothing moves
+    await expect(checkOut).toHaveValue(day(92))
+    await checkIn.fill(day(92)) // the same day is no stay
+    await expect(checkOut).toHaveValue(day(93))
+    await checkIn.fill(day(95))
+    await expect(checkOut).toHaveValue(day(96))
+    await checkIn.fill(day(90)) // earlier again, or a half-typed date is now complete: the check-out the guest chose is back
+    await expect(checkOut).toHaveValue(day(92))
+  }
+})
+
 const PAGES = {
   Rooms: /For Slow Mornings/, Amenities: /Then Rest Again/, Restaurant: /Leave Happy/, Gallery: /Before You Stay/, Contact: /What You Need/,
 }
@@ -109,6 +186,26 @@ for (const [name, title] of Object.entries(PAGES))
     }
     expect(errors).toEqual([])
   })
+
+test('a wrong address shows our own page with status 404, a way home and the staff sign-in', async ({ page }, info) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  for (const path of ['/hotel/abc', '/hotel/rooms/xyz', '/abc', '/admin/abc', '/front-desk/dcfs']) {
+    expect((await page.goto(path))!.status(), path).toBe(404)
+    await expect(page, path).toHaveURL(path) // no redirect
+    await expect(page).toHaveTitle('Page not found | Luxury Hotel')
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText(/^Page\s*not found$/)
+    await expect(page.locator('nav [aria-current]')).toHaveCount(0)
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0)
+  }
+  await noSeriousAxe(page)
+  await page.screenshot({ path: info.outputPath('404.png') })
+  await page.getByRole('link', { name: 'Staff sign-in' }).click()
+  await expect(page.getByRole('heading', { name: 'Log in' })).toBeFocused()
+  await page.goto('/hotel/abc')
+  await page.getByRole('main').or(page.getByRole('banner')).first().getByRole('link', { name: 'Home', exact: true }).last().click()
+  await expect(page.getByRole('form', { name: 'Find a room' })).toBeVisible()
+  await expect(page).toHaveURL(/\/hotel\/?$/)
+})
 
 test('hotel website: a guest who lost the link asks for a new one from the menu', async ({ page }, info) => {
   await page.emulateMedia({ reducedMotion: 'reduce' })
@@ -186,7 +283,11 @@ test('hotel website: price and extras before booking, then the guest cancels wit
   await expect(total).toBeVisible()
   await dialog.getByRole('button', { name: 'Send request' }).click()
 
-  await dialog.getByRole('link', { name: 'See or cancel your booking' }).click()
+  const done = page.getByRole('dialog', { name: 'Your room is booked' }) // the title says what happened, not "Ask for a room"
+  await expect(done).not.toContainText('We pick a free room')
+  await noSeriousAxe(page)
+  await page.screenshot({ path: info.outputPath('booked.png') })
+  await done.getByRole('link', { name: 'See or cancel your booking' }).click()
   await expect(page).toHaveTitle('My booking | Luxury Hotel')
   await expect(page.getByRole('heading', { name: `${guest}, your room is booked` })).toBeVisible()
   await expect(page.getByRole('main')).toContainText('Airport pickup')
@@ -231,7 +332,7 @@ test('hotel website: a room request and a message reach the front desk', async (
   await dialog.getByLabel('Check-out date').fill(leave)
   // Wrong input stays in the form: only spaces, two emails in one box, a stay over 30 nights.
   const valid = (label: string) => dialog.getByLabel(label).evaluate((e: HTMLInputElement) => e.validity.valid)
-  for (const [label, bad, good] of [['Your name', '   ', guest], ['Email', 'a@b.test,c@d.test', 'guest@example.com'], ['Check-out date', day(120), leave]]) {
+  for (const [label, bad, good] of [['Your name', '   ', guest], ['Your name', 'QA Test 12345 @@', "Anne-Marie O'Neil"], ['Your name', '@@@', 'प्रिया शर्मा'], ['Your name', 'John5', 'José Núñez'], ['Your name', 'John_Doe', guest], ['Email', 'a@b.test,c@d.test', 'guest@example.com'], ['Check-out date', day(120), leave]]) {
     await dialog.getByLabel(label).fill(bad)
     expect(await valid(label), `${label}: ${bad}`).toBe(false)
     await dialog.getByLabel(label).fill(good)
@@ -239,7 +340,8 @@ test('hotel website: a room request and a message reach the front desk', async (
   }
   // The demo hotel has no deluxe room: the website says so and the front desk gets the request.
   await dialog.getByRole('button', { name: 'Send request' }).click()
-  await expect(page.getByText('nothing is booked yet')).toBeVisible()
+  await expect(page.getByRole('dialog', { name: 'We have your request' })).toContainText('nothing is booked yet')
+  await expect(page.getByText('Your room is booked')).toHaveCount(0)
   await page.keyboard.press('Escape')
 
   await page.getByRole('button', { name: 'Book Now: Suite Deluxe' }).click()

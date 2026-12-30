@@ -5,6 +5,7 @@ import DailyReport from './DailyReport'
 import Linen from './Linen'
 import LostFound from './LostFound'
 import Overview from './Overview'
+import Profile from './Profile'
 import { GuestRequests, OpenRepairs } from './GuestRequests'
 import { Alert, CHIP, Done, FlagOff, Flags, isReady, RoomBoard, Sections, Skeleton, TONE, useLoad, usePending, type RoomFlags } from './ui'
 
@@ -90,5 +91,6 @@ export default function Manager() {
     { key: 'linen', title: t('linen.title'), body: <Linen /> },
     { key: 'lost', title: t('lost.title'), body: <LostFound role="manager" /> },
     { key: 'report', title: t('report.title'), body: <DailyReport /> },
+    { key: 'profile', title: t('profile.title'), body: <Profile /> },
   ]} />
 }

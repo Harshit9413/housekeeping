@@ -68,6 +68,8 @@ def route(c, hotel_id, payload):
     if ev.event_name == "pms.checkout":  # the guest left: the next guest must not get their towels (api/guest.py)
         c.execute(text("UPDATE guest_requests SET status = 'cancelled', updated_at = now(), updated_by = 'orchestrator' "
                        "WHERE hotel_id = :h AND room_id = :r AND status = 'open'"), {"h": hotel_id, "r": room_id})  # fmt: skip
+        # A repair stays open for the staff, but it is not the next guest's: they do not see it and can report their own.
+        c.execute(text("UPDATE repairs SET guest_now = false WHERE hotel_id = :h AND room_id = :r AND guest_now"), {"h": hotel_id, "r": room_id})
     for name, fn in agents:
         started = datetime.now(timezone.utc)
         status, output = fn(c, hotel_id, ev)

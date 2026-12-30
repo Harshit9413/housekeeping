@@ -11,13 +11,15 @@ import os
 import secrets
 import time
 import uuid
+from typing import Annotated
 
 import structlog
 from argon2 import PasswordHasher
 from argon2.exceptions import InvalidHashError, VerificationError
-from fastapi import APIRouter, Cookie, Depends, HTTPException, Query, Response
-from pydantic import BaseModel, Field
+from fastapi import APIRouter, Cookie, Depends, Header, HTTPException, Query, Response
+from pydantic import BaseModel, Field, StringConstraints
 from sqlalchemy import text
+from sqlalchemy.exc import IntegrityError
 
 from db import engine, hotel_tx, set_hotel
 
@@ -31,9 +33,9 @@ DUMMY = ph.hash("not-a-real-password")  # checked when the email is unknown, so 
 COOKIE = "hk_session"
 # Demo on your local network over plain http only: HK_COOKIE_SECURE=0 in .env. Default 1 (https or 127.0.0.1 only).
 COOKIE_SECURE = os.environ.get("HK_COOKIE_SECURE", "1") != "0"
-SESSION_SECONDS = 12 * 3600  # D-010
-# Demo without logins: the email of any active web user of the one hotel to open. Empty (default) = normal login.
-# When set, anyone who can reach the app can act as any person of that hotel, Admin too.
+SESSION_SECONDS = 24 * 3600  # 24 hours: owner's choice, 30 Dec 2026 (D-010 said 12)
+# Demo names screen: the email of any active web user of the one hotel to open. Empty (default) = normal login.
+# When set, the first page shows the names of everyone who works there. Each still needs a password or a PIN.
 NO_LOGIN = os.environ.get("HK_NO_LOGIN", "").strip()
 
 
@@ -55,6 +57,10 @@ ALL_ROLES = WEB_ROLES + PHONE_ROLES
 MAX_WRONG_PINS = 5
 LOCK = "5 minutes"
 NO_NUL = r"^[^\x00]*$"  # PostgreSQL cannot store a zero byte
+EMAIL = r"^[^@\s\x00]+@[^@\s\x00]+\.[^@\s\x00]+$"
+MAX_WAITING = 20  # sign-ups waiting for the admin, per hotel
+# A sign-up nobody has answered yet. Approve, decline or any other change by an admin sets updated_by to that admin.
+WAITING = "(u.created_by = 'signup' AND u.updated_by = 'signup' AND NOT u.is_active)"
 PIN = r"^[0-9]{6}$"  # 6 digits: 1 in a million per guess, so a short lock is enough
 DEVICE = r"^[0-9a-f]{32}$"  # the random id PinLogin.tsx keeps per phone
 # Short on purpose: anyone with the hotel id can make wrong tries, and a long lock would let them
@@ -80,6 +86,34 @@ class LoginIn(BaseModel):
     password: str = Field(max_length=1024, pattern=NO_NUL)
 
 
+NewPassword = Annotated[str, Field(min_length=10, max_length=1024, pattern=NO_NUL)]
+
+
+# ponytail: the usual ones only; check a list of leaked passwords before real use
+COMMON = {"password", "passwort", "passwd", "pass", "qwerty", "qwertyuiop", "qwertz", "asdfghjkl", "abc", "abcd", "abcdef", "abcdefg", "abcdefgh",
+          "abcdefghi", "abcdefghij", "admin", "administrator", "welcome", "letmein", "iloveyou", "login", "hotel", "housekeeping", "manager", "test"}  # fmt: skip
+
+
+def strong(password: str) -> None:
+    """Refuses a password that is easy to guess: no letters, only letters, few different characters, or a common word
+    with numbers around it (password123, P@ssw0rd2026). For every password a person picks; old ones keep working."""
+    low = password.lower()
+    word = "".join(ch for ch in low.strip("0123456789 .,!?#*-_+=").translate(str.maketrans("@0$13", "aosie")) if ch.isalpha())
+    if not any(ch.isalpha() for ch in low) or low.isalpha() or len(set(low)) < 5 or word in COMMON:
+        raise fail(400, "WEAK_PASSWORD", "This password is too easy to guess.")
+
+
+class SignupIn(BaseModel):
+    display_name: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=80, pattern=r"^[^\x00-\x1f\x7f]*$")]
+    email: str = Field(max_length=254, pattern=EMAIL)
+    password: NewPassword
+
+
+class PasswordIn(BaseModel):
+    current: str = Field(max_length=1024, pattern=NO_NUL)
+    new: NewPassword
+
+
 class PinLoginIn(BaseModel):
     user_id: uuid.UUID
     pin: str = Field(pattern=PIN)
@@ -100,10 +134,6 @@ class Person(PinUser):
     role: str
 
 
-class PickIn(BaseModel):
-    user_id: uuid.UUID
-
-
 ME_SQL = """
     SELECT u.id AS user_id, u.display_name, r.name AS role, h.id AS hotel_id, h.name AS hotel_name,
            coalesce(h.settings->>'language', 'en') AS language
@@ -116,12 +146,14 @@ def sign(value: str) -> str:
     return hmac.new(SECRET, value.encode(), hashlib.sha256).hexdigest()
 
 
-def start_session(response: Response, user_id, version: int) -> None:
-    # version = users.session_version: raising it ends every cookie made before.
+def start_session(response: Response, user_id, version: int) -> str:
     value = f"{user_id}.{version}.{int(time.time()) + SESSION_SECONDS}"
+    token = f"{value}.{sign(value)}"
     response.set_cookie(
-        COOKIE, f"{value}.{sign(value)}", max_age=SESSION_SECONDS, httponly=True, secure=COOKIE_SECURE, samesite="strict"
+        COOKIE, token, max_age=SESSION_SECONDS, httponly=True, secure=COOKIE_SECURE, samesite="strict"
     )
+    response.headers["X-HK-Session"] = token
+    return token
 
 
 def session_user(token: str | None):
@@ -138,8 +170,11 @@ def session_user(token: str | None):
 def require(*roles):
     """The one role check every non-public route uses (API_SPEC §2.3). 401 not logged in, 403 wrong role."""
 
-    def check(hk_session: str | None = Cookie(None)) -> Me:
-        session = session_user(hk_session)
+    def check(
+        hk_session: str | None = Cookie(None),
+        x_hk_session: str | None = Header(None, alias="X-HK-Session"),
+    ) -> Me:
+        session = session_user(x_hk_session) if x_hk_session else session_user(hk_session)
         row = None
         if session:
             user_id, version = session
@@ -211,13 +246,62 @@ def login(body: LoginIn, response: Response) -> Me:
 
 
 def open_hotel(c):
-    """The hotel open without logins, or None when logins are on."""
+    """The hotel with the names screen, or None when it is off."""
     return hotel_of(c, "email", NO_LOGIN) if NO_LOGIN else None
+
+
+@router.post("/signup", status_code=202)
+def signup(body: SignupIn) -> dict:
+    """Management asks for an account. It is off until an admin picks the role and approves it (POST /admin/users/{id}).
+    The answer is the same for an email that already has an account, so nobody can find out who works here."""
+    strong(body.password)
+    hash_ = ph.hash(body.password)
+    try:
+        with engine().begin() as c:
+            hotel = open_hotel(c) or c.execute(text("SELECT hotel_of_website()")).scalar()
+            if not hotel:
+                raise fail(404, "NOT_FOUND", "There is no hotel yet.")
+            set_hotel(c, hotel)
+            c.execute(text("SELECT pg_advisory_xact_lock(hashtext('signup'), hashtext(:h))"), {"h": str(hotel)})
+            # ponytail: one limit per hotel, so a stranger can fill the list. Limit per visitor before real use.
+            if c.execute(text(f"SELECT count(*) FROM users u WHERE u.hotel_id = :h AND {WAITING}"), {"h": hotel}).scalar_one() >= MAX_WAITING:
+                raise fail(429, "TOO_MANY", "Too many sign-ups are waiting. Ask your admin.")
+            user_id = c.execute(  # front_desk only fills the column; the admin picks the real role
+                text("""INSERT INTO users (hotel_id, role_id, display_name, email, password_hash, is_active, created_by, updated_by)
+                        SELECT :h, r.id, :n, :e, :p, false, 'signup', 'signup' FROM roles r
+                        WHERE r.hotel_id = :h AND r.name = 'front_desk' RETURNING id"""),
+                {"h": hotel, "n": body.display_name, "e": body.email, "p": hash_},
+            ).scalar_one()
+            audit(c, hotel, "signup", user_id, {})
+    except IntegrityError:
+        log.info("signup_email_taken")
+    return {"waiting": True}
+
+
+@router.post("/password", status_code=204)
+def change_password(body: PasswordIn, response: Response, me: Me = Depends(require(*WEB_ROLES))) -> None:
+    """Your own password. Ends your logins on every other device."""
+    strong(body.new)
+    with hotel_tx(me.hotel_id) as c:
+        old = c.execute(text("SELECT password_hash FROM users WHERE id = :i FOR UPDATE"), {"i": me.user_id}).scalar()
+        if recent(c, "login_failed", me.user_id) >= MAX_WRONG_PINS:
+            raise fail(429, "LOGIN_LOCKED", "Too many wrong tries. Wait 5 minutes and try again.")
+        if not old or not verify(old, body.current):
+            audit(c, me.hotel_id, "login_failed", me.user_id, {})
+            c.commit()
+            raise fail(400, "WRONG_PASSWORD", "The current password is wrong.")
+        version = c.execute(
+            text("""UPDATE users SET password_hash = :p, session_version = session_version + 1, updated_at = now(),
+                    updated_by = :by WHERE id = :i RETURNING session_version"""),
+            {"p": ph.hash(body.new), "by": str(me.user_id), "i": me.user_id},
+        ).scalar_one()
+        audit(c, me.hotel_id, "password_changed", me.user_id, {}, "user", str(me.user_id))
+    start_session(response, me.user_id, version)
 
 
 @router.get("/people")
 def people() -> list[Person]:
-    """No-login demo: the names to pick from. Empty = logins are on."""
+    """The names screen. Empty = it is off."""
     with engine().begin() as c:
         hotel = open_hotel(c)
         if not hotel:
@@ -230,26 +314,6 @@ def people() -> list[Person]:
             {"h": hotel, "roles": list(ALL_ROLES)},
         ).mappings()
         return [Person(**r) for r in rows]
-
-
-@router.post("/pick")
-def pick(body: PickIn, response: Response) -> Me:
-    """No-login demo: become this person. 404 when logins are on, or for a person of another hotel."""
-    with engine().begin() as c:
-        hotel = open_hotel(c)
-        row = None
-        if hotel:
-            set_hotel(c, hotel)
-            row = c.execute(
-                text("""UPDATE users SET last_login_at = now() WHERE id = :i AND hotel_id = :h AND is_active
-                        RETURNING id, session_version"""),
-                {"i": body.user_id, "h": hotel},
-            ).first()
-        if not row:
-            raise fail(404, "NOT_FOUND", "User not found.")
-        me = Me(**c.execute(text(ME_SQL), {"i": row.id}).mappings().one())
-    start_session(response, row.id, row.session_version)
-    return me
 
 
 @router.get("/pin-users")

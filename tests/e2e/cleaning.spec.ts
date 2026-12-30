@@ -1,5 +1,5 @@
 import { expect, test, type Page, type TestInfo } from '@playwright/test'
-import { logIn, noSeriousAxe, openSection } from './helpers'
+import { logIn, logOut, noSeriousAxe, openSection } from './helpers'
 
 // P3-T13: the whole cleaning loop on the real app, real database and real worker, at desktop and phone size.
 // Manager presses "Guest checked out" → the agents give the room to a cleaner → the cleaner does E-01 and E-02 →
@@ -15,13 +15,6 @@ async function shot(page: Page, info: TestInfo, name: string) {
   // Proof screenshots go to test-results/evidence (git ignores it) only when asked (HK_E2E_EVIDENCE=1), so a normal run leaves git clean.
   const path = process.env.HK_E2E_EVIDENCE ? `test-results/evidence/P3-T13-${name}-${info.project.name}.png` : info.outputPath(`${name}.png`)
   await page.screenshot({ path, fullPage: true })
-}
-
-async function logOut(page: Page) {
-  await page.getByRole('button', { name: 'Log out' }).click()
-  await expect(page.getByRole('heading', { name: /Who are you\?|Log in/ })).toBeFocused()
-  // The next person is on another device: a cleaner's phone remembers its hotel (PinLogin), a manager's PC does not.
-  await page.evaluate(() => localStorage.clear())
 }
 
 async function cleanRoom(page: Page, info: TestInfo, cleaner: string, room: (typeof ROOM)['desktop'], round: string) {

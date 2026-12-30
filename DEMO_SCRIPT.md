@@ -21,18 +21,18 @@ Every step below is also checked by the browser tests (`make e2e`), so the scree
 2. **Copy what `make seed` prints.** It is shown only once:
    - the logins: Manager A, Supervisor A, Front Desk A, Admin A (email + password) and Cleaner A1–A8 (PIN)
    - the **phone link**: `http://localhost:5173/?hotel=...`
-3. **Open the app**: `http://localhost:5173`. Managers, supervisors and the front desk log in with email and password.
+3. **Open the app**: `http://localhost:5173`. (`http://localhost:5173/hotel` is the hotel website for guests.) Managers, supervisors and the front desk log in with email and password.
    Cleaners use the phone link: they tap their name, then type their 6-digit PIN.
-   **Logins turned off?** If `.env` has `HK_NO_LOGIN=manager.a@example.test`, there is no password and no PIN:
-   tap a name to go in, and press **Switch person** instead of **Log out**. Anyone who can reach the app can do this,
-   Admin included, so use it with fake data only. To turn logins back on, empty that line and run `make up`.
+   **Names screen?** If `.env` has `HK_NO_LOGIN=manager.a@example.test`, the first page shows everyone's name.
+   Choose a name, then log in: managers, supervisors, front desk and Admin with email and password, cleaners and maintenance
+   with their PIN. Use it with fake data only. To turn it off, empty that line and run `make up`.
    **Guest page:** under the names, choose a room in **Guest**. Ask for towels and the page shows which cleaner got it.
    Press **Back to the names** and tap that cleaner to see the request.
    **Room photos missing?** Three things must be on: a worker is running (`make worker-live`; the real AI costs money per room),
    **Readiness rules → R2** is on (Admin A), and the hotel's `inspection_mode` is `ai` in the database (no screen for this yet).
 4. **Phone size for the cleaner**: in Chrome press F12, then the phone icon (device toolbar), and pick any phone.
    A real phone cannot reach the app: it only listens on this computer.
-5. **One person per browser.** A browser holds one login at a time. Either press **Log out** between people,
+5. **One person per browser.** A browser holds one login at a time. Either press **Log out** between people (management: open **Profile** first),
    or give each person their own Chrome profile and put the windows side by side.
 6. Screens update on their own every 10 seconds. After a button, wait up to 10 seconds before you say "see?".
 
@@ -126,7 +126,8 @@ Log in as **Supervisor A**. Under **Change a room**, find **room 115** (it shows
    (no cleaner on shift) says **Not given to anyone**.
 4. Log in as that cleaner (phone size): the request is at the top. Tap **Done**. As **Front Desk A**, **Guest requests** in the menu is
    now empty. Say: *"The front desk sees requests, never cleaner names."*
-5. Back on the guest page, tap **Something is broken**. As **Supervisor A**, **Open repairs** shows room 207.
+5. Back on the guest page, tap **Something is broken**, write what it is and tap **Send**. As **Supervisor A**, **Open repairs** shows room 207
+   with the guest's words.
    It goes to the repair list, not to a cleaner. (A cleaner can report from their own room card too.)
    At checkout, open requests are cancelled for the next guest.
 6. The app gives the repair to a free maintenance person by itself. As **Manager A**, **Open repairs** shows who has
@@ -157,4 +158,4 @@ Log in as **Supervisor A**. Under **Change a room**, find **room 115** (it shows
 | Login is refused | Check you copied the right line from `make seed`. After wrong PINs a cleaner is locked for 5 minutes: use another cleaner |
 | Room 101 is not *Occupied · Clean* at the start | Data from an earlier demo. Do step 1 again |
 | *This room cannot change that way now* | Someone or the system already changed it. Wait 10 seconds and look again |
-| Nothing opens at `localhost:5173` | Run `make up` and wait a minute; check `http://127.0.0.1:8000/api/v1/health` |
+| Nothing opens at `localhost:5173` | Run `make up` and wait a minute; check `http://127.0.0.1:8003/api/v1/health` |

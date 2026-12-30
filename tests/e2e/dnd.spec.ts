@@ -1,5 +1,5 @@
 import { expect, test, type Page, type TestInfo } from '@playwright/test'
-import { logIn, noSeriousAxe, openSection } from './helpers'
+import { logIn, logOut, noSeriousAxe, openSection } from './helpers'
 
 // Step 2: Do not disturb on the real app, real database and real worker, at desktop and phone size.
 // Supervisor: occupied room needs cleaning → a cleaner gets it → the guest says no, cleaner taps Do not disturb →
@@ -13,12 +13,6 @@ async function shot(page: Page, info: TestInfo, name: string) {
   await noSeriousAxe(page)
   const path = process.env.HK_E2E_EVIDENCE ? `test-results/evidence/dnd-${name}-${info.project.name}.png` : info.outputPath(`${name}.png`)
   await page.screenshot({ path, fullPage: true })
-}
-
-async function logOut(page: Page) {
-  await page.getByRole('button', { name: 'Log out' }).click()
-  await expect(page.getByRole('heading', { name: /Who are you\?|Log in/ })).toBeFocused()
-  await page.evaluate(() => localStorage.clear())
 }
 
 test('cleaner sets Do not disturb, manager removes it, room is given out again', async ({ page }, info) => {

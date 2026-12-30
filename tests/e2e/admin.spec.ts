@@ -78,7 +78,23 @@ test('admin sets up the hotel, users, rooms, and sees rules and checklist', asyn
   await expect(page.getByTestId('secret')).toContainText(`Email: desk-${p}@example.test. Password:`)
   await seeSecretOnce(page, /^\S{12,}$/)
   await expect(page.getByRole('listitem').filter({ has: page.getByText(`Desk ${p}`, { exact: true }) })).toContainText(`desk-${p}@example.test · On`)
+  // One admin per hotel: no list offers Admin.
+  await expect(page.getByLabel(/^Role(?! of)/).locator('option')).toHaveText(['Room attendant', 'Maintenance', 'Manager', 'Supervisor', 'Front desk'])
+  await expect(page.getByLabel(`Role of Desk ${p}`).locator('option')).toHaveText(['Manager', 'Supervisor', 'Front desk'])
+  // The admin's own role is fixed and the admin cannot be deleted.
+  await expect(page.getByRole('listitem').filter({ has: page.getByText('Admin A', { exact: true }) })).toContainText('Role: Admin')
+  await expect(page.getByLabel('Role of Admin A')).toHaveCount(0)
+  await expect(page.getByRole('button', { name: 'Delete Admin A' })).toHaveCount(0)
   await shot(page, info, '2-users')
+  // Delete asks first: No keeps the person, Yes removes them.
+  const del = page.getByRole('button', { name: `Delete Desk ${p}` })
+  page.once('dialog', (d) => d.dismiss())
+  await del.click()
+  await expect(del).toBeVisible()
+  page.once('dialog', (d) => d.accept())
+  await del.click()
+  await expect(said(page)).toHaveText(`✓ Desk ${p} was deleted.`)
+  await expect(page.getByText(`Desk ${p}`, { exact: true })).toHaveCount(0)
 
   // Rooms: add, then change the type. A taken number is refused.
   await part('Rooms').click()

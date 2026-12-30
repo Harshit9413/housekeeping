@@ -16,7 +16,7 @@ export async function login(page, who) {
     await page.getByLabel('Password').fill(l.secret);
   }
   await page.getByRole('button', { name: 'Log in', exact: true }).click();
-  await page.getByRole('button', { name: 'Log out' }).waitFor({ timeout: 20000 });
+  await page.getByRole('heading', { name: /^Hello, / }).waitFor({ timeout: 20000 });
 }
 
 const section = (s, name) => s.click(s.p.getByRole('navigation', { name: 'Sections' }).getByRole('button', { name }));

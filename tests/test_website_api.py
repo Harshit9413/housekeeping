@@ -2,7 +2,9 @@
 
 import re
 import smtplib
+from concurrent.futures import ThreadPoolExecutor
 from datetime import date, datetime, timedelta, timezone
+from zoneinfo import ZoneInfo
 
 import pytest
 from sqlalchemy import text
@@ -23,8 +25,9 @@ MESSAGE = GUEST | {"kind": "message", "message": "Do you have parking?"}
 
 
 @pytest.fixture
-def site(h):  # noqa: F811
-    """The website belongs to the first hotel, so make this test's hotel the first one."""
+def site(h, monkeypatch):  # noqa: F811
+    """The website belongs to the first hotel, so make this test's hotel the first one. Tests book the same stay again and again."""
+    monkeypatch.setattr(website, "REPEAT_SECONDS", 0)
     with owner().begin() as c:
         c.execute(text("UPDATE hotels SET created_at = (SELECT min(created_at) FROM hotels) - interval '1 day' WHERE id = :h"), {"h": h["id"]})
     return h
@@ -66,6 +69,39 @@ def test_bad_input_is_refused_and_not_repeated(site, bad):
     r = client().post(URL, json=bad)
     assert r.status_code == 400 and "secret-typo" not in r.text and "Fake Guest" not in r.text
     assert login(site["front_desk"]).get(URL).json() == []
+
+
+def test_two_guests_per_room_children_included(site):
+    rooms_of(site, ("901", {}), ("902", {}))
+    for n in ({"adults": 9, "children": 9}, {"adults": 3}, {"children": 1}, {"rooms": 2, "adults": 4, "children": 1}, {"room_type": None, "adults": 3}):
+        r = client().post(URL, json=ROOM | n)
+        assert (r.status_code, r.json()["code"]) == (400, "TOO_MANY_GUESTS")
+    assert login(site["front_desk"]).get(URL).json() == []
+    assert book(rooms=2, adults=3, children=1) == ["901", "902"]
+
+
+def test_the_same_booking_sent_again_is_refused(site, monkeypatch):
+    monkeypatch.setattr(website, "REPEAT_SECONDS", 120)
+    rooms_of(site, *((str(n), {}) for n in range(901, 907)))
+    with ThreadPoolExecutor(4) as pool:  # sent at the same moment: one booking
+        codes = list(pool.map(lambda _: client().post(URL, json=ROOM).status_code, range(4)))
+    assert sorted(codes) == [200, 409, 409, 409]
+    r = client().post(URL, json=ROOM | {"email": GUEST["email"].upper()})
+    assert (r.status_code, r.json()["code"]) == (409, "ALREADY_SENT")
+    assert len(login(site["front_desk"]).get(URL).json()) == 1
+    # Anything different is a new booking, and so is the same one after a cancel.
+    assert book(adults=1) and book(email="other@example.test") and book(room_type=None)
+    token = client().post(URL, json=ROOM | {"extras": ["pickup"]}).json()["token"]
+    assert client().post(URL, json=ROOM | {"extras": ["pickup"]}).status_code == 409
+    assert client().post(f"{API}/website/booking/cancel", json={"token": token}).status_code == 200
+    assert client().post(URL, json=ROOM | {"extras": ["pickup"]}).status_code == 200
+
+
+def test_prices_give_the_hotels_own_date(site):
+    for zone in ("Pacific/Kiritimati", "Pacific/Pago_Pago"):  # never the same date
+        with owner().begin() as c:
+            c.execute(text("UPDATE hotels SET time_zone = :z WHERE id = :h"), {"z": zone, "h": site["id"]})
+        assert client().get(f"{API}/website/prices").json()["today"] == str(datetime.now(ZoneInfo(zone)).date())
 
 
 def test_too_many_in_one_hour(site, monkeypatch):
@@ -237,6 +273,19 @@ def test_odd_names(name, odd):
     assert bool(website.ODD_NAME.search(name)) == odd
 
 
+@pytest.mark.parametrize("name, ok", [
+    ("John Smith", True), ("Anne-Marie O'Neil", True), ("D’Arcy", True), ("J. R. Smith", True), ("José Núñez", True), ("Jose\u0301", True),
+    ("प्रिया शर्मा", True), ("李小龙", True), ("محمد علي", True),
+    ("QA Test 12345 @@", False), ("John5", False), ("प्रिया १", False), ("@@@", False), ("-", False), ("John_Doe", False), ("John <b>", False),
+    ("John 😀", False), ("John\nSmith", False), ("John\u202e", False),
+])  # fmt: skip
+def test_guest_names(site, name, ok):
+    for body in (ROOM, MESSAGE):  # the contact form too
+        r = client().post(URL, json=body | {"name": name})
+        assert (r.status_code, r.json().get("code")) == ((200, None) if ok else (400, "BAD_INPUT"))
+    assert [r["name"] for r in login(site["front_desk"]).get(URL).json()] == [name] * (2 if ok else 0)
+
+
 PRICES = {"currency": "USD", "standard": 100, "regular": 200, "deluxe": 300, "pickup": 40, "early_checkin": None, "free_cancel_days": 1}
 ADMIN = f"{API}/admin/website"
 MINE = f"{API}/website/booking"
@@ -249,7 +298,9 @@ def test_prices_are_samples_until_the_admin_saves_real_ones(site):
         assert ad.post(ADMIN, json=PRICES | bad).status_code == 400
     assert login(site["manager"]).post(ADMIN, json=PRICES).status_code == 403
     assert ad.post(ADMIN, json=PRICES).json() == PRICES | {"sample": False}
-    assert ad.get(ADMIN).json() == client().get(f"{API}/website/prices").json() == PRICES | {"sample": False}
+    public = client().get(f"{API}/website/prices").json()
+    public.pop("today")
+    assert ad.get(ADMIN).json() == public == PRICES | {"sample": False}
     with owner().begin() as c:
         assert c.execute(text("SELECT count(*) FROM audit_log WHERE hotel_id = :h AND action = 'website_prices_changed'"),
                          {"h": site["id"]}).scalar() == 1  # fmt: skip

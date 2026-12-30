@@ -27,7 +27,7 @@ A smart control room for hotel housekeeping. It knows every room's state, gives 
 
 ## Run and test
 
-- Start the app: `make up` (needs `HK_APP_PASSWORD` in .env), then open http://127.0.0.1:8000/api/v1/health
+- Start the app: `make up` (needs `HK_APP_PASSWORD` in .env), then open http://127.0.0.1:8003/api/v1/health
 - Stop the app: `make down`
 - Run the tests: `make test` (starts a throwaway PostgreSQL in Docker)
 - Fake demo data: `make seed` (after `make up`; runs once and prints the test logins once, so copy them)

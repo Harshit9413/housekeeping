@@ -1,13 +1,15 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { useTranslation } from 'react-i18next'
 import { api, ApiError } from './api'
 import { Alert, Done } from './ui'
 
-type View = { room_number: string; accepting: boolean; open: { item: string; qty: number; cleaner?: string | null }[]; stayover: boolean; green_today: boolean; demo?: true }
+/** qty: towels and the like. status and details: a repair ("Something is broken"). */
+type Open = { item: string; qty?: number; cleaner?: string | null; status?: 'new' | 'assigned' | 'fixing'; details?: string | null }
+type View = { room_number: string; accepting: boolean; open: Open[]; stayover: boolean; green_today: boolean; demo?: true }
 const ITEMS = ['towels', 'pillows', 'blanket', 'toiletries'] as const
 const ICON: Record<string, string> = { towels: '🧺', pillows: '🛏', blanket: '🧣', toiletries: '🧴', something_broken: '🔧' }
 // The guest's own words (staff `errors.*` talk about lists and screens). 400 and 404 both mean "this code is not valid".
-const SAYS: Record<string, string> = { NOT_FOUND: 'invalid', BAD_INPUT: 'invalid', NO_GUEST: 'noGuest', ALREADY_ASKED: 'already', TOO_MANY: 'tooMany', NETWORK: 'network',
+const SAYS: Record<string, string> = { NOT_FOUND: 'invalid', BAD_INPUT: 'invalid', NO_GUEST: 'noGuest', ALREADY_ASKED: 'already', ALREADY_REPORTED: 'alreadyBroken', TOO_MANY: 'tooMany', NETWORK: 'network',
   TRY_AGAIN: 'already', NOT_STAYOVER: 'notStayover', CLEANING_STARTED: 'cleaningStarted', CLEAN_DUE: 'cleanDue' }
 const say = (e: unknown) => `guest.errors.${(e instanceof ApiError && SAYS[e.code]) || 'unknown'}`
 
@@ -20,26 +22,46 @@ export default function Guest() {
   const [msg, setMsg] = useState('')
   const [err, setErr] = useState('')
   const [busy, setBusy] = useState(false)
+  const running = useRef(false) // `busy` changes only on the next redraw; two taps in the same moment would both pass it
+  const [broken, setBroken] = useState(false) // the "What is broken?" form is open
+  const [brokenErr, setBrokenErr] = useState('')
+  const brokenButton = useRef<HTMLButtonElement>(null)
 
   useEffect(() => { api<View>('/guest/room', { token }).then(setView, (e) => setErr(say(e))) }, [token])
   useEffect(() => { document.title = view ? `${t('room', { number: view.room_number })} · ${t('guest.title')}` : t('guest.title') }, [view, t])
 
-  async function send(path: string, body: object, ok: string) {
-    if (busy) return
+  async function send(path: string, body: object, ok: string, fail: (e: unknown) => void = (e) => setErr(say(e))) {
+    if (running.current) return
+    running.current = true
     setBusy(true)
     setErr('')
+    setBrokenErr('')
     setMsg('')
     try {
       setView(await api<View>(path, { token, ...body }))
       setMsg(t(ok))
+      return true
     } catch (e) {
-      setErr(say(e))
+      fail(e)
     } finally {
+      running.current = false
       setBusy(false)
     }
   }
-  const ask = (item: string) =>
-    send('/guest/requests', { item, qty: item === 'something_broken' ? 1 : qty }, item === 'something_broken' ? 'guest.sentBroken' : 'guest.sent')
+  const ask = (item: string) => send('/guest/requests', { item, qty }, 'guest.sent')
+  async function sendBroken(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault()
+    const details = (new FormData(e.currentTarget).get('details') as string).trim()
+    if (!details) return setBrokenErr('guest.errors.details')
+    // The form, with the guest's words, closes only when they are saved.
+    if (await send('/guest/requests', { item: 'something_broken', qty: 1, details }, 'guest.sentBroken',
+      (x) => setBrokenErr(x instanceof ApiError && x.code === 'BAD_INPUT' ? 'guest.errors.details' : say(x)))) setBroken(false)
+  }
+  function closeBroken() {
+    setBroken(false)
+    setBrokenErr('')
+    brokenButton.current?.focus()
+  }
   const green = (on: boolean) => send('/guest/green', { on }, on ? 'guest.green.sentOn' : 'guest.green.sentOff')
 
   const status = busy ? t('guest.sending') : !view && !err ? t('app.loading') : ''
@@ -75,10 +97,24 @@ export default function Guest() {
                 <span aria-hidden>{ICON[i]}</span> {t(`guest.items.${i}`)}
               </button>
             ))}
-            <button className="btn btn-dark col-span-2 min-h-16 text-lg" aria-disabled={busy} onClick={() => ask('something_broken')}>
+            <button ref={brokenButton} className="btn btn-dark col-span-2 min-h-16 text-lg" aria-expanded={broken} aria-disabled={busy}
+                    onClick={() => { if (broken) closeBroken(); else { setMsg(''); setErr(''); setBroken(true) } }}>
               <span aria-hidden>{ICON.something_broken}</span> {t('guest.items.something_broken')}
             </button>
           </div>
+          {broken && (
+            <form className="card space-y-3" noValidate onSubmit={sendBroken} onKeyDown={(e) => { if (e.key === 'Escape' && !busy) closeBroken() }}>
+              <label className="block font-bold" htmlFor="broken-details">{t('guest.broken.label')}</label>
+              <textarea id="broken-details" name="details" className="field py-2" rows={3} maxLength={300} required autoFocus readOnly={busy}
+                        aria-describedby="broken-hint" aria-invalid={!!brokenErr} />
+              <p id="broken-hint" className="text-stone-700">{t('guest.broken.hint')}</p>
+              <Alert text={brokenErr} />
+              <div className="grid grid-cols-2 gap-3">
+                <button className="btn btn-primary min-h-12" aria-disabled={busy}>{t('guest.broken.send')}</button>
+                <button type="button" className="btn btn-ghost min-h-12" aria-disabled={busy} onClick={() => { if (!busy) closeBroken() }}>{t('guest.broken.cancel')}</button>
+              </div>
+            </form>
+          )}
           {view.stayover && (
             <section className="card space-y-2">
               <h2 className="font-bold">{t(view.green_today ? 'guest.green.isOn' : 'guest.green.title')}</h2>
@@ -93,7 +129,9 @@ export default function Guest() {
             <section className="card space-y-1">
               <h2 className="font-bold">{t('guest.open')}</h2>
               <ul className="list-disc pl-5">
-                {view.open.map((o) => <li key={o.item}>{t(`guest.items.${o.item}`)} × {o.qty}
+                {view.open.map((o) => <li key={o.item} className="break-words">{t(`guest.items.${o.item}`)}{o.qty !== undefined && ` × ${o.qty}`}
+                  {o.status && <span className="block">{t(o.status === 'fixing' ? 'guest.repair.fixing' : 'guest.repair.told')}</span>}
+                  {o.details && <span className="block whitespace-pre-line text-stone-700">{t('guest.repair.details', { details: o.details })}</span>}
                   {/* sent only while logins are off (demo) */}
                   {o.cleaner !== undefined && <strong className="block">{o.cleaner ? t('guestRequests.who', { name: o.cleaner }) : t('guestRequests.nobody')}</strong>}
                 </li>)}
@@ -102,7 +140,7 @@ export default function Guest() {
           )}
         </>
       )}
-      {view?.demo && <a href="/" className="btn btn-ghost min-h-12 w-full">{t('guest.door.back')}</a>}
+      {view?.demo && <a href="/login/" className="btn btn-ghost min-h-12 w-full">{t('guest.door.back')}</a>}
     </main>
   )
 }

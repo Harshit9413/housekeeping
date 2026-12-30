@@ -15,6 +15,7 @@ from tests.conftest import owner
 from tests.test_auth import add, client, hotel, login, pin_login  # noqa: F401 (fixture)
 from tests.test_orchestrator import empty_queue  # noqa: F401 (fixture)
 from tests.test_photos import jpeg, rows
+from tests.test_guest_requests_api import ask, token
 from tests.test_tasks_api import API, checkout, cleaner, damage, fixer, h, other_hotel  # noqa: F401 (fixture)
 from worker.agents import a06_repair_check
 
@@ -149,6 +150,18 @@ def test_give_the_job_to_another_person(m):
     with owner().connect() as c:
         a_cleaner = c.execute(text("SELECT id FROM staff WHERE user_id = :u"), {"u": m["staff"]}).scalar_one()
     assert post(boss, i, "assign", staff_id=str(a_cleaner)) == (404, "NOT_FOUND")  # maintenance people only
+
+
+def test_what_the_guest_wrote_stays_when_a_job_is_sent_back(m):
+    boss, fix = login(m["manager"]), fixer(m)
+    assert ask(token(m, "102"), "something_broken", details="The tap drips").status_code == 201
+    first = boss.get(f"{API}/repairs").json()[0]["id"]
+    assert post(boss, first, "assign", staff_id=str(m["fix1"])) == OK
+    assert (post(fix, first, "start"), finish(fix, first)) == (OK, OK)
+    assert boss.get(f"{API}/repairs/fixed").json()[0]["details"] == "The tap drips"
+    assert post(boss, first, "check", good=False) == OK
+    [again] = fix.get(f"{API}/repairs/mine").json()
+    assert (again["id"] != first, again["redo"], again["details"]) == (True, True, "The tap drips")
 
 
 def holders(boss):

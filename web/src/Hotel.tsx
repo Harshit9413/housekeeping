@@ -1,7 +1,7 @@
 'use client'
 import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import HotelShell, { Backdrop, CancelRule, day, focus, getQuote, money, PerNight, Photo, rich, STAY, Title, usePrices, type Quote } from './HotelShell'
+import HotelShell, { Backdrop, CancelRule, change, day, focus, getQuote, money, PerNight, Photo, rich, STAY, Title, tooMany, usePrices, type Quote } from './HotelShell'
 import { useAction } from './ui'
 import s from './Hotel.module.css'
 
@@ -12,22 +12,25 @@ export default function Hotel() {
   const { t } = useTranslation()
   const checkIn = useRef<HTMLInputElement>(null)
   const [stay, setStay] = useState(STAY)
+  const picked = useRef(STAY.leave)
   const [found, setFound] = useState<{ stay: typeof STAY; quote: Quote }>()
   const prices = usePrices()
   const act = useAction()
-  const [today, setToday] = useState<string>() // set in the browser: the built page may be days old
+  const [own, setOwn] = useState<string>() // set in the browser: the built page may be days old
+  const today = prices?.today ?? own // the hotel's date; the guest's own until it is loaded
+  const over = tooMany(stay) // said at once, and gone as soon as it fits
 
-  useEffect(() => setToday(day(undefined, 0)), [])
+  useEffect(() => setOwn(day(undefined, 0)), [])
 
   const field = (k: keyof typeof STAY) => ({
-    value: stay[k], onChange: (e: { target: { value: string } }) => setStay({ ...stay, [k]: e.target.value }),
+    value: stay[k], onChange: (e: { target: { value: string } }) => setStay(change(stay, k, e.target.value, picked)),
   })
   const search = () => act.run(async () => {
     setFound(undefined) // a second search shows that it did something, and an error never stands above an old answer
     setFound({ stay, quote: await getQuote(stay) })
     return ''
   })
-  const quote = found && (['arrive', 'leave', 'rooms'] as const).every((k) => found.stay[k] === stay[k]) ? found.quote : null // other dates typed since: the old answer goes away
+  const quote = found && found.stay === stay ? found.quote : null // other dates or guests typed since: the old answer goes away
   const free = quote && Object.keys(quote.totals)
   const cost = (k: string) => quote && t('hotel.price.for', { price: money(quote.totals[k], quote.currency), count: quote.nights })
   const toDates = () => {
@@ -40,7 +43,7 @@ export default function Hotel() {
       action={<button type="button" className={s.gold} onClick={toDates}>{t('hotel.bookRoom')}</button>}>
       {(ask) => (
         <>
-          <form className={s.search} aria-label={t('hotel.searchForm')} onSubmit={(e) => { e.preventDefault(); search() }}>
+          <form className={s.search} aria-label={t('hotel.searchForm')} onSubmit={(e) => { e.preventDefault(); if (!over) search() }}>
             <label>{t('hotel.checkIn')}
               <input ref={checkIn} type="date" required min={today} max={today && day(today, 365)} {...field('arrive')} />
             </label>
@@ -57,7 +60,7 @@ export default function Hotel() {
             </fieldset>
             <button type="submit" aria-disabled={act.busy}>{t('hotel.search')}</button>
           </form>
-          {act.err && <p role="alert" className={s.found}>{t(act.err)}</p>}
+          {(over || act.err) && <p role="alert" className={s.found}>{t(over ? 'errors.TOO_MANY_GUESTS' : act.err)}</p>}
           {free && (
             <section className={s.found} aria-labelledby="found">
               <h2 id="found" tabIndex={-1} ref={focus}>{t(free.length ? 'hotel.found.title' : 'hotel.found.none')}</h2>

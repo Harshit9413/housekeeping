@@ -77,7 +77,7 @@ def test_password_login_sets_safe_cookie_and_me_works(hotel):
     r = cl.post("/api/v1/auth/login", json={"email": email(hotel["manager"]).upper(), "password": PASSWORD})
     assert r.status_code == 200
     cookie = r.headers["set-cookie"]
-    for flag in ("hk_session=", "HttpOnly", "Secure", "SameSite=strict", "Max-Age=43200"):
+    for flag in ("hk_session=", "HttpOnly", "Secure", "SameSite=strict", "Max-Age=86400"):
         assert flag in cookie
     me = cl.get("/api/v1/auth/me").json()
     assert me == {
@@ -234,7 +234,6 @@ def test_inactive_user_session_stops_working(hotel):
 def test_no_login_mode_is_off_by_default(hotel):
     cl = client()
     assert auth.NO_LOGIN == "" and cl.get("/api/v1/auth/people").json() == []
-    assert cl.post("/api/v1/auth/pick", json={"user_id": str(hotel["manager"])}).status_code == 404
 
 
 def test_no_login_mode_opens_one_hotel_only(hotel, monkeypatch):
@@ -246,17 +245,17 @@ def test_no_login_mode_opens_one_hotel_only(hotel, monkeypatch):
     cl = client()
     names = [p["display_name"] for p in cl.get("/api/v1/auth/people").json()]
     assert names == ["Fake manager", "Fake supervisor", "Fake front_desk", "Fake admin", "Fake staff"]
-    for user_id in (stranger, hotel["maintenance"], uuid.uuid4()):
-        r = cl.post("/api/v1/auth/pick", json={"user_id": str(user_id)})
-        assert r.status_code == 404 and "set-cookie" not in r.headers
-    assert cl.post("/api/v1/auth/pick", json={"user_id": str(hotel["staff"])}).json()["role"] == "staff"
-    assert cl.get("/api/v1/auth/me").json()["user_id"] == str(hotel["staff"])
-    assert cl.get("/api/v1/admin/users").status_code == 403  # the role walls stay
+    assert stranger and all(set(p) == {"user_id", "display_name", "role"} for p in cl.get("/api/v1/auth/people").json())
+    # a name alone opens nothing: a PIN or a password is still needed
+    assert cl.post("/api/v1/auth/pick", json={"user_id": str(hotel["staff"])}).status_code in (404, 405)
+    assert pin_login(cl, hotel["staff"], "000000").status_code == 401 and cl.get("/api/v1/auth/me").status_code == 401
+    assert pin_login(cl, hotel["staff"]).status_code == 200
+
 
 
 PUBLIC = {
-    "/api/v1/health", "/api/v1/auth/login", "/api/v1/auth/pin-users", "/api/v1/auth/pin-login",
-    "/api/v1/auth/people", "/api/v1/auth/pick", "/api/v1/guest/rooms",  # only answer when HK_NO_LOGIN is set
+    "/api/v1/health", "/api/v1/auth/login", "/api/v1/auth/signup", "/api/v1/auth/pin-users", "/api/v1/auth/pin-login",
+    "/api/v1/auth/people", "/api/v1/guest/rooms",  # only answer when HK_NO_LOGIN is set
     "/api/v1/guest/room", "/api/v1/guest/requests", "/api/v1/guest/green",  # the room's QR token is the key
     "/api/v1/website/requests",  # POST is for visitors; the GET check is in test_website_api.py
     "/api/v1/website/prices", "/api/v1/website/booking", "/api/v1/website/booking/cancel", "/api/v1/website/booking/find",  # price list; the guest's private code is the key
@@ -400,3 +399,43 @@ def test_changes_from_another_site_are_refused_and_headers_are_set(hotel):
 def test_a_huge_request_is_refused_before_login():
     r = client().post("/api/v1/auth/login", content=b"x" * (65 * 1024), headers={"Content-Type": "application/json"})
     assert r.status_code == 413 and r.json()["code"] == "TOO_BIG"
+
+
+def test_login_returns_the_tab_token_in_a_header(hotel):
+    r = client().post("/api/v1/auth/login", json={"email": email(hotel["manager"]), "password": PASSWORD})
+    assert r.status_code == 200
+    token = r.headers.get("x-hk-session")
+    assert token and token.startswith(f"{hotel['manager']}.")
+
+
+def test_pin_login_returns_the_tab_token(hotel):
+    r = pin_login(client(), hotel["staff"])
+    assert r.status_code == 200
+    assert r.headers.get("x-hk-session")
+
+
+def test_header_session_works_without_any_cookie(hotel):
+    cl = client()
+    token = cl.post("/api/v1/auth/login", json={"email": email(hotel["manager"]), "password": PASSWORD}).headers.get(
+        "x-hk-session"
+    )
+    other = client()
+    assert other.get("/api/v1/auth/me", headers={"X-HK-Session": token}).json()["role"] == "manager"
+
+
+def test_header_takes_precedence_over_the_shared_cookie(hotel):
+    """The tester's case: two people log in on two tabs of one browser — one shared cookie jar,
+    but each tab keeps its own login through its sessionStorage token sent as a header."""
+    cl = client()
+    manager_token = cl.post(
+        "/api/v1/auth/login", json={"email": email(hotel["manager"]), "password": PASSWORD}
+    ).headers.get("x-hk-session")
+    cl.post("/api/v1/auth/login", json={"email": email(hotel["admin"]), "password": PASSWORD})
+    assert cl.get("/api/v1/auth/me").json()["role"] == "admin"  # the cookie alone says admin
+    assert cl.get("/api/v1/auth/me", headers={"X-HK-Session": manager_token}).json()["role"] == "manager"
+
+
+def test_invalid_header_is_not_healed_by_the_cookie(hotel):
+    cl = client()
+    cl.post("/api/v1/auth/login", json={"email": email(hotel["manager"]), "password": PASSWORD})
+    assert cl.get("/api/v1/auth/me", headers={"X-HK-Session": "nobody.0.0.bad"}).status_code == 401

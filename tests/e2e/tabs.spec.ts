@@ -1,5 +1,5 @@
 import { devices, expect, test, type Page } from '@playwright/test'
-import { logIn, openSection } from './helpers'
+import { find, logIn, logOut, openSection } from './helpers'
 
 // The owner's test: every role open at the same time, each in its own tab with its own login (like
 // manager.localhost, desk.localhost, cleaner.localhost… on one computer). A change in one tab must show up in
@@ -59,4 +59,55 @@ test('all roles in their own tabs at once: checkout → rush → clean → pass 
   // 7. Nobody was logged out by the others.
   for (const p of [manager, desk, supervisor, maintenance, cleaner]) expect((await p.request.get('/api/v1/auth/me')).status()).toBe(200)
   for (const p of [manager, desk, supervisor, maintenance, cleaner]) await p.context().close()
+})
+
+test('two tabs of one browser keep their own logins at once', async ({ browser }, info) => {
+  test.setTimeout(120_000)
+  const { defaultBrowserType: _, ...device } = devices[info.project.name === 'phone' ? 'Pixel 7' : 'Desktop Chrome']
+  const context = await browser.newContext({ ...device, baseURL: info.project.use.baseURL })
+  const manager = await context.newPage()
+  const admin = await context.newPage()
+  const hello = (p: Page, person: string) => expect(p.getByRole('heading', { name: `Hello, ${person}` })).toBeVisible()
+
+  // Both tabs show the login first: a tab opened after a login starts as that person (the shared cookie).
+  await admin.goto('/login')
+  await expect(admin.getByRole('heading', { name: 'Log in' })).toBeFocused()
+  await logIn(manager, 'Manager A')
+  await hello(manager, 'Manager A')
+  const { login, secret } = find('Admin A')
+  await admin.getByLabel('Email').fill(login)
+  await admin.getByLabel('Password').fill(secret)
+  await admin.getByRole('button', { name: 'Log in', exact: true }).click()
+  await hello(admin, 'Admin A')
+
+  // The admin tab overwrote the shared cookie; the manager tab stays Manager A through its own tab token.
+  await manager.reload()
+  await hello(manager, 'Manager A')
+  await hello(admin, 'Admin A')
+
+  await context.close()
+})
+
+test('a tab with an old login uses the browser\'s newer one: no second login on any management address', async ({ browser }, info) => {
+  test.setTimeout(120_000)
+  const { defaultBrowserType: _, ...device } = devices[info.project.name === 'phone' ? 'Pixel 7' : 'Desktop Chrome']
+  const context = await browser.newContext({ ...device, baseURL: info.project.use.baseURL })
+  const [old, other] = [await context.newPage(), await context.newPage()]
+  const hello = (p: Page) => expect(p.getByRole('heading', { name: 'Hello, Manager A' })).toBeVisible()
+  await logIn(old, 'Manager A')
+  await hello(old)
+  await other.goto('/manager/linen') // a new tab: already logged in, and on the page that was asked for
+  await hello(other)
+  await expect(other).toHaveURL(/\/manager\/linen$/)
+  await logOut(other) // ends every login of this person, the old tab's too
+  await old.goto('/manager/rooms')
+  await expect(old.getByRole('heading', { name: 'Log in' })).toBeFocused() // really logged out: a login is needed
+  await logIn(other, 'Manager A')
+  await hello(other)
+  for (const path of ['/manager/rooms', '/manager/repairs', '/manager/profile']) {
+    await old.goto(path)
+    await hello(old)
+    await expect(old).toHaveURL(new RegExp(`${path}$`))
+  }
+  await context.close()
 })

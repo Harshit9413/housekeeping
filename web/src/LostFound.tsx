@@ -1,7 +1,7 @@
 import { useState, type FormEvent } from 'react'
 import { useTranslation } from 'react-i18next'
 import { api, errorKey } from './api'
-import { Alert, Done, Empty, Hero, Skeleton, Stats, TINT, useAction, useLoad } from './ui'
+import { Alert, Done, Empty, Hero, Photo, Skeleton, Stats, TINT, useAction, useLoad } from './ui'
 
 const CATEGORIES = ['electronics', 'jewellery', 'money', 'documents', 'clothing', 'keys', 'other']
 /** A fold's button; its ▸ turns when open (decoration only, not read out). */
@@ -265,8 +265,8 @@ export default function LostFound({ role }: { role: Role }) {
               {i.storage_place && <p>{t('lost.keptAt', { place: i.storage_place })}</p>}
               {held && <p>{t('lost.until', { date: day(i.hold_until) })}</p>}
               {held && i.return_requested_at && <p className="font-semibold">{t('lost.asked', { guest: i.guest_ref ?? '—' })}</p>}
-              {desk && i.has_photo && <a className="btn btn-ghost btn-sm w-fit" href={`/api/v1/lost-items/${i.id}/photos/item`} target="_blank" rel="noopener"
-                                          aria-label={t('lost.openPhoto', { item })}>{t('lost.photoLink')}</a>}
+              {desk && i.has_photo && <Photo className="btn btn-ghost btn-sm w-fit" path={`/lost-items/${i.id}/photos/item`}
+                                              label={t('lost.openPhoto', { item })}>{t('lost.photoLink')}</Photo>}
               {held && <details>
                 <summary className={fold} aria-label={t('lost.moveGo', { item })}>{t('lost.move')}</summary>
                 <form className="flex items-end gap-2 pt-2" onSubmit={(e) => {

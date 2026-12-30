@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import { expect, test } from '@playwright/test'
-import { find, hotels, logIn, logins, noSeriousAxe, openSection } from './helpers'
+import { find, hotels, logIn, logOut, logins, noSeriousAxe, openSection } from './helpers'
 
 // P1-T12: log in as each of the 6 roles on the real app with the real seed (D-017), at desktop and phone size.
 const ROLES = [
@@ -33,7 +33,7 @@ for (const r of ROLES) {
     // The message too: a missing route would also give 404 NOT_FOUND, but not this message.
     expect(await res.json()).toMatchObject(r.reset ? { code: 'NOT_FOUND', message: 'User not found.' } : { code: 'FORBIDDEN' })
 
-    await page.getByRole('button', { name: 'Log out' }).click()
+    await logOut(page)
     const back = find(r.person).login.startsWith('PIN') ? 'Who are you?' : 'Log in'
     await expect(page.getByRole('heading', { name: back })).toBeFocused()
     expect((await page.request.get('/api/v1/auth/me')).status()).toBe(401)
@@ -49,17 +49,26 @@ test('a phone set to hotel A shows hotel A names only', async ({ page }) => {
   await noSeriousAxe(page)
 })
 
-test('a manager can turn this browser into a staff phone', async ({ page }) => {
+test('/login always opens the email login; the names page only opens from the staff phone link', async ({ page }) => {
+  const names = page.getByRole('heading', { name: 'Who are you?' })
+  await logIn(page, 'Cleaner A1') // through the phone link
+  await expect(page.getByRole('heading', { name: 'Hello, Cleaner A1' })).toBeVisible()
+  await logOut(page)
+  await expect(names).toBeFocused() // the shared phone is ready for the next cleaner
+  await page.reload()
+  await expect(names).toBeFocused()
+  await page.goto('/login')
+  await expect(page.getByRole('heading', { name: 'Log in' })).toBeFocused() // nothing was remembered
+  await expect(page.getByRole('button', { name: 'Back to the list of names' })).toHaveCount(0)
   await logIn(page, 'Manager A')
   await openSection(page, 'All rooms')
-  await page.getByRole('button', { name: 'Switch to staff PIN login' }).click()
-  await expect(page.getByRole('heading', { name: 'Who are you?' })).toBeFocused()
-  await expect(page.getByRole('list').getByRole('button', { name: 'Cleaner A1' })).toBeVisible()
-  expect((await page.request.get('/api/v1/auth/me')).status()).toBe(401)
+  await expect(page.getByRole('button', { name: 'Switch to staff PIN login' })).toHaveCount(0)
+  await logOut(page)
+  await expect(page.getByRole('heading', { name: 'Log in' })).toBeFocused()
 })
 
 test('a wrong password and a wrong PIN do not log in', async ({ page }) => {
-  await page.goto('/')
+  await page.goto('/login')
   await page.getByLabel('Email').fill(find('Manager A').login)
   await page.getByLabel('Password').fill('not-the-password')
   await page.getByRole('button', { name: 'Log in', exact: true }).click()

@@ -1,35 +1,48 @@
 import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { api, ApiError, errorKey, type Me } from './api'
+import { api, ApiError, errorKey, saveTabToken, type Me } from './api'
 import Admin from './Admin'
 import Cleaner from './Cleaner'
 import FrontDesk from './FrontDesk'
 import Maintenance from './Maintenance'
 import Manager from './Manager'
+import { PAGES, ROLE_PATH } from './pages'
+import { Logout } from './Profile'
+import { usePath } from './usePage'
 import Supervisor from './Supervisor'
 import { Icon, Stage } from './ui'
 
-const SCREENS: Partial<Record<Me['role'], (p: { open: boolean }) => React.JSX.Element>> =
+const SCREENS: Partial<Record<Me['role'], () => React.JSX.Element>> =
   { staff: Cleaner, supervisor: Supervisor, manager: Manager, front_desk: FrontDesk, maintenance: Maintenance, admin: Admin }
 
-/** Hello + the role's screen. `open` = logins are off, so nothing about PINs or passwords is shown. */
-export default function RoleHome({ me, open, onLogout }: { me: Me; open: boolean; onLogout: () => void }) {
+/** Hello + the role's screen. */
+export default function RoleHome({ me, onLogout }: { me: Me; onLogout: () => void }) {
   const { t } = useTranslation()
   const [error, setError] = useState('')
   const Screen = SCREENS[me.role]
   const h1 = useRef<HTMLHeadingElement>(null)
   useEffect(() => h1.current?.focus(), [])
+  // From the phone link or /signup: go to the start page. (The login page opens the right page itself, see App.)
+  // Another role's address stays and says so. The server checks every request anyway.
+  const [at] = usePath()
+  const mine = ROLE_PATH[me.role]
+  const notMine = at !== mine && at in PAGES
+  useEffect(() => {
+    // location, not only `at`: React may run this twice, and by then the address is already right
+    if (at === mine || notMine || location.pathname.split('/')[1] === mine) return
+    history.replaceState(null, '', `/${mine}`)
+  }, [at, mine, notMine])
 
   async function logout() {
     try {
       await api('/auth/logout', {})
     } catch (e) {
-      // 401 = the login had already ended. Anything else: the cookie may still be on this shared phone, so stay and say so.
       if (!(e instanceof ApiError && e.status === 401)) {
         setError(errorKey(e))
         return
       }
     }
+    saveTabToken(null)
     onLogout()
   }
 
@@ -47,18 +60,19 @@ export default function RoleHome({ me, open, onLogout }: { me: Me; open: boolean
           </div>
           <div className="flex shrink-0 flex-col items-end gap-2">
             {['manager', 'supervisor', 'front_desk'].includes(me.role) && <span className="hidden text-sm font-semibold text-white lg:block">{new Intl.DateTimeFormat(undefined, { dateStyle: 'full' }).format(new Date())}</span>}
-            <button className="btn btn-ghost btn-sm" onClick={logout}><Icon name="change" className="size-5" /> {t(open ? 'home.switch' : 'home.logout')}</button>
+            {/* management logs out in Profile; cleaners and maintenance have no Profile page */}
+            {['staff', 'maintenance'].includes(me.role) && <button className="btn btn-ghost btn-sm" onClick={logout}><Icon name="change" className="size-5" /> {t('home.logout')}</button>}
           </div>
         </div>
       </Stage>
-      {Screen ? <Screen open={open} /> : <p className="card">{t('home.empty')}</p>}
-      {!open && !['staff', 'maintenance'].includes(me.role) && (
-        // Turns this browser into a staff phone: after log out, cleaners and maintenance pick their name and type a PIN.
-        <button className="btn btn-ghost btn-sm" onClick={() => {
-          try { localStorage.setItem('hk_hotel', me.hotel_id) } catch { /* saved data blocked: email login still works */ }
-          logout()
-        }}><span aria-hidden>📱</span> {t('home.staffLogin')}</button>
-      )}
+      {notMine ? (
+        <div className="card max-w-xl space-y-3">
+          <h2 className="heading text-2xl font-extrabold">{t('home.notMine')}</h2>
+          <p>{t('home.notMineText', { role: t(`roles.${me.role}`) })}</p>
+          <button className="btn btn-primary" onClick={() => history.pushState(null, '', `/${mine}`)}>{t('home.toMine')}</button>
+          <button className="btn btn-ghost" onClick={() => history.pushState(null, '', `/login?next=${encodeURIComponent(location.pathname)}`)}>{t('home.otherLogin')}</button>
+        </div>
+      ) : Screen ? <Logout value={logout}><Screen /></Logout> : <p className="card">{t('home.empty')}</p>}
       {error && (
         <p role="alert" className="animate-shake rounded-xl border-l-4 border-red-600 bg-red-50 p-3 font-semibold text-red-800">
           ⚠ {t(error)}

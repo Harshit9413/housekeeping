@@ -9,6 +9,17 @@ import s from './Hotel.module.css'
 // The inner pages of the guest website. Same rule as the home page: buttons send a request to the front desk.
 const ROOMS = ['standard', 'regular', 'deluxe'] as const
 
+/** Every wrong address, for guests and for staff. */
+export function NotFoundPage() {
+  const { t } = useTranslation()
+  return (
+    <HotelShell photo="terrace" title={[t('hotel.lost.t1'), t('hotel.lost.t2')]} text={t('hotel.lost.text')}
+      action={<div className={s.ways}><a className={s.gold} href="/hotel/">{t('hotel.lost.home')}</a><a href="/login">{t('hotel.lost.staff')}</a></div>}>
+      {() => null}
+    </HotelShell>
+  )
+}
+
 export function RoomsPage() {
   const { t } = useTranslation()
   const prices = usePrices()

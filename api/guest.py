@@ -3,20 +3,24 @@
 A QR sticker in each room opens /guest/#<token> (no login). The guest picks towels, pillows, a blanket, toiletries
 or "something broken". An amenity becomes a guest_requests row given straight to a cleaner: the cleaner who holds the
 room's open task, else the freest cleaner on shift (agent #1's query), else nobody (the supervisor's list shows it).
-"Something broken" becomes the usual repair_requested event (item 'other', does not block the room).
+"Something broken" needs the guest's own words and becomes a repair (item 'other', does not block the room) with the usual
+repair_requested event; the words stay in repairs.details, not in the event.
+So a guest's requests are in two tables: open_asks() reads both, for the list on the page and for "already asked".
 The token travels in the POST body, never in the URL, so it is not in request logs or the Referer header.
-Requests are taken only while a guest is in the room. Checkout cancels open requests (worker/orchestrator.py).
+Requests are taken only while a guest is in the room. Checkout cancels open requests, and an open repair is no longer
+the guest's: the next guest never sees it (worker/orchestrator.py).
 """
 
 import uuid
 from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_validator
 from sqlalchemy import text
 
 from api.auth import Me, fail, hotel_of, open_hotel, require
-from api.repairs import request_repair
+from api.repairs import GUEST_OPEN, STATUS, request_repair
+from api.website import words
 from db import engine, hotel_tx, set_hotel
 from db.events import add_event
 from db.models import GUEST_AMENITIES
@@ -44,6 +48,13 @@ class TokenIn(BaseModel):
 class GuestRequestIn(TokenIn):
     item: Literal[GUEST_ITEMS]
     qty: int = Field(1, ge=1, le=3, strict=True)  # strict: "2" and true are not 2
+    details: words(300) | None = None  # what is broken, in the guest's own words; the other items need none
+
+    @model_validator(mode="after")
+    def broken_needs_details(self):
+        if self.item == "something_broken" and self.details is None:
+            raise ValueError("say what is broken")
+        return self
 
 
 def guest_room(c, token: str, lock: str = ""):
@@ -57,14 +68,22 @@ def guest_room(c, token: str, lock: str = ""):
     return r
 
 
+def open_asks(c, r, demo=False) -> list[dict]:
+    """Everything this guest asked for that is still open. The only place that says what "open" means: a guest sees exactly
+    what stops them from asking again. Never an earlier guest's: checkout closes requests and lets go of repairs."""
+    who = ", s.display_name AS cleaner" if demo else ""
+    h = {"h": r.hotel_id, "r": r.id}
+    rows = c.execute(text(f"SELECT g.item, g.qty{who} FROM guest_requests g LEFT JOIN staff s ON s.hotel_id = g.hotel_id AND s.id = g.staff_id "
+                          "WHERE g.hotel_id = :h AND g.room_id = :r AND g.status = 'open' ORDER BY g.created_at"), h).mappings()  # fmt: skip
+    repairs = c.execute(text(f"SELECT 'something_broken' AS item, {STATUS}, p.details FROM repairs p "
+                             f"WHERE p.hotel_id = :h AND p.room_id = :r AND {GUEST_OPEN}"), h).mappings()  # fmt: skip
+    return [dict(x) for x in (*rows, *repairs)]
+
+
 def room_view(c, r) -> dict:
     # Who got it: only while logins are off (demo). A real guest never sees a staff name.
     demo = open_hotel(c) == r.hotel_id
-    who = ", s.display_name AS cleaner" if demo else ""
-    rows = c.execute(text(f"SELECT g.item, g.qty{who} FROM guest_requests g LEFT JOIN staff s ON s.hotel_id = g.hotel_id AND s.id = g.staff_id "
-                          "WHERE g.hotel_id = :h AND g.room_id = :r AND g.status = 'open' ORDER BY g.created_at"),
-                     {"h": r.hotel_id, "r": r.id}).mappings()  # fmt: skip
-    return {"room_number": r.number, "accepting": r.accepting, "open": [dict(x) for x in rows],
+    return {"room_number": r.number, "accepting": r.accepting, "open": open_asks(c, r, demo),
             "stayover": r.stayover, "green_today": r.green_today} | ({"demo": True} if demo else {})
 
 
@@ -101,9 +120,11 @@ def guest_request(body: GuestRequestIn) -> dict:
                            "AND created_at > now() - interval '1 hour'"), h).scalar()  # fmt: skip
         if n >= PER_HOUR:
             raise fail(429, "TOO_MANY", "Too many requests from this room. Please call the front desk.")
-        if body.item == "something_broken":
-            if not request_repair(c, r.hotel_id, r.id, "other", False, by="guest"):
-                raise fail(409, "ALREADY_ASKED", "This is already asked for.")
+        broken = body.item == "something_broken"
+        if any(x["item"] == body.item for x in open_asks(c, r)):
+            raise fail(409, "ALREADY_REPORTED", "This is already reported.") if broken else fail(409, "ALREADY_ASKED", "This is already asked for.")
+        if broken:
+            request_repair(c, r.hotel_id, r.id, "other", False, by="guest", details=body.details, guest_now=True)
             return room_view(c, r)
         # The room's cleaner, else whoever already carries this room's requests (one trip), else the freest.
         staff_id = (c.execute(text("SELECT s.id FROM tasks t JOIN staff s ON s.hotel_id = t.hotel_id AND s.id = t.staff_id "
@@ -111,11 +132,8 @@ def guest_request(body: GuestRequestIn) -> dict:
                     or c.execute(text("SELECT s.id FROM guest_requests g JOIN staff s ON s.hotel_id = g.hotel_id AND s.id = g.staff_id "
                                       f"WHERE g.hotel_id = :h AND g.room_id = :r AND g.status = 'open' AND {CLEANER} LIMIT 1"), h).scalar()
                     or c.execute(FREEST_FOR_GUEST, h).scalar())  # fmt: skip
-        new = c.execute(text("INSERT INTO guest_requests (hotel_id, room_id, item, qty, staff_id, created_by, updated_by) "
-                             "VALUES (:h, :r, :i, :q, :s, 'guest', 'guest') ON CONFLICT DO NOTHING RETURNING id"),
-                        h | {"i": body.item, "q": body.qty, "s": staff_id}).scalar()  # fmt: skip
-        if new is None:  # uq_guest_requests_one_open: the same item is still open
-            raise fail(409, "ALREADY_ASKED", "This is already asked for.")
+        c.execute(text("INSERT INTO guest_requests (hotel_id, room_id, item, qty, staff_id, created_by, updated_by) "
+                       "VALUES (:h, :r, :i, :q, :s, 'guest', 'guest')"), h | {"i": body.item, "q": body.qty, "s": staff_id})  # fmt: skip
         return room_view(c, r)
 
 

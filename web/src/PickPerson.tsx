@@ -1,33 +1,20 @@
 import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { api, errorKey, type Me } from './api'
+import { api, errorKey } from './api'
 
 export type Person = { user_id: string; display_name: string; role: string }
 
 // Many people can have these jobs, so they get a list; the others get a button each.
 const LISTS = { staff: 'pin.cleaner', maintenance: 'roles.maintenance' }
 
-/** Logins are off (HK_NO_LOGIN): tap a name and go straight in. */
-export default function PickPerson({ people, onPick }: { people: Person[]; onPick: (me: Me) => void }) {
+/** The names screen (HK_NO_LOGIN): choose a name, then log in with a password (management) or a PIN. */
+export default function PickPerson({ people, onLogin }: { people: Person[]; onLogin: (p: Person) => void }) {
   const { t } = useTranslation()
   const [error, setError] = useState('')
-  const [busy, setBusy] = useState(false)
   const [rooms, setRooms] = useState<{ number: string; token: string }[]>([])
   const h1 = useRef<HTMLHeadingElement>(null)
   useEffect(() => h1.current?.focus(), [])
   useEffect(() => { api<typeof rooms>('/guest/rooms').then(setRooms, (e) => setError(errorKey(e))) }, [])
-
-  async function pick(user_id: string) {
-    if (busy) return
-    setBusy(true)
-    setError('')
-    try {
-      onPick(await api<Me>('/auth/pick', { user_id }))
-    } catch (e) {
-      setError(errorKey(e))
-      setBusy(false)
-    }
-  }
 
   return (
     <section className="space-y-4">
@@ -39,7 +26,7 @@ export default function PickPerson({ people, onPick }: { people: Person[]; onPic
       <ul className="stagger grid grid-cols-2 gap-3">
         {people.filter((p) => !(p.role in LISTS)).map((p) => (
           <li key={p.user_id}>
-            <button aria-disabled={busy} onClick={() => pick(p.user_id)}
+            <button onClick={() => onLogin(p)}
                     className="flex h-full min-h-12 w-full flex-col items-center gap-1 tilt rounded-2xl border-2 border-stone-200 bg-white p-3 text-lg font-semibold shadow-sm transition duration-150 hover:border-brand-300 hover:bg-brand-50 active:scale-95">
               <span className="grid size-12 place-items-center rounded-full bg-brand-100 text-xl font-bold text-brand-800" aria-hidden>
                 {p.display_name.slice(0, 1).toUpperCase()}
@@ -53,7 +40,7 @@ export default function PickPerson({ people, onPick }: { people: Person[]; onPic
       {Object.entries(LISTS).map(([role, label]) => people.some((p) => p.role === role) && (
         <label key={role} className="block space-y-1">
           <span className="font-semibold">{t(label)}</span>
-          <select className="field" value="" aria-disabled={busy} onChange={(e) => pick(e.target.value)}>
+          <select className="field" value="" onChange={(e) => onLogin(people.find((p) => p.user_id === e.target.value)!)}>
             <option value="" disabled>{t('pin.choose')}</option>
             {people.filter((p) => p.role === role).map((p) => <option key={p.user_id} value={p.user_id}>{p.display_name}</option>)}
           </select>

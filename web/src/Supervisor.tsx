@@ -6,8 +6,9 @@ import { AssignBoard, RoomMap } from './Board'
 import DailyReport from './DailyReport'
 import Linen from './Linen'
 import LostFound from './LostFound'
+import Profile from './Profile'
 import { GuestRequests, OpenRepairs } from './GuestRequests'
-import { Alert, big, CHIP, Done, FlagOff, Flags, RoomBoard, Sections, Skeleton, TONE, useLoad, usePending, type RoomFlags } from './ui'
+import { Alert, big, CHIP, Done, FlagOff, Flags, Photo, RoomBoard, Sections, Skeleton, TONE, useLoad, usePending, type RoomFlags } from './ui'
 
 /** Agent #3's output: checked (6 checks), missing_photo, or ai_error (verdict null). */
 type Ai = { outcome: 'checked' | 'missing_photo' | 'ai_error'; verdict: 'PASS' | 'FAIL' | 'UNVERIFIABLE' | null; missing?: string[]
@@ -97,6 +98,7 @@ export default function Supervisor() {
     { key: 'linen', title: t('linen.title'), body: <Linen /> },
     { key: 'lost', title: t('lost.title'), body: <LostFound role="supervisor" /> },
     { key: 'report', title: t('report.title'), body: <DailyReport /> },
+    { key: 'profile', title: t('profile.title'), body: <Profile /> },
   ]} />
 }
 
@@ -109,11 +111,8 @@ function PhotoRow({ r }: { r: Waiting }) {
         const slot = t(`photos.slots.${s}`)
         return (
           <li key={s}>
-            <a href={`/api/v1/photos/${r.photos![s]}`} target="_blank" rel="noopener" className="block rounded-lg focus-visible:ring-4 focus-visible:ring-brand-300"
-               aria-label={t('photos.open', { slot, number: r.number })}>
-              <img src={`/api/v1/photos/${r.photos![s]}`} alt={t('photos.photoOf', { slot, number: r.number })} loading="lazy"
+            <Photo path={`/photos/${r.photos![s]}`} label={t('photos.open', { slot, number: r.number })} alt={t('photos.photoOf', { slot, number: r.number })}
                    className="aspect-square w-full rounded-lg object-cover ring-1 ring-stone-300" />
-            </a>
           </li>
         )
       })}

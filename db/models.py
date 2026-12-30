@@ -530,6 +530,8 @@ class Repair(HotelOwned, Base):
     room_id: Mapped[uuid.UUID]
     item: Mapped[str]
     blocks_room: Mapped[bool]
+    details: Mapped[str | None]  # the guest's own words; staff reports have none
+    guest_now: Mapped[bool] = mapped_column(server_default=text("false"))  # reported by the guest who is in the room now; false after checkout (0027)
     redo: Mapped[bool] = mapped_column(server_default=text("false"))  # sent back after the check: "not fixed"
     staff_id: Mapped[uuid.UUID | None]
     assigned_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
@@ -544,12 +546,14 @@ class Repair(HotelOwned, Base):
         UniqueConstraint("hotel_id", "id"),  # target for same-hotel foreign keys
         CheckConstraint(one_of("item", REPAIR_ITEMS), name="item"),
         CheckConstraint(one_of("outcome", ("good", "not_fixed", "closed")), name="outcome"),
+        CheckConstraint("char_length(details) BETWEEN 1 AND 300", name="details"),
         CheckConstraint("(outcome IS NULL) = (checked_at IS NULL)", name="checked"),
         CheckConstraint("checked_at IS NULL OR fixed_at IS NOT NULL", name="fixed_first"),
         CheckConstraint("started_at IS NULL OR staff_id IS NOT NULL", name="started_by"),
-        # The same problem is open only once per room: the database stops double reports.
+        # The database stops double reports: staff (no details) the same problem once per room, the guest in the room one at a time.
         Index("uq_repairs_one_open", "hotel_id", "room_id", "item", "blocks_room", unique=True,
-              postgresql_where=text("fixed_at IS NULL")),
+              postgresql_where=text("fixed_at IS NULL AND details IS NULL AND NOT guest_now")),
+        Index("uq_repairs_one_open_guest", "hotel_id", "room_id", unique=True, postgresql_where=text("fixed_at IS NULL AND guest_now")),
         Index("ix_repairs_hotel_id_fixed_at", "hotel_id", "fixed_at"),
     )  # fmt: skip
 

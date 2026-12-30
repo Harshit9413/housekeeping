@@ -1,5 +1,5 @@
 import { expect, test, type Locator, type Page, type TestInfo } from '@playwright/test'
-import { logIn, noSeriousAxe, openSection } from './helpers'
+import { logIn, logOut, noSeriousAxe, openSection } from './helpers'
 
 // Step 4: Lost and found and the Daily report on the real app, at desktop and phone size.
 // Front desk logs an item → a guest reports it lost → the match is shown → return asked (ID checked) →
@@ -12,12 +12,6 @@ async function shot(page: Page, info: TestInfo, name: string) {
   await noSeriousAxe(page)
   const path = process.env.HK_E2E_EVIDENCE ? `test-results/evidence/lostfound-${name}-${info.project.name}.png` : info.outputPath(`${name}.png`)
   await page.screenshot({ path, fullPage: true })
-}
-
-async function logOut(page: Page) {
-  await page.getByRole('button', { name: 'Log out' }).click()
-  await expect(page.getByRole('heading', { name: /Who are you\?|Log in/ })).toBeFocused()
-  await page.evaluate(() => localStorage.clear())
 }
 
 async function askReturn(page: Page, item: string, scope: Locator) {

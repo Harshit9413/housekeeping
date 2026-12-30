@@ -1,11 +1,11 @@
 import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { api } from './api'
-import { Alert, DAMAGE_ITEMS, Done, Empty, Hero, Skeleton, Stats, TINT, useAction, useLoad } from './ui'
+import { Alert, DAMAGE_ITEMS, Done, Empty, Hero, Photo, Skeleton, Stats, TINT, useAction, useLoad } from './ui'
 
 type Req = { id: string; number: string; item: string; qty: number; cleaner: string | null; minutes: number; late: boolean; assigned?: boolean }
 export type Repair = {
-  id: string; room_id: string; number: string; item: string; blocks_room: boolean; redo: boolean; reported_at: string
+  id: string; room_id: string; number: string; item: string; blocks_room: boolean; details: string | null; redo: boolean; reported_at: string
   status: 'new' | 'assigned' | 'fixing'; staff_id: string | null; assigned_to: string | null; reported_by: string | null // null = the guest
 }
 
@@ -63,6 +63,7 @@ export function RepairFacts({ r }: { r: Repair }) {
   return (
     <>
       <p className="text-lg font-bold">{t('room', { number: r.number })} · {t(`repairs.items.${r.item}`)}</p>
+      {r.details && <p className="rounded-lg bg-stone-100 px-3 py-2 wrap-anywhere whitespace-pre-wrap"><span className="font-semibold">{t('repairs.details')}</span> {r.details}</p>}
       {r.blocks_room && <p className="font-bold text-red-800">⚠ {t('repairs.blocks')}</p>}
       {r.redo && <p className="font-bold text-red-800">↩ {t('repairs.redo')}</p>}
       <p className="text-stone-700">
@@ -233,10 +234,8 @@ function ToCheck({ onSentBack, onCount }: { onSentBack: () => void; onCount: (n?
                 {t('repairs.fixedBy', { name: r.fixed_by })}{r.minutes !== null && ` · ${t('repairs.took', { count: r.minutes })}`}
               </p>
               {r.photo_id ? <>
-                <a href={`/api/v1/photos/${r.photo_id}`} target="_blank" rel="noopener" className="block rounded-lg focus-visible:ring-4 focus-visible:ring-brand-300"
-                   aria-label={t('photos.open', { slot: t('repairs.photo'), number: r.number })}>
-                  <img src={`/api/v1/photos/${r.photo_id}`} alt={t('photos.photoOf', { slot: t('repairs.photo'), number: r.number })} className="h-40 w-full rounded-lg object-cover" />
-                </a>
+                <Photo path={`/photos/${r.photo_id}`} label={t('photos.open', { slot: t('repairs.photo'), number: r.number })}
+                       alt={t('photos.photoOf', { slot: t('repairs.photo'), number: r.number })} className="h-40 w-full rounded-lg object-cover" />
                 <RepairAdvice ai={r.ai} />
               </> : <p className="text-stone-700">{t('repairs.noPhoto')}</p>}
               <div className="flex flex-wrap gap-2">

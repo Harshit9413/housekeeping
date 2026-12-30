@@ -2,10 +2,12 @@
 
 import uuid
 
+import pytest
 from sqlalchemy import text
 
+from api import auth
 from tests.conftest import owner
-from tests.test_auth import add, client, hotel, login, pin_login  # noqa: F401 (fixture)
+from tests.test_auth import PASSWORD, add, client, email, hotel, login, pin_login  # noqa: F401 (fixture)
 from tests.test_tasks_api import other_hotel
 
 A = "/api/v1/admin"
@@ -90,6 +92,43 @@ def test_change_role_and_turn_off(hotel):  # noqa: F811
     assert pin_login(client(), hotel["maintenance"], "135790").status_code == 200
 
 
+def test_only_one_admin(hotel):  # noqa: F811
+    ad = login(hotel["admin"])
+    before = ad.get(f"{A}/users").json()
+    new = {"display_name": "Second", "role": "admin", "email": f"a-{uuid.uuid4().hex[:8]}@example.test"}
+    for path, body in (("", new), (f"/{hotel['manager']}", {"role": "admin"}), (f"/{hotel['manager']}", {"role": "admin", "is_active": False})):
+        r = ad.post(f"{A}/users{path}", json=body)
+        assert (r.status_code, r.json()["code"]) == (409, "ONE_ADMIN")
+    assert ad.get(f"{A}/users").json() == before
+    # An extra admin from before this rule: can be renamed and turned off; no other role, not on again.
+    with owner().begin() as c:
+        c.execute(text("UPDATE users SET role_id = (SELECT id FROM roles WHERE hotel_id = :h AND name = 'admin') WHERE id = :u"),
+                  {"h": hotel["id"], "u": hotel["manager"]})  # fmt: skip
+    u = f"{A}/users/{hotel['manager']}"
+    assert ad.post(u, json={"display_name": "Old admin"}).status_code == 200
+    assert ad.post(u, json={"is_active": False}).status_code == 200
+    assert ad.post(u, json={"is_active": True}).json()["code"] == "ONE_ADMIN"
+    assert ad.post(u, json={"role": "manager"}).json()["code"] == "ADMIN_ROLE"
+
+
+def test_delete_management(hotel):  # noqa: F811
+    ad, sup, u = login(hotel["admin"]), login(hotel["supervisor"]), hotel["supervisor"]
+    mail = email(u)
+    gone = lambda who, cl=ad: cl.post(f"{A}/users/{who}/delete", json={}).status_code  # noqa: E731
+    assert gone(u, login(hotel["manager"])) == 403 and gone(u, other_admin()) == 404
+    assert [gone(hotel[r]) for r in ("admin", "staff", "maintenance")] == [404] * 3  # management only, never the admin
+    assert gone(u) == 204
+    assert sup.get("/api/v1/auth/me").status_code == 401  # logged out at once
+    assert client().post("/api/v1/auth/login", json={"email": mail, "password": PASSWORD}).status_code == 401
+    assert str(u) not in [x["id"] for x in ad.get(f"{A}/users").json()]
+    assert gone(u) == 404 and ad.post(f"{A}/users/{u}", json={"is_active": True}).status_code == 404
+    assert ad.post(f"{A}/users", json={"display_name": "Next", "role": "supervisor", "email": mail}).status_code == 201  # email is free
+    with owner().connect() as c:  # the name stays for past records; the worker row is off
+        assert c.execute(text("SELECT display_name FROM users WHERE id = :u"), {"u": u}).scalar()
+        assert not c.execute(text("SELECT count(*) FROM staff WHERE user_id = :u AND is_active"), {"u": u}).scalar()
+    assert "user_deleted" in [a[0] for a in audits(hotel["id"], "users")]
+
+
 def test_rooms(hotel):  # noqa: F811
     ad = login(hotel["admin"])
     r = ad.post(f"{A}/rooms", json={"number": " 301 ", "floor": 3}).json()
@@ -126,3 +165,90 @@ def test_rules_are_new_versions_and_checklist_is_read_only(hotel):  # noqa: F811
     assert ad.get(f"{A}/rules").json()["rules"]["R1"] is True
     assert [a[0] for a in audits(hotel["id"], "readiness_rule_sets")] == ["rules_changed"] * 3
     assert [i["id"] for i in ad.get(f"{A}/checklist").json()][:2] == ["bed", "bathroom"]
+
+
+WEAK = ("1234567890", "9876543210", "1111111111", "aaaaaaaaaa", "abcdefghij", "a111111111", "password123", "P@ssw0rd2026", "Qwertyuiop1!", "!!!!!!!!!!", " " * 12)
+
+
+@pytest.mark.parametrize("pw", WEAK)
+def test_a_weak_password_is_refused_at_sign_up(hotel, monkeypatch, pw):  # noqa: F811
+    monkeypatch.setattr(auth, "NO_LOGIN", email(hotel["manager"]))
+    ask = {"display_name": "New Person", "email": f"new-{uuid.uuid4().hex[:8]}@example.test", "password": pw}
+    r = client().post("/api/v1/auth/signup", json=ask)
+    assert (r.status_code, r.json()["code"]) == (400, "WEAK_PASSWORD")
+    assert not any(u["waiting"] for u in login(hotel["admin"]).get(f"{A}/users").json())  # nothing was saved
+
+
+def test_a_weak_new_password_is_refused_and_the_old_one_stays(hotel):  # noqa: F811
+    cl, change = login(hotel["manager"]), "/api/v1/auth/password"
+    for pw in WEAK:
+        assert cl.post(change, json={"current": PASSWORD, "new": pw}).json()["code"] == "WEAK_PASSWORD"
+    login(hotel["manager"])  # still the old password
+    for pw in ("green-table-7", "correct horse battery", "Müller läuft 42"):
+        auth.strong(pw)  # good ones pass
+
+
+def test_signup_waits_for_the_admin(hotel, monkeypatch):  # noqa: F811
+    monkeypatch.setattr(auth, "NO_LOGIN", email(hotel["manager"]))  # which hotel the sign-up page belongs to
+    mail, pw = f"new-{uuid.uuid4().hex[:8]}@example.test", "my-own-password"
+    ask = {"display_name": "New Person", "email": mail, "password": pw}
+    enter = lambda: client().post("/api/v1/auth/login", json={"email": mail, "password": pw})  # noqa: E731
+    up = lambda **k: client().post("/api/v1/auth/signup", json=ask | k)  # noqa: E731
+    for bad in ({"password": "short"}, {"email": "no-at"}, {"display_name": " "}):
+        assert up(**bad).status_code == 400
+    first = up(role="admin", is_active=True)  # extra fields give nothing
+    again = up(email=mail.upper(), password="another-password")
+    assert (first.status_code, first.json()) == (again.status_code, again.json()) == (202, {"waiting": True})  # never says "taken"
+    assert "set-cookie" not in first.headers and enter().status_code == 401
+
+    ad = login(hotel["admin"])
+    waiting = [u for u in ad.get(f"{A}/users").json() if u["waiting"]]
+    assert [(u["display_name"], u["is_active"]) for u in waiting] == [("New Person", False)]
+    u = f"{A}/users/{waiting[0]['id']}"
+    assert login(hotel["manager"]).post(u, json={"is_active": True}).status_code == 403
+    assert other_admin().post(u, json={"is_active": True}).status_code == 404
+    assert ad.post(f"{u}/password").status_code == 404  # not before it is approved
+    assert ad.post(u, json={"role": "admin", "is_active": True}).json()["code"] == "ONE_ADMIN" and enter().status_code == 401
+    assert ad.post(u, json={"role": "supervisor", "is_active": True}).status_code == 200
+    assert enter().json()["role"] == "supervisor"  # the second try did not change the password
+    assert not any(x["waiting"] for x in ad.get(f"{A}/users").json())
+
+    assert up(email="x" + mail).status_code == 202  # declined: off, no longer waiting, cannot log in
+    no = next(x for x in ad.get(f"{A}/users").json() if x["waiting"])
+    ad.post(f"{A}/users/{no['id']}", json={"is_active": False})
+    assert not any(x["waiting"] for x in ad.get(f"{A}/users").json())
+    assert client().post("/api/v1/auth/login", json={"email": "x" + mail, "password": pw}).status_code == 401
+
+    monkeypatch.setattr(auth, "MAX_WAITING", 0)
+    assert up(email="y" + mail).json()["code"] == "TOO_MANY"
+
+
+def test_rename_and_passwords(hotel):  # noqa: F811
+    ad, desk = login(hotel["admin"]), login(hotel["front_desk"])
+    assert ad.post(f"{A}/users/{hotel['staff']}", json={"display_name": "Better Name"}).json()["display_name"] == "Better Name"
+    with owner().connect() as c:
+        assert c.execute(text("SELECT display_name FROM staff WHERE user_id = :u"), {"u": hotel["staff"]}).scalar() == "Better Name"
+
+    u = f"{A}/users/{hotel['front_desk']}/password"
+    assert desk.post(u).status_code == 403 and other_admin().post(u).status_code == 404
+    assert ad.post(f"{A}/users/{hotel['staff']}/password").status_code == 404  # phone users have a PIN
+    assert ad.post(f"{A}/users/{hotel['admin']}/password").json()["code"] == "NOT_YOURSELF"
+    new = ad.post(u).json()
+    assert desk.get("/api/v1/auth/me").status_code == 401  # old logins end
+    enter = lambda pw: client().post("/api/v1/auth/login", json={"email": new["login"], "password": pw}).status_code  # noqa: E731
+    assert (enter(PASSWORD), enter(new["secret"])) == (401, 200)
+
+    desk, other_device = client(), client()
+    for cl in (desk, other_device):
+        cl.post("/api/v1/auth/login", json={"email": new["login"], "password": new["secret"]})
+    mine = lambda old, pw: desk.post("/api/v1/auth/password", json={"current": old, "new": pw})  # noqa: E731
+    assert mine("wrong", "brand-new-password").json()["code"] == "WRONG_PASSWORD"
+    assert mine(new["secret"], "short").status_code == 400
+    assert mine(new["secret"], "brand-new-password").status_code == 204
+    assert desk.get("/api/v1/auth/me").status_code == 200 and other_device.get("/api/v1/auth/me").status_code == 401
+    assert enter("brand-new-password") == 200
+    for _ in range(5):
+        mine("wrong", "brand-new-password")
+    assert mine("brand-new-password", "yet-another-password").json()["code"] == "LOGIN_LOCKED"
+    with owner().connect() as c:
+        assert c.execute(text("SELECT count(*) FROM audit_log WHERE after::text LIKE :s"), {"s": f"%{new['secret']}%"}).scalar() == 0

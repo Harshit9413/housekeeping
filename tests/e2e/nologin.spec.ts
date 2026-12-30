@@ -1,43 +1,64 @@
 import { expect, test } from '@playwright/test'
-import { noSeriousAxe } from './helpers'
+import { logOut, noSeriousAxe } from './helpers'
 
-// Logins off (HK_NO_LOGIN). The test stack has logins on, so the three answers are faked here; tests/test_auth.py checks the real ones.
-test('no login: tap a name, go straight in, switch person', async ({ page }, info) => {
+// The names screen (HK_NO_LOGIN). The test stack has it off, so the answers are faked here; tests/test_auth.py checks the real ones.
+test('names screen: choose a name, then log in with a PIN or a password', async ({ page }, info) => {
   const me = { user_id: 'u2', display_name: 'Admin A', role: 'admin', hotel_id: 'h', hotel_name: 'Demo Hotel A', language: 'en' }
   const user = { id: 'u1', display_name: 'Cleaner A1', role: 'staff', email: null, is_active: true, has_pin: true, locked: false }
   await page.route('**/api/v1/auth/people', (r) => r.fulfill({ json: [
     { user_id: 'u2', display_name: 'Admin A', role: 'admin' }, { user_id: 'u1', display_name: 'Cleaner A1', role: 'staff' },
     { user_id: 'u3', display_name: 'Maintenance A1', role: 'maintenance' }] }))
-  await page.route('**/api/v1/auth/pick', (r) => r.fulfill({ json: me }))
+  await page.route('**/api/v1/auth/pin-login', (r) => r.fulfill({ json: me }))
+  let on = false // the faked login: without it the real server says "not logged in" and the app leaves the page, as it should
+  page.on('response', (r) => { const p = new URL(r.url()).pathname; if (/auth\/(pin-)?login$/.test(p)) on = true; if (p.endsWith('/auth/logout')) on = false })
+  await page.route('**/api/v1/auth/me', (r) => on ? r.fulfill({ json: me }) : r.fulfill({ status: 401, json: { code: 'NOT_LOGGED_IN' } }))
+  await page.route('**/api/v1/auth/login', (r) => r.fulfill({ json: me }))
   await page.route('**/api/v1/auth/logout', (r) => r.fulfill({ status: 204 }))
   await page.route('**/api/v1/admin/users', (r) => r.fulfill({ json: [user] }))
 
-  await page.goto('/')
+  await page.goto('/login')
   await expect(page.getByRole('heading', { name: 'Who are you?' })).toBeFocused()
   await expect(page.getByLabel('Password')).toHaveCount(0)
   await noSeriousAxe(page)
   await page.screenshot({ path: info.outputPath('pick.png'), fullPage: true })
 
-  // Cleaners and maintenance are in lists: choosing a name goes straight in.
+  // Cleaners and maintenance are in lists: choosing a name opens the PIN pad.
   for (const [list, name, user_id] of [['Cleaner', 'Cleaner A1', 'u1'], ['Maintenance', 'Maintenance A1', 'u3']]) {
     await expect(page.getByRole('button', { name })).toHaveCount(0)
-    const picked = page.waitForRequest('**/api/v1/auth/pick', { timeout: 10_000 })
     await page.getByRole('combobox', { name: list }).selectOption({ label: name })
-    expect((await picked).postDataJSON()).toEqual({ user_id })
-    await page.getByRole('button', { name: 'Switch person' }).click()
+    await expect(page.getByRole('heading', { name })).toBeFocused()
+    await noSeriousAxe(page)
+    await page.getByRole('button', { name: 'Back', exact: true }).click()
+    await page.getByRole('combobox', { name: list }).selectOption({ label: name })
+    const sent = page.waitForRequest('**/api/v1/auth/pin-login', { timeout: 10_000 })
+    await page.getByLabel('Type your PIN').fill('123456')
+    await page.getByRole('button', { name: 'Log in', exact: true }).click()
+    expect((await sent).postDataJSON()).toMatchObject({ user_id, pin: '123456' })
+    await logOut(page)
   }
 
   await page.getByRole('button', { name: 'Admin A' }).click()
+  await expect(page.getByRole('heading', { name: 'Log in' })).toBeFocused()
+  await expect(page.getByText('Admin A (Admin): use your email and password.')).toBeVisible()
+  await noSeriousAxe(page)
+  await page.screenshot({ path: info.outputPath('login.png'), fullPage: true })
+  await page.getByRole('button', { name: 'New here? Sign up' }).click()
+  await page.getByRole('button', { name: 'Back to log in' }).click()
+  await page.getByRole('button', { name: 'Back to the list of names' }).click()
+  await page.getByRole('button', { name: 'Admin A' }).click()
+  await page.getByLabel('Email').fill('admin@example.test')
+  await page.getByLabel('Password').fill('fake-password')
+  await page.getByRole('button', { name: 'Log in', exact: true }).click()
   await expect(page.getByRole('heading', { name: 'Hello, Admin A' })).toBeFocused()
   await expect(page.getByRole('button', { name: 'Switch to staff PIN login' })).toHaveCount(0)
   await page.getByRole('navigation', { name: 'Setup parts' }).getByRole('button', { name: 'Users' }).click()
   await expect(page.getByText('Cleaner A1').first()).toBeVisible()
-  await expect(page.getByText(/PIN/)).toHaveCount(0)
-  await page.getByRole('button', { name: 'Switch person' }).click()
+  await expect(page.getByRole('button', { name: 'New PIN for Cleaner A1' })).toBeVisible()
+  await logOut(page)
   await expect(page.getByRole('heading', { name: 'Who are you?' })).toBeFocused()
 })
 
-test('no login: open a guest page from the names screen and see who got the request', async ({ page }, info) => {
+test('names screen: open a guest page from the names screen and see who got the request', async ({ page }, info) => {
   const token = 'a'.repeat(32)
   const view = { room_number: '207', accepting: true, open: [] as object[], stayover: true, green_today: false, demo: true }
   await page.route('**/api/v1/auth/people', (r) => r.fulfill({ json: [{ user_id: 'u1', display_name: 'Cleaner A1', role: 'staff' }] }))
@@ -46,7 +67,7 @@ test('no login: open a guest page from the names screen and see who got the requ
   await page.route('**/api/v1/guest/requests', (r) => r.fulfill({ status: 201, json: { ...view, open: [
     { item: 'towels', qty: 1, cleaner: 'Cleaner A1' }, { item: 'blanket', qty: 1, cleaner: null }] } }))
 
-  await page.goto('/')
+  await page.goto('/login')
   await noSeriousAxe(page)
   await page.getByLabel('Open the guest page of a room').selectOption({ label: 'Room 207' })
   await expect(page.getByRole('heading', { name: 'Room 207' })).toBeVisible()

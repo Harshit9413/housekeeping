@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
+import { usePage } from './usePage'
 import { useTranslation } from 'react-i18next'
-import { api, errorKey } from './api'
+import { api, ApiError, errorKey } from './api'
 import Scene, { Skyline, type SceneName } from './Scene'
 
 export const FLAGS = ['vip', 'early_arrival', 'late_checkout', 'dnd', 'refused_service', 'make_up_room', 'green'] as const
@@ -197,6 +198,27 @@ export function useLoad<T>(path: string, every = 10_000) {
   return { data: fresh ? got.data : null, error: fresh ? got.error : '', load }
 }
 
+/** A private photo and its full-size link. Loaded with this tab's own login: a plain <img src> sends only the cookie all tabs share. */
+export function Photo({ path, label, alt, className, children }: { path: string; label: string; alt?: string; className?: string; children?: ReactNode }) {
+  const [src, setSrc] = useState<string>()
+  useEffect(() => {
+    let url = '', gone = false, again: ReturnType<typeof setTimeout>
+    const load = () => api<Blob>(path).then((b) => { if (!gone) setSrc(url = URL.createObjectURL(b)) }, (e) => {
+      if (gone) return
+      setSrc('')
+      if (!(e instanceof ApiError && e.status >= 400 && e.status < 500)) again = setTimeout(load, 5_000) // no signal or a server fault: try again
+    })
+    load()
+    return () => { gone = true; clearTimeout(again); if (url) URL.revokeObjectURL(url) }
+  }, [path])
+  return (
+    <a href={src || undefined} target="_blank" rel="noopener" aria-label={label}
+       className={children ? className : 'block rounded-lg focus-visible:ring-4 focus-visible:ring-brand-300'}>
+      {children ?? (src === undefined ? <span className={`skeleton block ${className}`} /> : <img src={src || undefined} alt={alt} className={className} />)}
+    </a>
+  )
+}
+
 /** Ids acted on but not yet changed by the worker (about 1 second). They stay hidden until the server stops listing them. */
 export function usePending(listed: string[] | undefined) {
   const [pending, setPending] = useState<string[]>([])
@@ -210,9 +232,11 @@ export function useAction() {
   const [msg, setMsg] = useState('')
   const [err, setErr] = useState('')
   const [busy, setBusy] = useState(false)
+  const running = useRef(false) // `busy` changes only on the next redraw; two sends in the same moment would both pass it
   /** true = it worked. */
   async function run(fn: () => Promise<string>) {
-    if (busy) return false
+    if (running.current) return false
+    running.current = true
     setBusy(true)
     setErr('')
     setMsg('')
@@ -223,6 +247,7 @@ export function useAction() {
       setErr(errorKey(e))
       return false
     } finally {
+      running.current = false
       setBusy(false)
     }
   }
@@ -243,6 +268,7 @@ const LINES: Record<string, string> = {
   repairs: 'M14.5 6.5a4 4 0 0 1 5-1.5l-2.5 2.5 1.5 2L21 7a4 4 0 0 1-5.5 5L8 19.5a2 2 0 0 1-3-3L12.5 9a4 4 0 0 1 2-2.5z',
   linen: 'M4 9h16l-1.5 11h-13z M8 9l3-6 M16 9l-3-6 M9 13v4 M12 13v4 M15 13v4',
   lost: 'M10.5 17a6.5 6.5 0 1 0 0-13 6.5 6.5 0 0 0 0 13z M15.5 15.5L21 21',
+  profile: 'M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8z M4 21a8 8 0 0 1 16 0',
   report: 'M4 20h16 M7 20v-7 M12 20V5 M17 20V10',
   in: 'M11 4h8v16h-8 M3 12h11 M10 8l4 4-4 4',
   out: 'M13 4H5v16h8 M10 12h11 M17 8l4 4-4 4',
@@ -338,8 +364,7 @@ type Go = (key: string) => void
  *  The menu is drawn into App's #side box, outside <main>: main is animated, and "fixed" does not work inside it. */
 export function Sections({ list, light = false }: { list: { key: string; title: string; count?: number; body: ReactNode | ((go: Go) => ReactNode) }[]; light?: boolean }) {
   const { t } = useTranslation()
-  const [open, setOpen] = useState(list[0].key)
-  const go: Go = (key) => { setOpen(key); window.scrollTo(0, 0) }
+  const [open, go] = usePage(list.map((s) => s.key))
   const body = list.find((s) => s.key === open)?.body
   const side = document.getElementById('side')
   return (

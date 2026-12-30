@@ -14,6 +14,7 @@ import re
 import secrets
 import smtplib
 import ssl
+import unicodedata
 import uuid
 from datetime import date, datetime, timedelta
 from email.message import EmailMessage
@@ -21,7 +22,7 @@ from typing import Annotated, Literal
 
 import structlog
 from fastapi import APIRouter, BackgroundTasks, Depends, Query
-from pydantic import BaseModel, Field, StringConstraints, ValidationError
+from pydantic import AfterValidator, BaseModel, Field, StringConstraints, ValidationError
 from sqlalchemy import text
 
 from api.auth import NO_NUL, Me, audit, fail, open_hotel, require
@@ -33,6 +34,8 @@ desk = require("front_desk", "manager")
 # ponytail: one limit for the whole website. Limit per visitor when real guests use it.
 PER_HOUR = 30
 MAX_NIGHTS, MAX_AHEAD = 30, 365  # days
+REPEAT_SECONDS = 120  # the very same booking again within this time is a repeated send, not a second booking
+GUESTS_PER_ROOM = 2  # every type, children count too; the website says the same (HotelShell.tsx)
 FIND_WAIT = "interval '15 minutes'"  # one "find my booking" email per address in this time
 LINK_DAYS = 30  # the private link stops working this long after check-out
 _PART = r"[^\s@.,;:<>()\"\x00-\x1f\x7f]+"  # between the dots of an email; no comma or bracket, so it is always one address
@@ -103,8 +106,16 @@ def price(p: Prices, rooms, nights: int, extras=()) -> int:
 Email = Annotated[str, StringConstraints(strip_whitespace=True, max_length=120, pattern=EMAIL)]
 
 
+def real_name(name: str) -> str:
+    """Letters of any language (with their marks), spaces and . ' ’ -; at least one letter. The website has the same rule (HotelShell.tsx)."""
+    # \u200c and \u200d are invisible joiners that some Hindi and Persian names need
+    if not any(ch.isalpha() for ch in name) or not all(unicodedata.category(ch)[0] in "LM" or ch in " .'’-\u200c\u200d" for ch in name):
+        raise ValueError("not a name")
+    return name
+
+
 class Guest(BaseModel):
-    name: words(80)
+    name: Annotated[words(80), AfterValidator(real_name)]
     email: Email
 
 
@@ -243,10 +254,12 @@ def cancel_day(p: Prices, today: date, arrive: date) -> date | None:
 
 @router.get("/website/prices")
 def prices() -> dict:
-    """Public: the hotel's price list and cancel rule."""
+    """Public: the hotel's price list and cancel rule, and its date today (the guest's clock may be a day off)."""
     with engine().begin() as c:
-        p, sample = prices_of(c, site_hotel(c))
-        return p.model_dump() | {"sample": sample}
+        hotel = site_hotel(c)
+        p, sample = prices_of(c, hotel)
+        today = c.execute(text("SELECT (now() AT TIME ZONE time_zone)::date FROM hotels WHERE id = :h"), {"h": hotel}).scalar_one()
+        return p.model_dump() | {"sample": sample, "today": today}
 
 
 @router.get("/website/free")
@@ -278,6 +291,8 @@ def send(body: Annotated[RoomIn | MessageIn, Field(discriminator="kind")], after
             raise fail(429, "TOO_MANY", "Too many requests in the last hour. Please try again later.")
         if body.kind == "room":
             check_stay(today, body.arrive, body.leave)
+            if body.adults + body.children > body.rooms * GUESTS_PER_ROOM:
+                raise fail(400, "TOO_MANY_GUESTS", f"Each room is for {GUESTS_PER_ROOM} guests, children included.")
         row = dict.fromkeys(FIELDS) | body.model_dump()
         p, sample = prices_of(c, hotel)
         extra: dict = {}
@@ -292,6 +307,13 @@ def send(body: Annotated[RoomIn | MessageIn, Field(discriminator="kind")], after
             token = secrets.token_hex(16)
             row["extras"] = sorted(body.extras)
             extra = {"token_hash": hashed(token)}
+            # The lock above lets one request in at a time, so of two sent together the second sees the first.
+            if c.execute(text("SELECT 1 FROM website_requests WHERE hotel_id = :h AND kind = 'room' AND cancelled_at IS NULL "
+                              "AND created_at > now() - make_interval(secs => :s) AND name = :name AND lower(email) = lower(:email) "
+                              "AND room_type IS NOT DISTINCT FROM CAST(:room_type AS text) AND arrive = :arrive AND leave = :leave "
+                              "AND rooms = :rooms AND adults = :adults AND children = :children AND extras = CAST(:extras AS text[]) LIMIT 1"),
+                         row | {"h": hotel, "s": REPEAT_SECONDS}).first():  # fmt: skip
+                raise fail(409, "ALREADY_SENT", "We already have this booking.")
         if free:
             extra |= {"total": total, "currency": p.currency,
                       "cancel_until": body.arrive - timedelta(days=p.free_cancel_days)}  # fmt: skip

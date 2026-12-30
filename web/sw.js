@@ -13,7 +13,7 @@ self.addEventListener('fetch', (e) => {
   // Never answer /api from the cache: room states and logins must always come from the server.
   if (e.request.method !== 'GET' || url.origin !== location.origin || url.pathname.startsWith('/api/')) return
   const page = e.request.mode === 'navigate'
-  // App files from the cache first, so the app opens without signal. A page (e.g. /?hotel=…) falls back to the app's start page.
+  // App files from the cache first, so the app opens without signal. A page falls back to the staff login page.
   e.respondWith(caches.match(e.request, { ignoreSearch: page }).then((hit) =>
-    hit || fetch(e.request).catch((err) => (page ? caches.match('/') : Promise.reject(err)))))
+    hit || fetch(e.request).catch((err) => (page ? caches.match('/login/') : Promise.reject(err)))))
 })

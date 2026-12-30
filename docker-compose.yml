@@ -31,7 +31,9 @@ services:
     build: .
     # Our own JSON request log replaces uvicorn's access log (P1-T08).
     # The API uses hk_app: not the table owner, so the hotel walls (row-level security) apply (P1-T06).
-    command: uvicorn api.main:app --host 0.0.0.0 --port 8000 --no-access-log
+    # keep-alive: the web server reuses its connections. At uvicorn's 5 s a reused one was sometimes just being closed, and the
+    # request failed ("socket hang up"). Longer than the 10 s between the screens' refreshes, so a used connection stays open.
+    command: uvicorn api.main:app --host 0.0.0.0 --port 8000 --no-access-log --timeout-keep-alive 75
     environment:
       PGHOST: db
       PGUSER: hk_app
@@ -51,7 +53,7 @@ services:
     volumes:
       - photos-data:/data/photos  # AI photo check: room photos, shared with the worker
     ports:
-      - "127.0.0.1:8000:8000"
+      - "127.0.0.1:8003:8000"
     depends_on:
       mail:
         condition: service_started

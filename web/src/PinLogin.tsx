@@ -7,15 +7,11 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 const pad = 'h-full min-h-12 rounded-2xl border-2 font-semibold shadow-sm transition duration-150 active:scale-95'
 const key = `${pad} border-stone-200 bg-white hover:border-brand-300 hover:bg-brand-50 active:bg-brand-100 disabled:opacity-50`
 
-/** The hotel this phone belongs to. The setup link /?hotel=<id> saves it once (D-010: no password in the link). */
+/** The hotel of the staff phone link /login?hotel=<id> (D-010: no password in the link). Only that link opens the names page;
+ *  nothing is saved, so /login always opens the email login. */
 export function phoneHotel(): string | null {
-  const fromLink = new URL(location.href).searchParams.get('hotel')
-  try {
-    if (fromLink && UUID.test(fromLink)) localStorage.setItem('hk_hotel', fromLink)
-    return localStorage.getItem('hk_hotel')
-  } catch {
-    return null // the browser blocks saved site data: email login still works
-  }
+  const id = new URL(location.href).searchParams.get('hotel')
+  return id && UUID.test(id) ? id : null
 }
 
 /** A random id per phone, kept in the browser, so the server can count wrong PINs per device. */
@@ -31,14 +27,17 @@ function deviceId(): string {
 
 type PinUser = { user_id: string; display_name: string }
 
-export default function PinLogin({ hotel, onLogin, onEmail }: {
-  hotel: string
+/** The hotel phone's list of names and the PIN pad. With `person` (chosen on the names screen) only the pad; Back = onBack. */
+export default function PinLogin({ hotel, person, onLogin, onEmail, onBack }: {
+  hotel?: string | null
+  person?: PinUser
+  onBack?: () => void
   onLogin: (me: Me) => void
   onEmail: () => void
 }) {
   const { t } = useTranslation()
   const [users, setUsers] = useState<PinUser[] | null>(null)
-  const [who, setWho] = useState<PinUser | null>(null)
+  const [who, setWho] = useState<PinUser | null>(person ?? null)
   const [pin, setPin] = useState('')
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
@@ -50,9 +49,10 @@ export default function PinLogin({ hotel, onLogin, onEmail }: {
   useEffect(() => h1.current?.focus(), [who])
 
   useEffect(() => {
+    if (person || !hotel) return
     const q = new URLSearchParams({ hotel, device: deviceId() })
     api<PinUser[]>(`/auth/pin-users?${q}`).then(setUsers, (e) => setError(errorKey(e)))
-  }, [hotel, tries])
+  }, [hotel, person, tries])
 
   async function submit() {
     setBusy(true)
@@ -134,7 +134,7 @@ export default function PinLogin({ hotel, onLogin, onEmail }: {
                   disabled={busy || pin.length < 6}>{t('pin.submit')}</button>
         </div>
       </form>
-      <button className="min-h-12 min-w-12 px-4 font-semibold text-brand-800 underline" disabled={busy} onClick={() => { setWho(null); setPin(''); setError('') }}>
+      <button className="min-h-12 min-w-12 px-4 font-semibold text-brand-800 underline" disabled={busy} onClick={() => { if (onBack) return onBack(); setWho(null); setPin(''); setError('') }}>
         {t('pin.back')}
       </button>
     </section>
