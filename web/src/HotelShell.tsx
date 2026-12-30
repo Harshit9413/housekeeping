@@ -1,6 +1,6 @@
 'use client'
 import { Gilda_Display, Sacramento } from 'next/font/google'
-import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type MouseEvent, type ReactNode, type SyntheticEvent } from 'react'
 import { useTranslation } from 'react-i18next'
 import { api } from './api'
 import './i18n'
@@ -146,14 +146,17 @@ const missing = (message: string, starts: Record<string, string>) => {
 }
 
 // Books a free room, or sends a message to the front desk. If no room is free it says so: the front desk answers the guest.
-// kept = what the guest typed before closing the box; onType hears every change, so it can be kept.
-type Kept = { f: Record<string, string>; extras: string[] }
-export function RequestForm({ ask, label, onSent, kept, onType }: { ask: Ask; label?: string; onSent?: (result: Sent) => void; kept?: Kept; onType?: (now: Kept) => void }) {
+/** onState: is anything different from how the form opened, and is it being sent? The box asks before it closes, or does not close. */
+type State = { changed: boolean; busy: boolean }
+export function RequestForm({ ask, label, onSent, onState }: { ask: Ask; label?: string; onSent?: (result: Sent) => void; onState?: (now: State) => void }) {
   const { t } = useTranslation()
   const act = useAction()
-  const [f, setF] = useState<Record<string, string>>(() => fixCounts({ name: '', email: '', ...ask, ...kept?.f }))
-  const [extras, setExtras] = useState(kept?.extras ?? [])
-  useEffect(() => onType?.({ f, extras }), [f, extras]) // eslint-disable-line react-hooks/exhaustive-deps
+  const [f, setF] = useState<Record<string, string>>(() => fixCounts({ name: '', email: '', ...ask }))
+  const [extras, setExtras] = useState<string[]>([])
+  const [first] = useState(f) // what was filled in for the guest is no change
+  const changed = extras.length > 0 || Object.keys(f).some((k) => f[k] !== first[k])
+  // in the same moment, not a moment later: Escape right after a change must ask too
+  useLayoutEffect(() => onState?.({ changed, busy: act.busy }), [changed, act.busy]) // eslint-disable-line react-hooks/exhaustive-deps
   const [got, setGot] = useState<{ key: string; quote: Quote } | null>(null)
   const [failed, setFailed] = useState('') // the key whose price could not be loaded
   const [again, setAgain] = useState(0)
@@ -286,28 +289,50 @@ export function RequestForm({ ask, label, onSent, kept, onType }: { ask: Ask; la
   )
 }
 
+// Escape and a click outside a pop-up. Pressed inside and let go outside (while marking text) is no click outside.
+let pressedOutside = false
+const outside = (e: MouseEvent<HTMLDialogElement>) => {
+  const b = e.currentTarget.getBoundingClientRect()
+  return e.target === e.currentTarget && (e.clientX < b.left || e.clientX > b.right || e.clientY < b.top || e.clientY > b.bottom)
+}
+const wayOut = (leave: () => void) => ({
+  // The key itself is stopped: Chrome closes a dialog on the second Escape without asking the page.
+  onKeyDown: (e: KeyboardEvent) => { if (e.key === 'Escape') { e.preventDefault(); if (!e.repeat) leave() } },
+  onCancel: (e: SyntheticEvent) => { e.preventDefault(); leave() }, // Back on Android
+  onMouseDown: (e: MouseEvent<HTMLDialogElement>) => { pressedOutside = outside(e) },
+  onClick: (e: MouseEvent<HTMLDialogElement>) => { if (pressedOutside && outside(e)) leave() },
+})
+
 const PAGES = { home: '/hotel/', rooms: '/hotel/rooms/', amenities: '/hotel/amenities/', restaurant: '/hotel/restaurant/', gallery: '/hotel/gallery/', contact: '/hotel/contact/', booking: '/hotel/booking/' }
 
 export default function HotelShell({ here, photo, title, text, action, children }: {
   here?: keyof typeof PAGES; photo: string; title: [string, string]; text: string
-  action?: ReactNode; children: (ask: (a: Ask, theseDates?: boolean) => void) => ReactNode
+  action?: ReactNode; children: (ask: (a: Ask) => void) => ReactNode
 }) {
   const { t } = useTranslation()
   const page = useRef<HTMLDivElement>(null)
   const dialog = useRef<HTMLDialogElement>(null)
-  const [open, setOpen] = useState<{ ask: Ask; kept: Kept } | null>(null)
-  const [done, setDone] = useState<{ open: typeof open; what: Sent } | null>(null)
-  const sent = done && done.open === open ? done.what : null // not of a box that was closed while it was sending
-  // What was typed in a closed box, only as long as this page is open. Name and email are shared; the rest belongs to its own form.
-  const typed = useRef<{ name: string; email: string; forms: Record<string, Kept & { ask: Ask }> }>({ name: '', email: '', forms: {} })
-  const formOf = (ask: Ask) => (ask.kind === 'room' ? 'room' : ask.message)
-  /** theseDates: the button promises these dates ("Rooms for your dates"), so they win over the ones typed in the box. */
-  const show = (ask: Ask, theseDates = false) => {
-    const { name, email, forms } = typed.current
-    const old = forms[formOf(ask)]
-    const stay = (a: Ask) => JSON.stringify(a.kind === 'room' && { ...a, room_type: '' })
-    const same = old && !theseDates && stay(old.ask) === stay(ask) // other dates in the search since then: those are newer
-    setOpen({ ask, kept: { f: { ...(same ? old.f : ask), name, email, ...(ask.kind === 'room' && { room_type: ask.room_type }) }, extras: old?.extras ?? [] } })
+  const sure = useRef<HTMLDialogElement>(null)
+  const opener = useRef<HTMLElement | null>(null) // Safari does not focus a button that is clicked, so the browser alone cannot go back to it
+  const [ask, setAsk] = useState<Ask | null>(null)
+  const [sent, setSent] = useState<Sent | null>(null)
+  const [state, setState] = useState<State>({ changed: false, busy: false })
+  const shut = () => { // all in one step, so the page is free at once
+    sure.current!.close()
+    dialog.current!.close()
+    opener.current?.focus({ preventScroll: true })
+  }
+  // Every way out of the box comes here.
+  const close = () => {
+    if (state.busy) return
+    if (state.changed && !sent) sure.current!.showModal()
+    else shut()
+  }
+  const closed = () => {
+    sure.current!.close() // Android can close the box by force
+    setAsk(null)
+    setSent(null)
+    setState({ changed: false, busy: false })
   }
 
   useEffect(() => {
@@ -320,7 +345,7 @@ export default function HotelShell({ here, photo, title, text, action, children 
     return () => seen.disconnect()
   }, [])
 
-  useEffect(() => { if (open) dialog.current!.showModal() }, [open])
+  useEffect(() => { if (ask) dialog.current!.showModal() }, [ask])
 
   return (
     <div ref={page} className={`${serif.variable} ${script.variable} ${s.page}`}>
@@ -341,28 +366,30 @@ export default function HotelShell({ here, photo, title, text, action, children 
         </div>
       </header>
 
-      <main>{children(show)}</main>
+      <main onClickCapture={(e) => { opener.current = (e.target as Element).closest('button') }}>{children(setAsk)}</main>
 
       <footer className={s.foot}>{t('hotel.foot')}</footer>
 
-      <dialog ref={dialog} className={s.dialog} aria-labelledby="ask-title" onClose={() => setOpen(null)}>
-        {open && (
+      <dialog ref={dialog} className={s.dialog} aria-labelledby="ask-title" onClose={closed} {...wayOut(close)}>
+        {ask && (
           <>
-            <h2 id="ask-title">{t(sent ? `hotel.ask.done.${sent}` : `hotel.ask.${open.ask.kind}Title`)}</h2>
-            {!sent && <p>{t(`hotel.ask.${open.ask.kind}Text`)}</p>}
-            <RequestForm ask={open.ask} kept={open.kept}
-              onType={(now) => { typed.current = { name: now.f.name, email: now.f.email, forms: { ...typed.current.forms, [formOf(open.ask)]: { ...now, ask: open.ask } } } }}
-              onSent={(what) => {
-                const { [formOf(open.ask)]: _, ...forms } = typed.current.forms
-                typed.current = { name: '', email: '', forms }
-                setDone({ open, what })
-              }} />
-            <form method="dialog">
-              <button className={s.close}>{t('hotel.close')}</button>
-              <button className={s.x} aria-label={t('hotel.close')}><span aria-hidden="true">×</span></button> {/* last, so the box opens with the focus on the name */}
-            </form>
+            <h2 id="ask-title">{t(sent ? `hotel.ask.done.${sent}` : `hotel.ask.${ask.kind}Title`)}</h2>
+            {!sent && <p>{t(`hotel.ask.${ask.kind}Text`)}</p>}
+            <RequestForm ask={ask} onSent={setSent} onState={setState} />
+            <button type="button" className={s.close} aria-disabled={state.busy} onClick={close}>{t('hotel.close')}</button>
+            {/* last, so the box opens with the focus on the name */}
+            <button type="button" className={s.x} aria-label={t('hotel.close')} aria-disabled={state.busy} onClick={close}><span aria-hidden="true">×</span></button>
           </>
         )}
+      </dialog>
+
+      <dialog ref={sure} role="alertdialog" className={s.dialog} aria-labelledby="sure-title" aria-describedby="sure-text" {...wayOut(() => sure.current!.close())}>
+        <h2 id="sure-title">{t('hotel.ask.sure')}</h2>
+        <p id="sure-text">{t('hotel.ask.sureText')}</p>
+        <div className={s.answers}>
+          <button type="button" className={s.gold} onClick={() => sure.current!.close()}>{t('hotel.ask.keep')}</button>
+          <button type="button" className={s.retry} onClick={shut}>{t('hotel.ask.leave')}</button>
+        </div>
       </dialog>
     </div>
   )

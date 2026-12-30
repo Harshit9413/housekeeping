@@ -75,14 +75,14 @@ export default function Hotel() {
                 {ROOMS.map((k) => (
                   <li key={k}>
                     <b>{t(`hotel.${k}`)}</b> <span>{t(free.includes(k) ? 'hotel.found.free' : 'hotel.found.full')}{free.includes(k) && <small>{cost(k)}</small>}</span>
-                    {free.includes(k) && <button type="button" className={s.gold} aria-label={t('hotel.found.bookThis', { room: t(`hotel.${k}`) })} onClick={() => ask({ kind: 'room', ...stay, room_type: k }, true)}>{t('hotel.bookNow')}</button>}
+                    {free.includes(k) && <button type="button" className={s.gold} aria-label={t('hotel.found.bookThis', { room: t(`hotel.${k}`) })} onClick={() => ask({ kind: 'room', ...stay, room_type: k })}>{t('hotel.bookNow')}</button>}
                   </li>
                 ))}
               </ul>
               {!ROOMS.some((k) => free.includes(k)) && (
                 <>
                   <p>{t(free.length ? 'hotel.found.mixText' : 'hotel.found.noneText')} {free.length > 0 && cost('any')}</p>
-                  <button type="button" className={s.gold} onClick={() => ask({ kind: 'room', ...stay, room_type: '' }, true)}>{t(free.length ? 'hotel.found.mix' : 'hotel.found.askDesk')}</button>
+                  <button type="button" className={s.gold} onClick={() => ask({ kind: 'room', ...stay, room_type: '' })}>{t(free.length ? 'hotel.found.mix' : 'hotel.found.askDesk')}</button>
                 </>
               )}
               {free.length > 0 && <p><CancelRule until={quote!.cancel_until} /> {quote!.sample && t('hotel.price.sample')}</p>}

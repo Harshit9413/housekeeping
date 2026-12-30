@@ -580,7 +580,7 @@ test('hotel website: - and + change rooms, adults and children in the search and
     expect(asked).toHaveLength(0) // nothing was searched or sent by the buttons
     expect(sent).toHaveLength(0)
     await noSeriousAxe(page)
-    if (form === dialog) await page.keyboard.press('Escape')
+    if (form === dialog) await page.keyboard.press('Escape') // the numbers are as they were: no question
   }
 
   // The search asks for the numbers on the screen; the booking form starts with them, and its total follows the rooms.
@@ -681,6 +681,7 @@ test('hotel website: a wrong or empty guest number is put right, also with Enter
     await expect(form.getByRole('alert')).toHaveCount(0)
   }
   await page.keyboard.press('Escape')
+  await page.getByRole('alertdialog').getByRole('button', { name: 'Close form' }).click()
   // Empty, then straight to Search or Enter: 0 children, and the search runs.
   const children = search.getByRole('spinbutton', { name: 'Children' })
   await children.fill('')
@@ -695,100 +696,118 @@ test('hotel website: a wrong or empty guest number is put right, also with Enter
   await expect(children).toHaveValue('0')
 })
 
-test('hotel website: the box keeps what was typed until it is sent, and a click outside never closes it', async ({ page }, info) => {
+test('hotel website: the box closes at once when nothing was typed, and asks first when something was', async ({ page }, info) => {
+  test.slow() // every way out of three forms
   await page.emulateMedia({ reducedMotion: 'reduce' })
-  const sent: Record<string, unknown>[] = []
-  await page.route('**/api/v1/website/requests', (r) => { // nothing is saved
-    sent.push(r.request().postDataJSON())
-    return r.fulfill({ json: { rooms: sent.length === 1 ? ['101'] : [], mail: false, total: 9000, currency: 'INR', token: null } })
+  let answer = () => {}
+  const held = new Promise<void>((r) => { answer = r })
+  await page.route('**/api/v1/website/requests', async (r) => { // nothing is saved
+    await held
+    await r.fulfill({ json: { rooms: ['101'], mail: false, total: 9000, currency: 'INR', token: null } })
   })
   await page.goto('/hotel/')
   const search = page.getByRole('form', { name: 'Find a room' })
   await expect(search.getByLabel('Check-in date')).toHaveAttribute('min', /./)
-  const dialog = page.getByRole('dialog')
-  const book = (room: string) => page.getByRole('button', { name: `Book Now: ${room}`, exact: true }).click()
-  const name = dialog.getByLabel('Your name'), email = dialog.getByLabel('Email'), leave = dialog.getByLabel('Check-out date')
-  const typed = async (room: string, out = day(92)) => {
-    await expect(name).toHaveValue('Fake Guest')
-    await expect(email).toHaveValue('guest@example.test')
-    await expect(leave).toHaveValue(out)
-    await expect(dialog.getByRole('spinbutton', { name: 'Adults' })).toHaveValue('1')
-    await expect(dialog.getByRole('checkbox', { name: /Airport pickup/ })).toBeChecked()
-    await expect(dialog.getByRole('combobox')).toHaveValue(room)
-  }
-  await book('Standard Room')
-  await expect(name).toBeFocused() // not the X
-  await name.fill('Fake Guest')
-  await email.fill('guest@example.test')
-  await dialog.getByLabel('Check-in date').fill(day(90))
-  await leave.fill(day(92))
-  await dialog.getByRole('spinbutton', { name: 'Adults' }).fill('1')
-  await dialog.getByRole('checkbox', { name: /Airport pickup/ }).check()
-  await noSeriousAxe(page)
-  await page.screenshot({ path: info.outputPath('box.png') })
+  await search.getByLabel('Check-in date').fill(day(90)) // filled in for the guest: no change of the form
+  await search.getByLabel('Check-out date').fill(day(92))
+  await search.getByRole('spinbutton', { name: 'Children' }).fill('0')
 
+  const dialog = page.getByRole('dialog'), ask = page.getByRole('alertdialog', { name: 'Close this form?' })
+  const keep = ask.getByRole('button', { name: 'Keep editing' }), leave = ask.getByRole('button', { name: 'Close form' })
+  const name = dialog.getByLabel('Your name')
   const { width, height } = page.viewportSize()!
-  for (const [x, y] of [[3, 3], [width - 3, height - 3], [3, height / 2]]) {
-    await page.mouse.click(x, y)
-    if (info.project.use.hasTouch) await page.touchscreen.tap(x, y)
-  }
-  await expect(dialog).toBeVisible()
-  await typed('standard')
+  const tap = (x: number, y: number) => (info.project.use.hasTouch ? page.touchscreen.tap(x, y) : page.mouse.click(x, y))
+  const escape = () => page.keyboard.press('Escape'), outside = () => tap(3, 3)
+  const ways: [string, () => Promise<void>][] = [
+    ['outside', outside], ['Escape', escape],
+    ['Close', () => dialog.getByRole('button', { name: 'Close', exact: true }).first().click()], ['X', () => dialog.getByRole('button', { name: 'Close', exact: true }).last().click()],
+  ]
+  for (const button of ['Book Now: Standard Room', 'Book Your Table', 'Book Your Experience']) {
+    const opener = page.getByRole('button', { name: button, exact: true })
+    for (const [way, close] of ways) {
+      const what = `${button}, ${way}`
+      await opener.click()
+      await expect(name, what).toBeFocused()
+      await close() // nothing typed
+      await expect(dialog, what).toBeHidden()
+      await expect(ask, what).toBeHidden()
+      await expect(opener, what).toBeFocused()
 
-  const closes = dialog.getByRole('button', { name: 'Close', exact: true })
-  await expect(closes).toHaveCount(2) // the word below, and the X at the top right
-  for (const close of [() => page.keyboard.press('Escape'), () => closes.first().click(), () => closes.last().click()]) {
-    await close()
+      await opener.click()
+      await expect(name, what).toHaveValue('')
+      await name.fill('Fake Guest')
+      await close()
+      await expect(ask, what).toContainText('Your details will be lost.')
+      await expect(keep, what).toBeFocused()
+      await keep.click()
+      await expect(ask, what).toBeHidden()
+      await expect(name, what).toHaveValue('Fake Guest')
+      await close()
+      await leave.click()
+      await expect(dialog, what).toBeHidden()
+      await expect(opener, what).toBeFocused()
+    }
+  }
+
+  // On the question, Escape and a click outside mean "Keep editing", again and again.
+  const book = page.getByRole('button', { name: 'Book Now: Standard Room', exact: true })
+  await book.click()
+  await name.fill('Fake Guest')
+  for (const no of [escape, escape, outside]) {
+    await escape()
+    await expect(ask).toBeVisible()
+    await no()
+    await expect(ask).toBeHidden()
+    await expect(name).toHaveValue('Fake Guest')
+  }
+  await escape()
+  await noSeriousAxe(page)
+  await page.screenshot({ path: info.outputPath('sure.png') })
+  await keep.click()
+
+  // Marking text and letting go outside is no click outside, and neither is the other way round.
+  const box = (await name.boundingBox())!
+  for (const [from, to] of [[[box.x + 40, box.y + 20], [3, box.y + 20]], [[3, height / 2], [box.x + 40, box.y + 20]]]) {
+    await page.mouse.move(from[0], from[1])
+    await page.mouse.down()
+    await page.mouse.move(to[0], to[1], { steps: 4 })
+    await page.mouse.up()
+    await expect(ask).toBeHidden()
+    await expect(dialog).toBeVisible()
+  }
+  await name.fill('') // as it was: no change any more
+  await outside()
+  await expect(dialog).toBeHidden()
+
+  // A number, an extra or another room type is a change too.
+  for (const change of [() => dialog.getByRole('button', { name: 'Add one child' }).click(), () => dialog.getByRole('checkbox', { name: /Airport pickup/ }).check(), () => dialog.getByRole('combobox').selectOption('')]) {
+    await book.click()
+    await expect(dialog.getByText(/^Total/)).toBeVisible()
+    await change()
+    await escape()
+    await leave.click()
     await expect(dialog).toBeHidden()
-    await book('Standard Room')
-    await typed('standard')
   }
-  await page.keyboard.press('Escape')
-  await book('Regular Suite') // another room: the same details
-  await typed('regular')
-  await page.keyboard.press('Escape')
 
-  // "Book Now for these dates" keeps its promise; the rest is still what was typed.
-  await search.getByLabel('Check-in date').fill(day(100))
-  await search.getByLabel('Check-out date').fill(day(103))
-  await search.getByRole('button', { name: 'Search', exact: true }).click()
-  await page.getByRole('button', { name: 'Book Now for these dates: Standard Room' }).click()
-  await expect(name).toHaveValue('Fake Guest')
-  await expect(leave).toHaveValue(day(103))
-  await leave.fill(day(104))
-  await page.keyboard.press('Escape')
-  await page.getByRole('button', { name: 'Book Now for these dates: Standard Room' }).click()
-  await expect(leave).toHaveValue(day(103))
-  await page.keyboard.press('Escape')
-
-  // The message forms are the same box. Each keeps its own words.
-  const message = dialog.getByLabel('Message')
-  await page.getByRole('button', { name: 'Book Your Table' }).click()
-  const start = await message.inputValue()
-  await message.fill(`${start}Friday at 8, four people`)
-  await page.keyboard.press('Escape')
-  await page.getByRole('button', { name: 'Book Your Experience' }).click()
-  await expect(message).not.toHaveValue(/Friday/)
-  await expect(name).toHaveValue('Fake Guest')
-  await page.keyboard.press('Escape')
-  await page.getByRole('button', { name: 'Book Your Table' }).click()
-  await expect(message).toHaveValue(`${start}Friday at 8, four people`)
-  await page.keyboard.press('Escape')
-
-  const stored = await page.evaluate(() => JSON.stringify([{ ...localStorage }, { ...sessionStorage }, location.href]))
-  expect(stored).not.toMatch(/Fake|guest@/)
-
-  // Sent: the next one starts empty.
-  await book('Standard Room')
+  // While it is being sent nothing closes the box; after that it closes without a question.
+  await book.click()
+  await name.fill('Fake Guest')
+  await dialog.getByLabel('Email').fill('guest@example.test')
   await expect(dialog.getByText(/^Total/)).toBeVisible()
   await dialog.getByRole('button', { name: 'Send request' }).click()
+  await expect(dialog.getByRole('button', { name: 'Close', exact: true }).first()).toBeDisabled()
+  for (const close of [outside, escape, escape, () => page.mouse.click(width - 3, height - 3)]) await close()
+  for (const b of await dialog.getByRole('button', { name: 'Close', exact: true }).all()) await b.evaluate((e: HTMLButtonElement) => e.click())
+  await expect(ask).toBeHidden()
+  await expect(dialog).toBeVisible()
+  answer()
   await expect(dialog).toContainText('Room 101 is booked for you')
-  await closes.last().click()
-  await book('Standard Room')
+  await outside()
+  await expect(dialog).toBeHidden()
+  await expect(ask).toBeHidden()
+  await book.click()
   await expect(name).toHaveValue('')
-  await expect(email).toHaveValue('')
-  await expect(dialog.getByRole('checkbox', { name: /Airport pickup/ })).not.toBeChecked()
-  expect(sent).toHaveLength(1)
+  expect(await page.evaluate(() => JSON.stringify([{ ...localStorage }, { ...sessionStorage }, location.href]))).not.toMatch(/Fake|guest@/)
 })
 
 test('hotel website: a message needs a few details; a refused one sends nothing and keeps what was typed', async ({ page }, info) => {
