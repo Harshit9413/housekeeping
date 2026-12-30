@@ -44,16 +44,13 @@ a.gold { display: inline-grid; place-items: center; text-decoration: none; }
 
 /* ---- Search ---- */
 .search {
-  position: relative; z-index: 2; display: flex; align-items: end; gap: 1rem; width: fit-content; max-width: calc(100% - 2rem); margin: -62px auto 0; padding: 1.1rem 1.25rem;
+  position: relative; z-index: 2; display: flex; flex-wrap: wrap; align-items: end; gap: 1rem; width: min(56rem, calc(100% - 2rem)); margin: -62px auto 0; padding: 1.1rem 1.25rem;
   border-radius: 20px; background: #fff; color: #4c5560; font: 500 0.95rem var(--ff), sans-serif; box-shadow: 0 12px 30px rgb(20 13 6 / 0.35); animation: slide 1.1s 0.8s var(--out) both;
 }
-.search > label { display: grid; gap: 0.25rem; }
-.search input[type='date'] { width: 11rem; min-height: 50px; padding: 0 0.7rem; border: 1px solid #8a929b; border-radius: 4px; font-size: 1rem; }
-.search fieldset > div { display: flex; gap: 0.8rem; margin-top: 0.25rem; border: 1px solid #8a929b; border-radius: 4px; padding: 0 0.4rem; }
-.search fieldset label { display: flex; align-items: center; font-size: 0.75rem; text-transform: uppercase; }
-.search input[type='number'] { width: 1.5rem; padding: 0; margin-right: 0.2rem; appearance: textfield; min-height: 48px; text-align: center; font-size: 1.4rem; font-weight: 700; }
-.search input[type='number']::-webkit-inner-spin-button { appearance: none; margin: 0; }
-.search > button { min-height: 50px; padding: 0 2rem; border-radius: 3px; background: var(--teal); color: #fff; font-weight: 700; font-size: 1.05rem; cursor: pointer; transition: background 0.3s, scale 0.3s var(--out); }
+.search > label { display: grid; flex: 1 1 40%; gap: 0.25rem; }
+.search fieldset { flex: 1000 1 auto; min-width: 0; } /* takes the row; Search fills one of its own when it does not fit beside it */
+.search input[type='date'] { width: 100%; min-height: 50px; padding: 0 0.7rem; border: 1px solid #8a929b; border-radius: 4px; font-size: 1rem; }
+.search > button { flex: 1 0 auto; min-height: 50px; padding: 0 2rem; border-radius: 3px; background: var(--teal); color: #fff; font-weight: 700; font-size: 1.05rem; cursor: pointer; transition: background 0.3s, scale 0.3s var(--out); }
 .search > button:hover { background: #24424f; scale: 1.04; }
 .search > button:active { scale: 0.96; }
 .page .search :focus-visible { outline-color: var(--teal); box-shadow: none; }
@@ -128,8 +125,28 @@ html:has(.dialog[open], .viewer[open]) { overflow: hidden; }
 .dialog h2 { font-size: 1.8rem; }
 .dialog p { margin: 0.8rem 0 1.4rem; }
 .dialog form { display: grid; gap: 0.9rem; }
+.x { position: absolute; top: 0.3rem; right: 0.3rem; width: 48px; height: 48px; font: 400 1.8rem/1 var(--ff), sans-serif; cursor: pointer; }
 .close { min-height: 48px; margin-top: 0.6rem; text-decoration: underline; cursor: pointer; }
-.counts { display: grid; grid-template-columns: repeat(auto-fit, minmax(4.4rem, 1fr)); gap: 0.8rem; }
+.counts { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0.6rem 1rem; }
+.search .counts { margin-top: 0.4rem; }
+.count { display: flex; align-items: center; gap: 4px; }
+.counts .count label { display: block; margin-right: 8px; }
+.search .count label { font-size: 0.75rem; text-transform: uppercase; }
+.counts .count button, .counts .count input { flex: none; min-height: 44px; border: 1px solid #8a929b; border-radius: 4px; background: #fff; }
+.counts .count button { width: 44px; color: var(--teal); font: 700 1.4rem/1 var(--ff), sans-serif; cursor: pointer; }
+.counts .count button:not([aria-disabled='true']):hover { background: var(--teal); color: #fff; }
+.counts .count button[aria-disabled='true'] { opacity: 0.4; cursor: default; }
+.counts .count input { width: 40px; padding: 0; color: inherit; font: 700 1.2rem var(--ff), sans-serif; text-align: center; appearance: textfield; } /* no arrows of the browser */
+.dialog .counts .count button, .dialog .counts .count input { border-color: #8a7a68; }
+.counts .count input::-webkit-inner-spin-button, .counts .count input::-webkit-outer-spin-button { appearance: none; margin: 0; }
+.page .count :focus-visible { outline-offset: 0; } /* stays in the 4px gap, off the button beside it */
+/* One under the other: on a phone, and in the booking form when the extras stand beside it. */
+.dialog form:has(.extras) .counts { flex-direction: column; }
+.dialog form:has(.extras) .count label { margin-right: auto; }
+@media (max-width: 759px) {
+  .counts { flex-direction: column; }
+  .counts .count label { margin-right: auto; }
+}
 .contact .sent { margin-top: 1.5rem; padding: 1.8rem; border-radius: 20px; background: #fff; color: var(--ink); }
 .sent { font-size: 1.15rem; font-weight: 700; }
 .page [role='alert'] { margin: 0; color: #a3200f; font-weight: 700; }
@@ -318,7 +335,6 @@ html:has(.dialog[open], .viewer[open]) { overflow: hidden; }
 
 /* ---- Tablet and phone: one column ---- */
 @media (max-width: 1000px) {
-  .search { flex-wrap: wrap; justify-content: center; }
   .spa, .food, .reviews { grid-template-columns: minmax(0, 620px); justify-content: center; gap: 2.5rem; }
   .rooms ul { grid-template-columns: minmax(0, 420px); justify-content: center; }
   .rooms > p { text-align: left; }
@@ -335,8 +351,6 @@ html:has(.dialog[open], .viewer[open]) { overflow: hidden; }
   .booking dl > div { grid-template-columns: 1fr; gap: 0.1rem; }
   .found li { grid-template-columns: 1fr auto; padding: 0.6rem 0; }
   .found li button { grid-column: 1 / -1; }
-  .search input[type='date'] { width: 100%; }
-  .search fieldset > div { justify-content: space-between; }
   .photo { border-radius: 18px; }
 }
 @media (max-width: 1000px) {

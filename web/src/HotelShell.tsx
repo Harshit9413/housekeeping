@@ -70,6 +70,42 @@ export function savedStay(today = day(undefined, 0)): typeof STAY {
   } catch { /* storage is off */ }
   return STAY
 }
+
+// The guest numbers of the search and of the booking form, with the least and the most of each.
+const COUNTS = [['rooms', 1], ['adults', 1], ['children', 0]] as const
+const MOST = 9
+/** A guest number as it must be: empty = the usual one, 2.7 = 2, too low or too high = the nearest limit. The server refuses what does not fit. */
+const fixCount = (k: (typeof COUNTS)[number][0], min: number, v: string) => (v === '' || isNaN(+v) ? STAY[k] : String(Math.min(MOST, Math.max(min, Math.floor(+v)))))
+/** All three, before anything is sent or handed on. The same object when nothing was wrong. A message has no numbers. */
+export function fixCounts<T extends Record<string, string>>(f: T): T {
+  const wrong = COUNTS.filter(([k, min]) => k in f && fixCount(k, min, f[k]) !== f[k])
+  return wrong.length ? { ...f, ...Object.fromEntries(wrong.map(([k, min]) => [k, fixCount(k, min, f[k])])) } : f
+}
+
+/** Rooms, adults and children: a number box with - and + for each. */
+export function Counts({ f, set }: { f: Record<string, string>; set: (k: (typeof COUNTS)[number][0], v: string) => void }) {
+  return <div className={s.counts}>{COUNTS.map(([k, min]) => <Count key={k} k={k} min={min} value={f[k]} set={(v) => set(k, v)} />)}</div>
+}
+
+function Count({ k, min, value, set }: { k: (typeof COUNTS)[number][0]; min: number; value: string; set: (v: string) => void }) {
+  const { t } = useTranslation()
+  const id = useId()
+  const now = +fixCount(k, min, value)
+  // aria-disabled, not disabled: at the limit the keyboard focus stays on the button
+  const button = (by: 1 | -1, off: boolean) => (
+    <button type="button" aria-disabled={off} aria-label={t(`hotel.${by > 0 ? 'more' : 'less'}.${k}`)} onClick={() => { if (!off) set(String(now + by)) }}>{by > 0 ? '+' : '−'}</button>
+  )
+  return (
+    <div className={s.count}>
+      <label htmlFor={id}>{t(`hotel.${k}`)}</label>
+      {button(-1, now <= min)}
+      <input id={id} type="number" inputMode="numeric" required min={min} max={MOST} value={value} onChange={(e) => set(e.target.value)}
+        onBlur={() => { if (String(now) !== value) set(String(now)) }} />
+      {button(1, now >= MOST)}
+    </div>
+  )
+}
+
 export type Ask = ({ kind: 'room'; room_type: string } & typeof STAY) | { kind: 'message'; message: string }
 
 export const EXTRAS = ['pickup', 'early_checkin'] as const
@@ -110,11 +146,14 @@ const missing = (message: string, starts: Record<string, string>) => {
 }
 
 // Books a free room, or sends a message to the front desk. If no room is free it says so: the front desk answers the guest.
-export function RequestForm({ ask, label, onSent }: { ask: Ask; label?: string; onSent?: (result: Sent) => void }) {
+// kept = what the guest typed before closing the box; onType hears every change, so it can be kept.
+type Kept = { f: Record<string, string>; extras: string[] }
+export function RequestForm({ ask, label, onSent, kept, onType }: { ask: Ask; label?: string; onSent?: (result: Sent) => void; kept?: Kept; onType?: (now: Kept) => void }) {
   const { t } = useTranslation()
   const act = useAction()
-  const [f, setF] = useState<Record<string, string>>({ name: '', email: '', ...ask })
-  const [extras, setExtras] = useState<string[]>([])
+  const [f, setF] = useState<Record<string, string>>(() => fixCounts({ name: '', email: '', ...ask, ...kept?.f }))
+  const [extras, setExtras] = useState(kept?.extras ?? [])
+  useEffect(() => onType?.({ f, extras }), [f, extras]) // eslint-disable-line react-hooks/exhaustive-deps
   const [got, setGot] = useState<{ key: string; quote: Quote } | null>(null)
   const [failed, setFailed] = useState('') // the key whose price could not be loaded
   const [again, setAgain] = useState(0)
@@ -200,11 +239,7 @@ export function RequestForm({ ask, label, onSent }: { ask: Ask; label?: string; 
           </label>
           <label>{t('hotel.checkIn')}<input type="date" required min={today} max={day(today, 365)} {...field('arrive')} /></label>
           <label>{t('hotel.checkOut')}<input type="date" required min={day(f.arrive || today, 1)} max={day(f.arrive || today, 30)} {...field('leave')} /></label>
-          <div className={s.counts}>
-            {([['rooms', 1], ['adults', 1], ['children', 0]] as const).map(([k, min]) => (
-              <label key={k}>{t(`hotel.${k}`)}<input type="number" required min={min} max={9} {...field(k)} /></label>
-            ))}
-          </div>
+          <Counts f={f} set={(k, value) => field(k).onChange({ target: { value } })} />
           {offered.length > 0 && (
             <fieldset className={s.extras}>
               <legend>{t('hotel.extras.title')}</legend>
@@ -246,7 +281,7 @@ export function RequestForm({ ask, label, onSent }: { ask: Ask; label?: string; 
           <button type="button" className={s.retry} onClick={() => { act.clear(); sendButton.current?.focus() }}>{t('hotel.ask.notAnother')}</button>
         </div>
       )}
-      <button ref={sendButton} className={s.gold} aria-disabled={act.busy || unpriced}>{t(ask.kind === 'room' ? 'hotel.ask.sendRoom' : 'hotel.contactPage.send')}</button>
+      <button ref={sendButton} className={s.gold} aria-disabled={act.busy || unpriced} onClick={() => setF(fixCounts)}>{t(ask.kind === 'room' ? 'hotel.ask.sendRoom' : 'hotel.contactPage.send')}</button>
     </form>
   )
 }
@@ -255,13 +290,25 @@ const PAGES = { home: '/hotel/', rooms: '/hotel/rooms/', amenities: '/hotel/amen
 
 export default function HotelShell({ here, photo, title, text, action, children }: {
   here?: keyof typeof PAGES; photo: string; title: [string, string]; text: string
-  action?: ReactNode; children: (ask: (a: Ask) => void) => ReactNode
+  action?: ReactNode; children: (ask: (a: Ask, theseDates?: boolean) => void) => ReactNode
 }) {
   const { t } = useTranslation()
   const page = useRef<HTMLDivElement>(null)
   const dialog = useRef<HTMLDialogElement>(null)
-  const [ask, setAsk] = useState<Ask | null>(null)
-  const [sent, setSent] = useState<Sent | null>(null)
+  const [open, setOpen] = useState<{ ask: Ask; kept: Kept } | null>(null)
+  const [done, setDone] = useState<{ open: typeof open; what: Sent } | null>(null)
+  const sent = done && done.open === open ? done.what : null // not of a box that was closed while it was sending
+  // What was typed in a closed box, only as long as this page is open. Name and email are shared; the rest belongs to its own form.
+  const typed = useRef<{ name: string; email: string; forms: Record<string, Kept & { ask: Ask }> }>({ name: '', email: '', forms: {} })
+  const formOf = (ask: Ask) => (ask.kind === 'room' ? 'room' : ask.message)
+  /** theseDates: the button promises these dates ("Rooms for your dates"), so they win over the ones typed in the box. */
+  const show = (ask: Ask, theseDates = false) => {
+    const { name, email, forms } = typed.current
+    const old = forms[formOf(ask)]
+    const stay = (a: Ask) => JSON.stringify(a.kind === 'room' && { ...a, room_type: '' })
+    const same = old && !theseDates && stay(old.ask) === stay(ask) // other dates in the search since then: those are newer
+    setOpen({ ask, kept: { f: { ...(same ? old.f : ask), name, email, ...(ask.kind === 'room' && { room_type: ask.room_type }) }, extras: old?.extras ?? [] } })
+  }
 
   useEffect(() => {
     const seen = new IntersectionObserver((entries) => entries.forEach((e) => {
@@ -273,7 +320,7 @@ export default function HotelShell({ here, photo, title, text, action, children 
     return () => seen.disconnect()
   }, [])
 
-  useEffect(() => { if (ask) dialog.current!.showModal() }, [ask])
+  useEffect(() => { if (open) dialog.current!.showModal() }, [open])
 
   return (
     <div ref={page} className={`${serif.variable} ${script.variable} ${s.page}`}>
@@ -294,17 +341,26 @@ export default function HotelShell({ here, photo, title, text, action, children 
         </div>
       </header>
 
-      <main>{children(setAsk)}</main>
+      <main>{children(show)}</main>
 
       <footer className={s.foot}>{t('hotel.foot')}</footer>
 
-      <dialog ref={dialog} className={s.dialog} aria-labelledby="ask-title" onClose={() => { setAsk(null); setSent(null) }}>
-        {ask && (
+      <dialog ref={dialog} className={s.dialog} aria-labelledby="ask-title" onClose={() => setOpen(null)}>
+        {open && (
           <>
-            <h2 id="ask-title">{t(sent ? `hotel.ask.done.${sent}` : `hotel.ask.${ask.kind}Title`)}</h2>
-            {!sent && <p>{t(`hotel.ask.${ask.kind}Text`)}</p>}
-            <RequestForm ask={ask} onSent={setSent} />
-            <form method="dialog"><button className={s.close}>{t('hotel.close')}</button></form>
+            <h2 id="ask-title">{t(sent ? `hotel.ask.done.${sent}` : `hotel.ask.${open.ask.kind}Title`)}</h2>
+            {!sent && <p>{t(`hotel.ask.${open.ask.kind}Text`)}</p>}
+            <RequestForm ask={open.ask} kept={open.kept}
+              onType={(now) => { typed.current = { name: now.f.name, email: now.f.email, forms: { ...typed.current.forms, [formOf(open.ask)]: { ...now, ask: open.ask } } } }}
+              onSent={(what) => {
+                const { [formOf(open.ask)]: _, ...forms } = typed.current.forms
+                typed.current = { name: '', email: '', forms }
+                setDone({ open, what })
+              }} />
+            <form method="dialog">
+              <button className={s.close}>{t('hotel.close')}</button>
+              <button className={s.x} aria-label={t('hotel.close')}><span aria-hidden="true">×</span></button> {/* last, so the box opens with the focus on the name */}
+            </form>
           </>
         )}
       </dialog>

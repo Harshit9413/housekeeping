@@ -526,6 +526,271 @@ test('hotel website: a price that really changed is shown, checked by the guest,
   expect(sent.map((x) => x.shown_total)).toEqual([9000, 9500, 9800])
 })
 
+test('hotel website: - and + change rooms, adults and children in the search and in the booking form', async ({ page }) => {
+  const asked: URLSearchParams[] = []
+  await page.route('**/api/v1/website/free?*', (r) => {
+    const q = new URL(r.request().url()).searchParams
+    asked.push(q)
+    const total = 9000 * +q.get('rooms')!
+    return r.fulfill({ json: { currency: 'INR', sample: true, extras: { pickup: 500 }, nights: 2, cancel_until: null, totals: { any: total, standard: total } } })
+  })
+  const sent: Record<string, unknown>[] = []
+  await page.route('**/api/v1/website/requests', (r) => { // nothing is saved
+    sent.push(r.request().postDataJSON())
+    return r.fulfill({ json: { rooms: ['101', '102'], mail: false, total: 18000, currency: 'INR', token: null } })
+  })
+  await page.goto('/hotel/')
+  const search = page.getByRole('form', { name: 'Find a room' })
+  const dialog = page.getByRole('dialog')
+  for (const form of [search, dialog]) {
+    if (form === dialog) await page.getByRole('button', { name: 'Book Now: Standard Room', exact: true }).first().click()
+    const box = (name: string) => form.getByRole('spinbutton', { name })
+    const button = (name: string) => form.getByRole('button', { name, exact: true })
+    for (const [name, one, start, min] of [['Rooms', 'room', 1, 1], ['Adults', 'adult', 2, 1], ['Children', 'child', 0, 0]] as const) {
+      const more = button(`Add one ${one}`), less = button(`Remove one ${one}`)
+      await expect(box(name)).toHaveValue(`${start}`)
+      await more.click()
+      await expect(box(name)).toHaveValue(`${start + 1}`)
+      await less.click()
+      await expect(box(name)).toHaveValue(`${start}`)
+      await box(name).fill('5')
+      await expect(box(name)).toHaveValue('5')
+      for (const [typed, becomes] of [['20', '9'], ['', `${start}`], ['3.7', '3'], ['-4', `${min}`]]) {
+        await box(name).fill(typed)
+        await box(name).blur()
+        await expect(box(name)).toHaveValue(becomes)
+      }
+      await expect(less).toBeDisabled()
+      await expect(more).toBeEnabled()
+      await less.evaluate((b: HTMLButtonElement) => b.click())
+      await expect(box(name)).toHaveValue(`${min}`)
+      await box(name).fill('8')
+      await more.focus()
+      await page.keyboard.press('Enter') // to the limit: the focus stays on the button
+      await expect(box(name)).toHaveValue('9')
+      await expect(more).toBeDisabled()
+      await expect(more).toBeFocused()
+      await box(name).focus()
+      await page.keyboard.press('ArrowDown')
+      await expect(box(name)).toHaveValue('8')
+      await page.keyboard.press('ArrowUp')
+      await expect(box(name)).toHaveValue('9')
+      await box(name).fill(`${start}`)
+    }
+    expect(asked).toHaveLength(0) // nothing was searched or sent by the buttons
+    expect(sent).toHaveLength(0)
+    await noSeriousAxe(page)
+    if (form === dialog) await page.keyboard.press('Escape')
+  }
+
+  // The search asks for the numbers on the screen; the booking form starts with them, and its total follows the rooms.
+  await search.getByLabel('Check-in date').fill(day(60))
+  await search.getByLabel('Check-out date').fill(day(62))
+  await search.getByRole('button', { name: 'Add one room' }).click()
+  await search.getByRole('button', { name: 'Search', exact: true }).click()
+  await expect.poll(() => asked.at(-1)?.get('rooms')).toBe('2')
+  await page.locator('section', { has: page.locator('#found') }).getByRole('button', { name: /Standard Room/ }).click()
+  await expect(dialog.getByRole('spinbutton', { name: 'Rooms' })).toHaveValue('2')
+  await expect(dialog.getByText('Total ₹18,000 for 2 nights')).toBeVisible()
+  await dialog.getByRole('button', { name: 'Remove one room' }).click()
+  await expect(dialog.getByText('Total ₹9,000 for 2 nights')).toBeVisible()
+  await dialog.getByRole('button', { name: 'Add one room' }).click()
+  await expect(dialog.getByText('Total ₹18,000 for 2 nights')).toBeVisible()
+  await dialog.getByRole('button', { name: 'Add one child' }).click()
+  await dialog.getByLabel('Your name').fill('Step Guest')
+  await dialog.getByLabel('Email').fill('step@example.com')
+  expect(sent).toHaveLength(0)
+  await dialog.getByRole('button', { name: 'Send request' }).click()
+  await expect.poll(() => sent.length).toBe(1)
+  expect(sent[0]).toMatchObject({ rooms: 2, adults: 2, children: 1, shown_total: 18000 })
+})
+
+test('hotel website: the - and + fit on every screen, off the words, and big enough for a finger', async ({ page }, info) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await page.route('**/api/v1/website/free?*', (r) => r.fulfill({ json: { currency: 'INR', sample: true, extras: { pickup: 1500, early_checkin: 1000 }, nights: 2, cancel_until: day(50), totals: { any: 9000, standard: 9000 } } }))
+  for (const width of [360, 768, 892, 1280]) {
+    await page.setViewportSize({ width, height: 800 })
+    await page.goto('/hotel/')
+    const search = page.getByRole('form', { name: 'Find a room' }), dialog = page.getByRole('dialog')
+    for (const form of [search, dialog]) {
+      if (form === dialog) {
+        await page.getByRole('button', { name: 'Book Now: Standard Room', exact: true }).first().click()
+        await dialog.getByLabel('Check-in date').fill(day(60))
+        await dialog.getByLabel('Check-out date').fill(day(62))
+        await expect(dialog.getByText('Total ₹9,000 for 2 nights')).toBeVisible()
+      }
+      const at = async (l: ReturnType<Page['locator']>) => (await l.boundingBox())!
+      const all = []
+      for (const [name, one] of [['Rooms', 'room'], ['Adults', 'adult'], ['Children', 'child']]) {
+        const label = await at(form.getByText(name, { exact: true })), box = await at(form.getByRole('spinbutton', { name }))
+        const less = await at(form.getByRole('button', { name: `Remove one ${one}` })), more = await at(form.getByRole('button', { name: `Add one ${one}` }))
+        for (const b of [less, more]) expect(Math.min(b.width, b.height), `${width} ${name}`).toBeGreaterThanOrEqual(44)
+        expect(less.x - (label.x + label.width), `${width} ${name} label`).toBeGreaterThanOrEqual(8)
+        expect(box.x).toBeGreaterThan(less.x + less.width)
+        expect(more.x).toBeGreaterThan(box.x + box.width)
+        all.push(label, less, box, more)
+      }
+      all.push(await at(form.getByRole('button', { name: form === dialog ? 'Send request' : 'Search', exact: true })), await at(form.getByLabel('Check-out date')))
+      const outer = await at(form)
+      for (const [i, a] of all.entries()) {
+        expect(a.x, `${width}`).toBeGreaterThanOrEqual(outer.x)
+        expect(a.x + a.width, `${width}`).toBeLessThanOrEqual(outer.x + outer.width + 0.5)
+        for (const b of all.slice(i + 1)) expect(a.x + a.width <= b.x + 0.5 || b.x + b.width <= a.x + 0.5 || a.y + a.height <= b.y + 0.5 || b.y + b.height <= a.y + 0.5, `${width}: overlap`).toBe(true)
+      }
+      expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth), `${width}`).toBeLessThanOrEqual(0)
+      if (form === dialog) expect(await dialog.evaluate((d) => d.scrollWidth - d.clientWidth), `${width}`).toBeLessThanOrEqual(0)
+      await form.getByRole('spinbutton', { name: 'Rooms' }).focus()
+      const shot = `${process.env.HK_E2E_SHOTS ?? info.outputPath('.')}/${form === dialog ? 'form' : 'search'}-${width}.png`
+      if (form === dialog) await page.screenshot({ path: shot })
+      else await search.screenshot({ path: shot })
+    }
+  }
+})
+
+test('hotel website: a wrong or empty guest number is put right, also with Enter', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await page.goto('/hotel/')
+  const search = page.getByRole('form', { name: 'Find a room' })
+  const dialog = page.getByRole('dialog', { name: 'Ask for a room' })
+  const found = page.getByRole('region', { name: 'Rooms for your dates' })
+  await expect(search.getByLabel('Check-in date')).toHaveAttribute('min', /./)
+  for (const form of [search, dialog]) {
+    const box = (name: string) => form.getByRole('spinbutton', { name })
+    if (form === dialog) { // 20 typed in the search does not travel into the form
+      await box('Children').waitFor({ state: 'detached' })
+      await search.getByRole('spinbutton', { name: 'Children' }).fill('20')
+      await page.getByRole('button', { name: 'Book Now: Standard Room', exact: true }).click()
+      await expect(box('Children')).toHaveValue('9')
+      await box('Children').fill('0')
+      await form.getByLabel('Your name').fill('Fake Guest') // nothing else is missing, so Enter stays in the box
+      await form.getByLabel('Email').fill('guest@example.test')
+    }
+    await form.getByLabel('Check-in date').fill(day(90))
+    await form.getByLabel('Check-out date').fill(day(92))
+    for (const [name, usual] of [['Rooms', '1'], ['Adults', '2'], ['Children', '0']]) {
+      await box(name).fill('')
+      await expect(box(name)).toHaveValue('') // empty while typing
+      await box(name).blur()
+      await expect(box(name)).toHaveValue(usual)
+      await box(name).fill('20')
+      await box(name).press('Enter')
+      await expect(box(name)).toHaveValue('9')
+      await expect(box(name)).toBeFocused()
+      await box(name).fill(usual)
+    }
+    await expect(form.getByRole('alert')).toHaveCount(0)
+  }
+  await page.keyboard.press('Escape')
+  // Empty, then straight to Search or Enter: 0 children, and the search runs.
+  const children = search.getByRole('spinbutton', { name: 'Children' })
+  await children.fill('')
+  await search.getByRole('button', { name: 'Search', exact: true }).click()
+  await expect(found).toBeVisible()
+  await expect(children).toHaveValue('0')
+  await search.getByLabel('Check-out date').fill(day(93))
+  await expect(found).toBeHidden()
+  await children.fill('')
+  await children.press('Enter')
+  await expect(found).toBeVisible()
+  await expect(children).toHaveValue('0')
+})
+
+test('hotel website: the box keeps what was typed until it is sent, and a click outside never closes it', async ({ page }, info) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  const sent: Record<string, unknown>[] = []
+  await page.route('**/api/v1/website/requests', (r) => { // nothing is saved
+    sent.push(r.request().postDataJSON())
+    return r.fulfill({ json: { rooms: sent.length === 1 ? ['101'] : [], mail: false, total: 9000, currency: 'INR', token: null } })
+  })
+  await page.goto('/hotel/')
+  const search = page.getByRole('form', { name: 'Find a room' })
+  await expect(search.getByLabel('Check-in date')).toHaveAttribute('min', /./)
+  const dialog = page.getByRole('dialog')
+  const book = (room: string) => page.getByRole('button', { name: `Book Now: ${room}`, exact: true }).click()
+  const name = dialog.getByLabel('Your name'), email = dialog.getByLabel('Email'), leave = dialog.getByLabel('Check-out date')
+  const typed = async (room: string, out = day(92)) => {
+    await expect(name).toHaveValue('Fake Guest')
+    await expect(email).toHaveValue('guest@example.test')
+    await expect(leave).toHaveValue(out)
+    await expect(dialog.getByRole('spinbutton', { name: 'Adults' })).toHaveValue('1')
+    await expect(dialog.getByRole('checkbox', { name: /Airport pickup/ })).toBeChecked()
+    await expect(dialog.getByRole('combobox')).toHaveValue(room)
+  }
+  await book('Standard Room')
+  await expect(name).toBeFocused() // not the X
+  await name.fill('Fake Guest')
+  await email.fill('guest@example.test')
+  await dialog.getByLabel('Check-in date').fill(day(90))
+  await leave.fill(day(92))
+  await dialog.getByRole('spinbutton', { name: 'Adults' }).fill('1')
+  await dialog.getByRole('checkbox', { name: /Airport pickup/ }).check()
+  await noSeriousAxe(page)
+  await page.screenshot({ path: info.outputPath('box.png') })
+
+  const { width, height } = page.viewportSize()!
+  for (const [x, y] of [[3, 3], [width - 3, height - 3], [3, height / 2]]) {
+    await page.mouse.click(x, y)
+    if (info.project.use.hasTouch) await page.touchscreen.tap(x, y)
+  }
+  await expect(dialog).toBeVisible()
+  await typed('standard')
+
+  const closes = dialog.getByRole('button', { name: 'Close', exact: true })
+  await expect(closes).toHaveCount(2) // the word below, and the X at the top right
+  for (const close of [() => page.keyboard.press('Escape'), () => closes.first().click(), () => closes.last().click()]) {
+    await close()
+    await expect(dialog).toBeHidden()
+    await book('Standard Room')
+    await typed('standard')
+  }
+  await page.keyboard.press('Escape')
+  await book('Regular Suite') // another room: the same details
+  await typed('regular')
+  await page.keyboard.press('Escape')
+
+  // "Book Now for these dates" keeps its promise; the rest is still what was typed.
+  await search.getByLabel('Check-in date').fill(day(100))
+  await search.getByLabel('Check-out date').fill(day(103))
+  await search.getByRole('button', { name: 'Search', exact: true }).click()
+  await page.getByRole('button', { name: 'Book Now for these dates: Standard Room' }).click()
+  await expect(name).toHaveValue('Fake Guest')
+  await expect(leave).toHaveValue(day(103))
+  await leave.fill(day(104))
+  await page.keyboard.press('Escape')
+  await page.getByRole('button', { name: 'Book Now for these dates: Standard Room' }).click()
+  await expect(leave).toHaveValue(day(103))
+  await page.keyboard.press('Escape')
+
+  // The message forms are the same box. Each keeps its own words.
+  const message = dialog.getByLabel('Message')
+  await page.getByRole('button', { name: 'Book Your Table' }).click()
+  const start = await message.inputValue()
+  await message.fill(`${start}Friday at 8, four people`)
+  await page.keyboard.press('Escape')
+  await page.getByRole('button', { name: 'Book Your Experience' }).click()
+  await expect(message).not.toHaveValue(/Friday/)
+  await expect(name).toHaveValue('Fake Guest')
+  await page.keyboard.press('Escape')
+  await page.getByRole('button', { name: 'Book Your Table' }).click()
+  await expect(message).toHaveValue(`${start}Friday at 8, four people`)
+  await page.keyboard.press('Escape')
+
+  const stored = await page.evaluate(() => JSON.stringify([{ ...localStorage }, { ...sessionStorage }, location.href]))
+  expect(stored).not.toMatch(/Fake|guest@/)
+
+  // Sent: the next one starts empty.
+  await book('Standard Room')
+  await expect(dialog.getByText(/^Total/)).toBeVisible()
+  await dialog.getByRole('button', { name: 'Send request' }).click()
+  await expect(dialog).toContainText('Room 101 is booked for you')
+  await closes.last().click()
+  await book('Standard Room')
+  await expect(name).toHaveValue('')
+  await expect(email).toHaveValue('')
+  await expect(dialog.getByRole('checkbox', { name: /Airport pickup/ })).not.toBeChecked()
+  expect(sent).toHaveLength(1)
+})
+
 test('hotel website: a message needs a few details; a refused one sends nothing and keeps what was typed', async ({ page }, info) => {
   const sent: Record<string, unknown>[] = []
   await page.route('**/api/v1/website/requests', (r) => { // nothing is saved

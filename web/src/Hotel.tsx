@@ -1,7 +1,7 @@
 'use client'
 import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import HotelShell, { Backdrop, CancelRule, change, day, focus, getQuote, guestError, money, PerNight, Photo, rich, savedStay, saveStay, STAY, Title, usePrices, type Quote } from './HotelShell'
+import HotelShell, { Backdrop, CancelRule, change, Counts, day, fixCounts, focus, getQuote, guestError, money, PerNight, Photo, rich, savedStay, saveStay, STAY, Title, usePrices, type Quote } from './HotelShell'
 import { useAction } from './ui'
 import s from './Hotel.module.css'
 
@@ -63,13 +63,9 @@ export default function Hotel() {
             </label>
             <fieldset>
               <legend>{t('hotel.guests')}</legend>
-              <div>
-                {([['rooms', 1], ['adults', 1], ['children', 0]] as const).map(([k, min]) => (
-                  <label key={k}><input type="number" required min={min} max={9} {...field(k)} /> {t(`hotel.${k}`)}</label>
-                ))}
-              </div>
+              <Counts f={stay} set={(k, value) => field(k).onChange({ target: { value } })} />
             </fieldset>
-            <button type="submit" aria-disabled={act.busy}>{t('hotel.search')}</button>
+            <button type="submit" aria-disabled={act.busy} onClick={() => setStay(fixCounts) /* also when Enter is pressed: before the browser checks the fields */}>{t('hotel.search')}</button>
           </form>
           {(wrong || act.err) && <p role="alert" className={s.found}>{t(wrong || act.err)}</p>}
           {free && (
@@ -79,14 +75,14 @@ export default function Hotel() {
                 {ROOMS.map((k) => (
                   <li key={k}>
                     <b>{t(`hotel.${k}`)}</b> <span>{t(free.includes(k) ? 'hotel.found.free' : 'hotel.found.full')}{free.includes(k) && <small>{cost(k)}</small>}</span>
-                    {free.includes(k) && <button type="button" className={s.gold} aria-label={t('hotel.found.bookThis', { room: t(`hotel.${k}`) })} onClick={() => ask({ kind: 'room', ...stay, room_type: k })}>{t('hotel.bookNow')}</button>}
+                    {free.includes(k) && <button type="button" className={s.gold} aria-label={t('hotel.found.bookThis', { room: t(`hotel.${k}`) })} onClick={() => ask({ kind: 'room', ...stay, room_type: k }, true)}>{t('hotel.bookNow')}</button>}
                   </li>
                 ))}
               </ul>
               {!ROOMS.some((k) => free.includes(k)) && (
                 <>
                   <p>{t(free.length ? 'hotel.found.mixText' : 'hotel.found.noneText')} {free.length > 0 && cost('any')}</p>
-                  <button type="button" className={s.gold} onClick={() => ask({ kind: 'room', ...stay, room_type: '' })}>{t(free.length ? 'hotel.found.mix' : 'hotel.found.askDesk')}</button>
+                  <button type="button" className={s.gold} onClick={() => ask({ kind: 'room', ...stay, room_type: '' }, true)}>{t(free.length ? 'hotel.found.mix' : 'hotel.found.askDesk')}</button>
                 </>
               )}
               {free.length > 0 && <p><CancelRule until={quote!.cancel_until} /> {quote!.sample && t('hotel.price.sample')}</p>}
