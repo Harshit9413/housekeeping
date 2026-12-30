@@ -1,13 +1,15 @@
 import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { api } from './api'
-import { Alert, DAMAGE_ITEMS, Done, Empty, Hero, Photo, Skeleton, Stats, TINT, useAction, useLoad } from './ui'
+import { Alert, DAMAGE_ITEMS, Done, Empty, Hero, OutNote, Photo, Skeleton, stage, Stats, TINT, useAction, useLoad, type Out } from './ui'
 
 type Req = { id: string; number: string; item: string; qty: number; cleaner: string | null; minutes: number; late: boolean; assigned?: boolean }
 export type Repair = {
   id: string; room_id: string; number: string; item: string; blocks_room: boolean; details: string | null; redo: boolean; reported_at: string
   status: 'new' | 'assigned' | 'fixing'; staff_id: string | null; assigned_to: string | null; reported_by: string | null // null = the guest
 }
+
+type Rooms = { rooms: (Out & { id: string; number: string; task_status: string | null })[] }
 
 /** Open guest requests (from the room QR code). `mine`: the cleaner's own; otherwise every one in the hotel.
  *  The front desk gets no cleaner names from the API, only `assigned`. `page`: the full page, with banner and numbers. */
@@ -75,9 +77,11 @@ export function RepairFacts({ r }: { r: Repair }) {
 
 /** Open repairs (staff damage reports and the guest's "Something is broken"). Supervisor and manager check the fixed
  *  ones. `manage` (manager): give each one to a maintenance person, or press Repair done, which closes every open repair of that room. */
-export function OpenRepairs({ manage = false }: { manage?: boolean }) {
+export function OpenRepairs({ manage = false, onChange }: { manage?: boolean; onChange?: () => void }) {
   const { t } = useTranslation()
-  const { data, error, load } = useLoad<Repair[]>('/repairs')
+  const { data, error, load: again } = useLoad<Repair[]>('/repairs')
+  const rooms = useLoad<Rooms>('/rooms') // the same list and rule as the dashboard, so both show the same number
+  const load = () => { again(); rooms.load(); onChange?.() }
   const act = useAction()
   const [toCheck, setToCheck] = useState<number>()
   return (
@@ -86,10 +90,10 @@ export function OpenRepairs({ manage = false }: { manage?: boolean }) {
       <Stats cards={[
         { key: 'rep-new', icon: 'alert', label: t('repairs.statNew'), n: data?.filter((r) => r.status === 'new').length, tint: TINT.bad },
         { key: 'rep-given', icon: 'repairs', label: t('repairs.statGiven'), n: data?.filter((r) => r.status !== 'new').length, tint: TINT.info },
-        { key: 'rep-blocked', icon: 'rooms', label: t('repairs.statBlocked'), n: data ? new Set(data.filter((r) => r.blocks_room).map((r) => r.room_id)).size : undefined, tint: TINT.warn },
+        { key: 'rep-blocked', icon: 'rooms', label: t('repairs.statBlocked'), n: rooms.data?.rooms.filter((r) => stage(r) === 'out').length, tint: TINT.warn },
         { key: 'rep-check', icon: 'inspect', label: t('repairs.statCheck'), n: toCheck, tint: TINT.good },
       ]} />
-      <ReportProblem onSent={load} />
+      <ReportProblem rooms={rooms} onSent={load} />
       <ToCheck onSentBack={load} onCount={setToCheck} />
       <section className="space-y-3" aria-labelledby="rep-title">
         <Alert text={error || act.err} />
@@ -100,6 +104,7 @@ export function OpenRepairs({ manage = false }: { manage?: boolean }) {
           {data?.map((r, i) => (
             <li key={r.id} className="card space-y-2">
               <RepairFacts r={r} />
+              {r.blocks_room && rooms.data?.rooms.filter((x) => x.id === r.room_id).map((x) => <OutNote key={x.id} room={x} />)}
               <p className={r.status === 'new' ? 'font-bold text-red-800' : 'font-semibold text-brand-800'}>
                 {t(`repairs.status.${r.status}`, { name: r.assigned_to })}
               </p>
@@ -119,9 +124,8 @@ export function OpenRepairs({ manage = false }: { manage?: boolean }) {
 }
 
 /** Manager and supervisor: report damage in any room, without walking to a cleaner's phone. */
-function ReportProblem({ onSent }: { onSent: () => void }) {
+function ReportProblem({ rooms: { data, error }, onSent }: { rooms: { data: Rooms | null; error: string }; onSent: () => void }) {
   const { t } = useTranslation()
-  const { data, error } = useLoad<{ rooms: { id: string; number: string }[] }>('/rooms', 600_000)
   const act = useAction()
   return (
     <form className="card grid items-end gap-3 sm:grid-cols-2 lg:grid-cols-[1fr_1fr_auto_auto]" aria-labelledby="rp-title" onSubmit={(e) => {

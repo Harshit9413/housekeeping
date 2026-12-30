@@ -4,15 +4,14 @@ import { api, errorKey } from './api'
 import LostFound from './LostFound'
 import Profile from './Profile'
 import { GuestRequests, Minibar } from './GuestRequests'
-import { Alert, Arrival, CONDITIONS, Done, Flags, ICON, Icon, isReady, Sections, Skeleton, stage, STAGE_BG, Stats, TINT, useLoad, type RoomFlags } from './ui'
+import { Alert, Arrival, CONDITIONS, Done, Flags, ICON, Icon, isReady, OutNote, Sections, Skeleton, stage, STAGE_BG, Stats, TINT, useLoad, type Out, type RoomFlags } from './ui'
 import { WebsiteRequests } from './WebsiteRequests'
 
-type Row = RoomFlags & {
+type Row = RoomFlags & Out & {
   id: string
   number: string
   floor: number
   occupancy: string
-  condition: string
   task_status: string | null
   ready_in_minutes: number | null
   rushed: boolean
@@ -54,8 +53,10 @@ export default function FrontDesk() {
     }
   }
 
+  const out = (r: Row) => stage(r) === 'out'
   const status = (r: Row) =>
-    isReady(r) ? t('task.ready')
+    out(r) ? t(`condition.${r.condition}`)
+      : isReady(r) ? t('task.ready')
       : r.task_status ? t(`task.${r.task_status}`) : `${t(`occupancy.${r.occupancy}`)} · ${t(`condition.${r.condition}`)}`
   const arrival = (r: Row, small = false) => <Arrival small={small} room={r} done={(m, e) => { setMsg(m); setErr(e); if (m) setTimeout(load, 2000) }} />
 
@@ -68,6 +69,7 @@ export default function FrontDesk() {
       </div>
       <div className="space-y-2">
         <p className="font-semibold text-slate-800">{status(r)}</p>
+        <OutNote room={r} />
         <span className="grid grid-cols-4 gap-1" aria-hidden>
           {[1, 2, 3, 4].map((n) => <span key={n} className={`h-2 rounded-full ${n <= (STEP[r.task_status ?? ''] ?? 0) ? 'bg-brand-600' : 'bg-slate-200'}`} />)}
         </span>
@@ -88,6 +90,7 @@ export default function FrontDesk() {
     <li key={r.id} className="card relative flex flex-col gap-1 p-3 has-[details[open]]:col-span-2">
       <p className="pr-12 font-bold wrap-anywhere text-slate-900">{t('room', { number: r.number })}</p>
       <p className="flex items-center gap-1.5 pr-12 text-sm text-slate-700"><span className={`size-2.5 shrink-0 rounded-full ${STAGE_BG[stage(r)]}`} aria-hidden />{status(r)}</p>
+      <OutNote room={r} />
       <Flags room={r} />
       {arrival(r, true)}
     </li>
@@ -97,7 +100,7 @@ export default function FrontDesk() {
   const count = (c: string) => all.filter((r) => r.condition === c).length
   const shown = all.filter((r) => (!pick || r.condition === pick) && r.number.toLowerCase().includes(q.trim().toLowerCase()))
   const coming = (r: Row) => (r.occupancy === 'arrival_today' || !!r.arrival_at) && !isReady(r)
-  const working = (r: Row) => !coming(r) && !!r.task_status && OPEN.includes(r.task_status)
+  const working = (r: Row) => !coming(r) && !out(r) && !!r.task_status && OPEN.includes(r.task_status)
   const arrivals = shown.filter(coming)
   const preparing = shown.filter(working)
   const quiet = shown.filter((r) => !coming(r) && !working(r))
@@ -110,7 +113,7 @@ export default function FrontDesk() {
       <Stats cards={[
         { key: 'desk-arrivals', icon: 'in', label: t('desk.statArrivals'), n: n(coming), tint: TINT.info },
         { key: 'desk-late', icon: 'alert', label: t('desk.statLate'), n: n((r) => r.late), tint: TINT.bad },
-        { key: 'desk-preparing', icon: 'clock', label: t('desk.statPreparing'), n: n((r) => !!r.task_status && OPEN.includes(r.task_status)), tint: TINT.warn },
+        { key: 'desk-preparing', icon: 'clock', label: t('desk.statPreparing'), n: n((r) => !out(r) && !!r.task_status && OPEN.includes(r.task_status)), tint: TINT.warn },
         { key: 'desk-ready', icon: 'inspect', label: t('desk.statReady'), n: n(isReady), tint: TINT.good },
       ]} />
       <Done text={msg} />

@@ -2,9 +2,11 @@ import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { api } from './api'
 import { Avatar, Bar, type Worker } from './Overview'
-import { Alert, Done, Flags, initials, Skeleton, stage, STAGE_BG, STAGE_ICON, STAGES, useAction, useLoad, type RoomFlags } from './ui'
+import { Alert, Done, Flags, initials, Skeleton, stage, STAGE_BG, STAGE_ICON, STAGES, useAction, useLoad, type Out, type RoomFlags } from './ui'
 
-type Room = RoomFlags & { id: string; number: string; floor: number; occupancy: string; condition: string; task_id: string | null; task_status: string | null; staff_id: string | null; cleaner: string | null }
+type Room = RoomFlags & Out & { needs_cleaner: boolean; id: string; number: string; floor: number; occupancy: string; task_id: string | null; task_status: string | null; staff_id: string | null; cleaner: string | null }
+
+const hasTask = (r: Room) => !!r.task_id && r.task_status !== 'ready' // an open one; without it the server makes one
 
 /** Rooms and people for both boards, the picked rooms, and the one action: give the picked rooms to a person. */
 function useGive() {
@@ -15,7 +17,7 @@ function useGive() {
   const [picked, setPicked] = useState<string[]>([])
   const list = rooms.data?.rooms ?? []
   // Same rule as the server (it checks again): nobody started the room, and it is not blocked or on hold.
-  const movable = (r: Room) => !!r.task_id && (r.task_status === 'assigned' || r.task_status === 'pending')
+  const movable = (r: Room) => (r.needs_cleaner || (!!r.task_id && (r.task_status === 'assigned' || r.task_status === 'pending')))
     && !r.dnd && !r.refused_service && !r.green && !r.condition.startsWith('out_of')
   const chosen = list.filter((r) => picked.includes(r.id) && movable(r)) // a room started meanwhile drops out by itself
   const toggle = (id: string) => setPicked((p) => (p.includes(id) ? p.filter((x) => x !== id) : [...p, id]))
@@ -23,7 +25,7 @@ function useGive() {
     const person = team.data?.find((p) => p.id === staff_id)
     if (!person || !which.length || act.busy) return
     void act.run(async () => {
-      await api('/tasks/assign', { task_ids: which.map((r) => r.task_id), staff_id })
+      await api('/tasks/assign', { task_ids: which.filter(hasTask).map((r) => r.task_id), room_ids: which.filter((r) => !hasTask(r)).map((r) => r.id), staff_id })
       setPicked([])
       rooms.load(); team.load()
       return t('board.given', { count: which.length, name: person.name })
@@ -70,7 +72,8 @@ export function RoomMap({ onAssign }: { onAssign: () => void }) {
           {r.cleaner && <span className="grid size-7 place-items-center rounded-full bg-white text-xs font-bold text-slate-800">{initials(r.cleaner)}</span>}</span>
         <span className="block font-display text-2xl leading-none font-extrabold">{r.number}</span>
         <span className="block text-xs leading-tight font-semibold">{t(`stage.${s}`)}</span>
-        <span className="sr-only">{r.cleaner ? t('board.cleaner', { name: r.cleaner }) : t('board.noCleaner')}</span>
+        {s === 'out' && r.cleaning && <span className="block text-xs leading-tight">{t(`condition.${r.cleaning}`)}</span>}
+        {r.needs_cleaner ? <span className="block text-xs leading-tight">{t('board.noCleaner')}</span> : r.cleaner && <span className="sr-only">{t('board.cleaner', { name: r.cleaner })}</span>}
       </>
     )
     const cls = `flex h-full min-h-28 w-full flex-col justify-between rounded-xl p-2.5 text-left text-white ${STAGE_BG[s]}`
@@ -155,7 +158,7 @@ export function AssignBoard() {
   const [over, setOver] = useState('')
   if (g.loading) return g.error ? <Alert text={g.error} /> : <Skeleton n={4} />
 
-  const open = g.list.filter(g.movable)
+  const open = g.list.filter((r) => r.needs_cleaner || g.movable(r)) // a guest's "do not disturb" room is listed too, but nobody can get it yet
   const shown = open.filter((r) => floor === null || r.floor === floor).filter(bySearch(q)).sort((a, b) => Number(!!a.staff_id) - Number(!!b.staff_id)) // no cleaner first
   const person = g.team?.find((p) => p.id === who)
   const drop = (staff: string, id: string) => {
@@ -173,7 +176,7 @@ export function AssignBoard() {
         <section className="card p-4">
           <div className="mb-3 flex flex-wrap items-center gap-2">
             <h3 className="heading text-lg font-bold">{t('assign.rooms')} <span className="rounded-full bg-amber-100 px-2 text-sm text-amber-900">{shown.length}</span></h3>
-            {shown.length > 0 && <button className="btn btn-ghost btn-sm ml-auto" onClick={() => g.setPicked(shown.map((r) => r.id))}>{t('board.selectAll')}</button>}
+            {shown.length > 0 && <button className="btn btn-ghost btn-sm ml-auto" onClick={() => g.setPicked(shown.filter(g.movable).map((r) => r.id))}>{t('board.selectAll')}</button>}
           </div>
           {!shown.length && <p className="text-slate-600">{t(open.length ? 'board.none' : 'assign.noRooms')}</p>}
           <ul className="space-y-2">
@@ -181,7 +184,7 @@ export function AssignBoard() {
               const on = g.chosen.includes(r)
               return (
                 <li key={r.id}>
-                  <button draggable onDragStart={(e) => e.dataTransfer.setData('text/plain', r.id)} aria-pressed={on} onClick={() => g.toggle(r.id)}
+                  <button draggable={g.movable(r)} disabled={!g.movable(r)} onDragStart={(e) => e.dataTransfer.setData('text/plain', r.id)} aria-pressed={on} onClick={() => g.toggle(r.id)}
                     className={`w-full cursor-pointer space-y-1 rounded-xl border border-l-8 p-3 text-left ${EDGE[r.occupancy] ?? ''} ${on ? 'border-y-brand-600 border-r-brand-600 bg-brand-50 ring-2 ring-brand-600' : 'border-y-slate-200 border-r-slate-200 bg-white hover:bg-slate-50'}`}>
                     <span className="flex flex-wrap items-center gap-2"><b className="text-lg text-slate-900">{t('room', { number: r.number })}</b><span className="text-sm text-slate-600">{t('rooms.floor', { floor: r.floor })}</span>
                       <span className="ml-auto rounded-full bg-slate-100 px-2 py-0.5 text-sm font-semibold text-slate-800">{t(`occupancy.${r.occupancy}`)}</span></span>

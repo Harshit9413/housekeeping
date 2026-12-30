@@ -5,7 +5,7 @@ Free = a cleaner with a shift today (hotel's own date) that is not absent, and u
 1 task = 1 credit until PI-15. A cleaner with no limit set gets no work.
 Rework (inspection_failed, D-025): the same cleaner gets the task back if still on shift.
 A cleaner turned off or moved to another job by the admin (cleaner_turned_off): their unfinished task goes to another cleaner.
-Out of order / Out of service rooms get no normal cleaning (owner decision (a), 2026-12-10).
+Out of order / Out of service rooms (also by an open repair, db.rooms.OUT) get no normal cleaning (owner decision (a), 2026-12-10).
 Do Not Disturb / refused service (Step 2) / green option today: the room's task goes back to waiting and gets no cleaner
 while it is on.
 Waiting tasks go out by priority, then the sooner guest arrival (Step 2), then floor and room number.
@@ -16,9 +16,9 @@ ponytail: no home-floor preference and no task_assigned event (removed from scop
 from sqlalchemy import text
 
 from db.rooms import ARRIVAL
+from db.rooms import OUT as BLOCKED
 
 TODAY = "(SELECT (now() AT TIME ZONE time_zone)::date FROM hotels WHERE id = :h)"
-BLOCKED = "r.condition IN ('out_of_order', 'out_of_service')"
 # The guest said no: wait until a cleaner or supervisor clears it. Green counts only on its own hotel day.
 HELD = f"(r.dnd OR r.refused_service OR coalesce(r.green_on = {TODAY}, false))"
 WHY_HELD = {"dnd": "guest asked: do not disturb", "refused_service": "guest refused service",

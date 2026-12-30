@@ -7,14 +7,13 @@ import LostFound from './LostFound'
 import Overview from './Overview'
 import Profile from './Profile'
 import { GuestRequests, OpenRepairs } from './GuestRequests'
-import { Alert, CHIP, Done, FlagOff, Flags, isReady, RoomBoard, Sections, Skeleton, TONE, useLoad, usePending, type RoomFlags } from './ui'
+import { Alert, CHIP, Done, FlagOff, Flags, isReady, OutNote, RoomBoard, Sections, Skeleton, TONE, useLoad, usePending, type Out, type RoomFlags } from './ui'
 
-type Row = RoomFlags & {
+type Row = RoomFlags & Out & {
   id: string
   number: string
   floor: number
   occupancy: string
-  condition: string
   task_status: string | null
   cleaner: string | null
 }
@@ -74,6 +73,7 @@ export default function Manager() {
         <li key={r.id} className={`card flex flex-col gap-1.5 p-3 ${TONE[r.condition] ?? ''}`}>
           <p className="text-lg font-extrabold">{t('room', { number: r.number })}</p>
           <p className="text-sm text-stone-700">{t(`occupancy.${r.occupancy}`)} · <span className={`rounded-full px-2 font-semibold ${CHIP[r.condition] ?? ''}`}>{t(`condition.${r.condition}`)}</span></p>
+          <OutNote room={r} />
           {r.task_status && <p className="text-sm text-stone-700">{t(`task.${r.task_status}`)}{r.cleaner && ` · ${r.cleaner}`}</p>}
           <Flags room={r} />
           <FlagOff room={r} done={(m, e) => { setMsg(m); setErr(e); if (m) setTimeout(load, 2000) }} />
@@ -89,7 +89,7 @@ export default function Manager() {
     { key: 'home', title: t('dash.title'), body: (go) => <Overview data={data} error={error} go={go} /> },
     { key: 'rooms', title: t('rooms.title'), body: rooms },
     { key: 'requests', title: t('guestRequests.title'), count: requests?.length, body: <GuestRequests page /> },
-    { key: 'repairs', title: t('repairs.title'), count: repairs ? repairs.length + (fixed?.length ?? 0) : undefined, body: <OpenRepairs manage /> },
+    { key: 'repairs', title: t('repairs.title'), count: repairs ? repairs.length + (fixed?.length ?? 0) : undefined, body: <OpenRepairs manage onChange={load} /> },
     { key: 'linen', title: t('linen.title'), body: <Linen /> },
     { key: 'lost', title: t('lost.title'), body: <LostFound role="manager" /> },
     { key: 'report', title: t('report.title'), body: <DailyReport /> },

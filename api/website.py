@@ -28,7 +28,7 @@ from sqlalchemy import text
 from api.auth import NO_NUL, Me, audit, fail, open_hotel, require
 from db import engine, hotel_tx, set_hotel
 from db.events import add_event
-from db.rooms import DUE_IN
+from db.rooms import DUE_IN, OUT
 
 log = structlog.get_logger()
 router = APIRouter(prefix="/api/v1")
@@ -48,14 +48,13 @@ EXTRAS = {"pickup": "airport pickup", "early_checkin": "early check-in"}
 ODD_NAME = re.compile(r"[\x00-\x1f\x7f-\x9f\u200b\u200e\u200f\u2028-\u202e\u2066-\u2069\d/\\:@<>。]|\w\.\w{2}")
 # Rooms free for the whole stay; with "any room" the cheapest type first. ponytail: knows only website bookings and the next expected guest (arrival_at),
 # not bookings made elsewhere. Read the hotel's own booking system when one is connected.
-FREE_ROOMS = """
+FREE_ROOMS = f"""
 SELECT r.id, r.number, r.room_type FROM rooms r JOIN hotels h ON h.id = r.hotel_id
 WHERE r.hotel_id = :h AND (CAST(:room_type AS text) IS NULL OR r.room_type = :room_type)
   AND r.room_type IN ('standard', 'regular', 'deluxe')  -- the types that have a price
-  AND r.condition NOT IN ('out_of_order', 'out_of_service')
+  AND NOT {OUT}
   AND (r.occupancy = 'vacant' OR :arrive > :today)
   AND (r.arrival_at IS NULL OR (r.arrival_at AT TIME ZONE h.time_zone)::date NOT BETWEEN :arrive AND CAST(:leave AS date) - 1)
-  AND NOT EXISTS (SELECT 1 FROM repairs p WHERE p.hotel_id = r.hotel_id AND p.room_id = r.id AND p.blocks_room AND p.fixed_at IS NULL)
   AND NOT EXISTS (SELECT 1 FROM website_requests w WHERE w.hotel_id = r.hotel_id AND w.cancelled_at IS NULL
                   AND w.arrive < :leave AND w.leave > :arrive
                   AND r.id = ANY(w.room_ids))
@@ -499,8 +498,7 @@ def check_in(request_id: uuid.UUID, me: Me = Depends(desk)) -> None:
         r = desk_row(c, me, request_id)
         if not r["due_in"]:
             raise fail(409, "WRONG_STATE", "This booking has changed, or it is not for today.")
-        rooms = c.execute(text("SELECT r.id, r.occupancy, r.condition IN ('out_of_order', 'out_of_service') OR EXISTS (SELECT 1 FROM repairs p "
-                               "WHERE p.hotel_id = r.hotel_id AND p.room_id = r.id AND p.blocks_room AND p.fixed_at IS NULL) AS closed "
+        rooms = c.execute(text(f"SELECT r.id, r.occupancy, {OUT} AS closed "
                                "FROM rooms r WHERE r.hotel_id = :h AND r.id = ANY(:ids) ORDER BY r.id FOR UPDATE"),
                           {"h": me.hotel_id, "ids": r["room_ids"]}).all()  # fmt: skip
         if any(x.closed for x in rooms):

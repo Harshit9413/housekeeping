@@ -9,7 +9,7 @@ export const FLAGS = ['vip', 'early_arrival', 'late_checkout', 'dnd', 'refused_s
 export type RoomFlags = Partial<Record<(typeof FLAGS)[number], boolean>>
 /** Ready only as the server said it: agent #4's Ready task, or an Inspected room with no task (demo data). */
 export const isReady = (r: { task_status: string | null; condition: string }) =>
-  r.task_status === 'ready' || (!r.task_status && r.condition === 'inspected')
+  !r.condition.startsWith('out_of') && (r.task_status === 'ready' || (!r.task_status && r.condition === 'inspected'))
 
 /** The room's flags as words (never colour alone). Spans, so they can sit inside a button. */
 export function Flags({ room }: { room: RoomFlags }) {
@@ -338,6 +338,24 @@ export function Empty({ scene, title, text }: { scene: SceneName; title: string;
       <p className="max-w-lg text-slate-700">{text}</p>
     </div>
   )
+}
+
+/** Under the main status: the cleaning status an Out of service room keeps, and a warning when guests have booked it. */
+export type Out = { condition: string; cleaning: string | null; booked: number }
+export function OutNote({ room }: { room: Out }) {
+  const { t } = useTranslation()
+  if (!room.condition.startsWith('out_of')) return null
+  return (
+    <>
+      {room.cleaning && <p className="text-sm">{t('out.cleaning', { status: t(`condition.${room.cleaning}`) })}</p>}
+      {room.booked > 0 && <p className="rounded-lg bg-red-50 px-2 py-1 text-sm font-bold text-red-800">⚠ {t('out.booked', { count: room.booked })}</p>}
+    </>
+  )
+}
+/** The same main status where only the task is known: the cleaner's phone and the inspections. */
+export function OutChip({ out }: { out: boolean }) {
+  const { t } = useTranslation()
+  return out ? <p className={`w-fit rounded-full px-2.5 text-sm font-semibold ${CHIP.out_of_service}`}><span aria-hidden>{ICON.out_of_service}</span> {t('condition.out_of_service')}</p> : null
 }
 
 /** One simple step per room for the dashboards. "ready" only when the server says so (isReady). */

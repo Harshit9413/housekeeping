@@ -861,6 +861,11 @@
     "nobody": "No cleaner is at work now.",
     "percent": "{{n}}%"
   },
+  "out": {
+    "cleaning": "Cleaning status: {{status}}",
+    "booked_one": "{{count}} booking for this room needs attention",
+    "booked_other": "{{count}} bookings for this room need attention"
+  },
   "board": {
     "title": "Room board",
     "total": "{{count}} rooms",

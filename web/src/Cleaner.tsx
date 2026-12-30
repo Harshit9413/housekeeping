@@ -4,10 +4,11 @@ import { LINEN_TYPES } from './Linen'
 import { api, errorKey } from './api'
 import { GuestRequests } from './GuestRequests'
 import { FoundItem } from './LostFound'
-import { Alert, big, DAMAGE_ITEMS, Done, Flags, Skeleton, useAction, useLoad, type RoomFlags } from './ui'
+import { Alert, big, DAMAGE_ITEMS, Done, Flags, OutChip, Skeleton, useAction, useLoad, type RoomFlags } from './ui'
 import { fold } from './LostFound'
 
 type Task = RoomFlags & {
+  out: boolean // Out of service: a repair or by hand
   id: string
   number: string
   floor: number
@@ -49,6 +50,7 @@ function MyRooms({ onOpen }: { onOpen: (id: string) => void }) {
             onClick={() => onOpen(r.id)}>
       <span className="text-2xl font-extrabold text-stone-900">{t('room', { number: r.number })}</span>
       <span>{t(`types.${r.cleaning_type}`)}{r.status === 'cleaning' && <> · <b className="rounded-full bg-amber-100 px-2 text-amber-900">{t('cleaner.inProgress')}</b></>}</span>
+      <OutChip out={r.out} />
       <Flags room={r} />
       {r.priority_reason && <span className="text-stone-700">{t('cleaner.why', { reason: r.priority_reason })}</span>}
     </button>
@@ -134,6 +136,7 @@ function Room({ id, onBack }: { id: string; onBack: (msg: string) => void }) {
       {data && (
         <>
           <p className="inline-block rounded-full bg-brand-100 px-3 py-1 font-semibold text-brand-900">{t(`types.${data.cleaning_type}`)}</p>
+          <OutChip out={data.out} />
           <Flags room={data} />
           {data.priority_reason && <p className="text-stone-700">{t('cleaner.why', { reason: data.priority_reason })}</p>}
           <fieldset className="card space-y-2">

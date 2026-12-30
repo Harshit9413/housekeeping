@@ -22,7 +22,7 @@ from api.tasks import CHECKLIST
 from api.website import Prices, prices_of
 from db import hotel_tx
 from db.events import add_event
-from db.rooms import OCCUPANCY
+from db.rooms import OCCUPANCY, STATUS
 from db.seed import CREDITS, PEOPLE, SHIFT_DAYS
 
 router = APIRouter(prefix="/api/v1/admin")
@@ -255,19 +255,21 @@ def new_password(user_id: uuid.UUID, me: Me = ADMIN) -> dict:
 def rooms(me: Me = ADMIN) -> list[dict]:
     with hotel_tx(me.hotel_id) as c:
         return [dict(r) for r in c.execute(text(
-            f"SELECT r.id, r.number, r.floor, r.room_type, {OCCUPANCY} AS occupancy, r.condition FROM rooms r WHERE r.hotel_id = :h "
+            f"SELECT r.id, r.number, r.floor, r.room_type, {OCCUPANCY} AS occupancy, {STATUS} AS condition FROM rooms r WHERE r.hotel_id = :h "
             "ORDER BY r.floor, length(r.number), r.number"), {"h": me.hotel_id}).mappings()]  # fmt: skip
 
 
 @router.post("/rooms", status_code=201)
 def add_room(body: RoomIn, me: Me = ADMIN) -> dict:
-    """A new room starts Vacant and Dirty (database defaults): it is cleaned and checked before it is Ready."""
+    """A new room starts Vacant and Dirty (database defaults): it is cleaned and checked before it is Ready.
+    The event makes its cleaning task (agents #2 and #1), as for any other dirty room."""
     try:
         with hotel_tx(me.hotel_id) as c:
             room_id = c.execute(text("INSERT INTO rooms (hotel_id, number, floor, room_type, created_by, updated_by) "
                                      "VALUES (:h, :number, :floor, :room_type, :by, :by) RETURNING id"),
                                 body.model_dump() | {"h": me.hotel_id, "by": str(me.user_id)}).scalar_one()  # fmt: skip
             note(c, me, "room_added", "rooms", room_id, body.model_dump())
+            add_event(c, me.hotel_id, "room_needs_cleaning", f"needs_cleaning:{room_id}:1", {"room_id": room_id}, by=str(me.user_id))
     except IntegrityError:
         raise fail(409, "ROOM_NUMBER_TAKEN", "This hotel already has a room with this number.") from None
     return {"id": str(room_id)} | body.model_dump()

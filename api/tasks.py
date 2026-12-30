@@ -10,10 +10,11 @@ Only agent #4 ever sets Ready (safety rule 3). Another hotel's task or room is n
 
 import uuid
 from collections import Counter
+from types import SimpleNamespace
 from typing import Literal
 
 from fastapi import APIRouter, Depends
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_validator
 from sqlalchemy import text
 from sqlalchemy.exc import OperationalError
 
@@ -23,7 +24,8 @@ from db.events import add_event
 from db.jobs import add_job
 from db.models import MINIBAR_ITEMS
 from db.photos import SLOTS, current_photos
-from db.rooms import ARRIVAL, OCCUPANCY
+from db.rooms import ARRIVAL, BY_HAND, OCCUPANCY, OUT, STATUS
+from worker.agents import a02_priority
 from worker.agents.a01_assignment import BLOCKED, HELD, LOAD, TODAY
 
 router = APIRouter(prefix="/api/v1")
@@ -34,7 +36,7 @@ CHECKLIST = (("bed", True), ("bathroom", True), ("towels", True), ("floor", True
 MUST = {i for i, must in CHECKLIST if must}
 FLAGS = ("vip", "early_arrival", "late_checkout", "dnd", "refused_service", "make_up_room")
 GREEN = "coalesce(r.green_on = (SELECT (now() AT TIME ZONE hz.time_zone)::date FROM hotels hz WHERE hz.id = r.hotel_id), false) AS green"
-ROOM = "r.number, r.floor, " + ", ".join(f"r.{f}" for f in FLAGS) + ", " + GREEN  # green: the guest skips cleaning today
+ROOM = "r.number, r.floor, " + ", ".join(f"r.{f}" for f in FLAGS) + f", {GREEN}, {OUT} AS out"  # green: the guest skips cleaning today
 JOIN = "JOIN rooms r ON r.hotel_id = t.hotel_id AND r.id = t.room_id JOIN staff s ON s.hotel_id = t.hotel_id AND s.id = t.staff_id "
 ORDER = f"ORDER BY t.priority NULLS LAST, {ARRIVAL} NULLS LAST, r.floor, length(r.number), r.number"  # sooner guest first
 INSPECTORS = ("supervisor", "manager")
@@ -211,6 +213,12 @@ def fail_(task_id: uuid.UUID, me: Me = Depends(require(*INSPECTORS))) -> None:
 MINUTES_PER_ROOM = 30
 QUEUE = (f"SELECT t.id, row_number() OVER (PARTITION BY t.staff_id {ORDER}) AS n FROM tasks t JOIN rooms r ON r.hotel_id = t.hotel_id AND r.id = t.room_id "
          "WHERE t.status IN ('assigned', 'cleaning')")
+# Dirty, nobody has it and not Out of service: what the Room board calls "No cleaner yet" and what Assign rooms must list.
+# A room without an open task counts too.
+NEEDS_CLEANER = f"(r.condition = 'dirty' AND NOT {OUT} AND (t.id IS NULL OR t.status = 'ready' OR t.staff_id IS NULL))"
+# An Out of service room: website stays, now or later, that somebody must look at. They are never cancelled or moved here.
+BOOKED = (f"CASE WHEN {OUT} THEN (SELECT count(*) FROM website_requests w WHERE w.hotel_id = r.hotel_id AND r.id = ANY(w.room_ids) "
+          f"AND w.cancelled_at IS NULL AND w.leave > {TODAY}) ELSE 0 END")
 # Late: the guest's arrival time comes before the room's ready time. No ready time yet (nobody has the room): late
 # within this many minutes of the arrival. ponytail: a fixed margin, per-hotel setting if managers ask.
 LATE_MARGIN_MINUTES = 60
@@ -220,10 +228,12 @@ RUSH_REASONS = ("guest_waiting", "early_arrival", "vip_arrival")  # a pick list,
 @router.get("/rooms")
 def rooms(me: Me = Depends(require("manager", "supervisor", "front_desk"))) -> dict:
     """M-01 and F-01: every room with its newest task (open, or Ready from #4), a code-only ready time, the next guest's
-    arrival time and "late" (that guest would wait), and how many rooms are in each condition. The front desk never sees who cleans (PERMISSIONS: no staff data for front desk)."""
+    arrival time and "late" (that guest would wait), and how many rooms are in each condition. condition = the main status (Out of service first);
+    cleaning = the cleaning status kept under a repair, null when the room was closed by hand. The front desk never sees who cleans (PERMISSIONS: no staff data for front desk)."""
     with hotel_tx(me.hotel_id) as c:
         rows = [dict(r) for r in c.execute(text(
-            f"SELECT r.id, {ROOM}, {OCCUPANCY} AS occupancy, r.condition, t.id AS task_id, t.status AS task_status, t.staff_id, s.display_name AS cleaner, "
+            f"SELECT r.id, {ROOM}, {OCCUPANCY} AS occupancy, {STATUS} AS condition, CASE WHEN NOT {BY_HAND} THEN r.condition END AS cleaning, "
+            f"{NEEDS_CLEANER} AS needs_cleaner, {BOOKED} AS booked, t.id AS task_id, t.status AS task_status, t.staff_id, s.display_name AS cleaner, "
             f"q.n * {MINUTES_PER_ROOM} AS ready_in_minutes, coalesce(t.priority = 0 AND t.status <> 'ready', false) AS rushed, "
             f"{ARRIVAL} AS arrival_at, coalesce(t.status IS DISTINCT FROM 'ready' AND NOT (t.id IS NULL AND r.condition = 'inspected') "
             f"AND now() + interval '1 minute' * "
@@ -232,7 +242,7 @@ def rooms(me: Me = Depends(require("manager", "supervisor", "front_desk"))) -> d
             "ORDER BY t.id DESC LIMIT 1) t ON true "  # task ids are uuidv7: newest last
             "LEFT JOIN staff s ON s.hotel_id = t.hotel_id AND s.id = t.staff_id "
             f"LEFT JOIN ({QUEUE}) q ON q.id = t.id "
-            "ORDER BY r.floor, length(r.number), r.number")).mappings()]  # fmt: skip
+            "ORDER BY r.floor, length(r.number), r.number"), {"h": me.hotel_id}).mappings()]  # fmt: skip
     if me.role == "front_desk":
         for r in rows:
             r["cleaner"] = r["staff_id"] = r["task_id"] = None
@@ -253,8 +263,15 @@ def workload(me: Me = Depends(require(*INSPECTORS))) -> list[dict]:
 
 
 class AssignIn(BaseModel):
-    task_ids: list[uuid.UUID] = Field(min_length=1, max_length=50)
+    task_ids: list[uuid.UUID] = Field(default=[], max_length=50)
+    room_ids: list[uuid.UUID] = Field(default=[], max_length=50)  # dirty rooms that have no open task yet: they get one
     staff_id: uuid.UUID
+
+    @model_validator(mode="after")
+    def some(self):
+        if not self.task_ids and not self.room_ids:
+            raise ValueError("no room")
+        return self
 
 
 @router.post("/tasks/assign", status_code=204)
@@ -267,7 +284,15 @@ def assign(body: AssignIn, me: Me = Depends(require(*INSPECTORS))) -> None:
         c.execute(text("SELECT pg_advisory_xact_lock(hashtext(:k))"), {"k": f"agent:#1:{me.hotel_id}"})
         if not c.execute(text("SELECT 1 FROM staff WHERE hotel_id = :h AND id = :s"), h | {"s": body.staff_id}).first():
             raise fail(404, "NOT_FOUND", "Cleaner not found.")
-        try:  # never wait: the worker may hold the task (agent #2) and be waiting for the lock above
+        try:  # never wait: the worker may hold the room or the task (agent #2) and be waiting for the lock above
+            bare = c.execute(text("SELECT r.id, r.condition FROM rooms r WHERE r.hotel_id = :h AND r.id = ANY(:rooms) ORDER BY r.id FOR UPDATE NOWAIT"),
+                             h | {"rooms": list(set(body.room_ids))}).all()  # fmt: skip
+            if len(bare) != len(set(body.room_ids)):
+                raise fail(404, "NOT_FOUND", "Room not found.")
+            if any(r.condition != "dirty" for r in bare):
+                raise fail(409, "CANNOT_MOVE", "A started, finished or blocked room cannot be moved.")
+            for r in bare:  # agent #2's own rule, so there is still one open task per room
+                ids.add(uuid.UUID(a02_priority.run(c, me.hotel_id, SimpleNamespace(payload={"room_id": r.id}))[1]["task_id"]))
             rows = c.execute(text(f"SELECT t.id, t.room_id, t.staff_id, t.status, ({BLOCKED} OR {HELD}) AS held FROM tasks t "
                                   "JOIN rooms r ON r.hotel_id = t.hotel_id AND r.id = t.room_id "
                                   "WHERE t.hotel_id = :h AND t.id = ANY(:ids) ORDER BY t.id FOR UPDATE OF t NOWAIT"),

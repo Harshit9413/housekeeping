@@ -8,12 +8,12 @@ import Linen from './Linen'
 import LostFound from './LostFound'
 import Profile from './Profile'
 import { GuestRequests, OpenRepairs } from './GuestRequests'
-import { Alert, big, CHIP, Done, FlagOff, Flags, Photo, RoomBoard, Sections, Skeleton, TONE, useLoad, usePending, type RoomFlags } from './ui'
+import { Alert, big, CHIP, Done, FlagOff, Flags, OutChip, OutNote, Photo, RoomBoard, Sections, Skeleton, TONE, useLoad, usePending, type Out, type RoomFlags } from './ui'
 
 /** Agent #3's output: checked (6 checks), missing_photo, or ai_error (verdict null). */
 type Ai = { outcome: 'checked' | 'missing_photo' | 'ai_error'; verdict: 'PASS' | 'FAIL' | 'UNVERIFIABLE' | null; missing?: string[]
   checks?: { checklist_item: string; result: string; explanation?: string; corrective_action?: string }[] }
-type Waiting = RoomFlags & { id: string; number: string; floor: number; cleaner: string; priority_reason: string | null; passed: boolean
+type Waiting = RoomFlags & { out: boolean; id: string; number: string; floor: number; cleaner: string; priority_reason: string | null; passed: boolean
   photos?: Record<string, string> | null; ai?: Ai | null }
 // A passed room can come back (still Not ready, ISS-046): a new card, so the old "pending" mark must not hide it.
 const key = (r: Waiting) => `${r.id}:${r.passed}`
@@ -64,6 +64,7 @@ export default function Supervisor() {
           <li key={key(r)} className={`card space-y-2 ${r.passed ? 'border-l-4 border-l-amber-500' : 'border-l-4 border-l-violet-500'}`}>
             <p className="text-xl font-extrabold">{t('room', { number: r.number })}</p>
             <p className="text-stone-700">{t('inspect.cleanedBy', { name: r.cleaner })}</p>
+            <OutChip out={r.out} />
             <Flags room={r} />
             {r.photos && Object.keys(r.photos).length > 0 && <PhotoRow r={r} />}
             {r.ai && <Advice ai={r.ai} />}
@@ -145,12 +146,13 @@ function Advice({ ai }: { ai: Ai }) {
   )
 }
 
-type Row = RoomFlags & { id: string; number: string; floor: number; condition: string; task_status: string | null }
+type Row = RoomFlags & Out & { id: string; number: string; floor: number; task_status: string | null }
 const BLOCKED = ['out_of_order', 'out_of_service']
 /** What staff may change. Never Clean, Inspected or Ready: the server refuses those too (only agent #4 sets Ready). */
 function actions(r: Row) {
-  if (BLOCKED.includes(r.condition)) return ['back_in_service', ...BLOCKED.filter((b) => b !== r.condition)]
-  const done = ['clean', 'inspected'].includes(r.condition) && (!r.task_status || r.task_status === 'ready')
+  const now = r.cleaning ?? r.condition // closed by a repair: Repair done opens it again, not this list
+  if (BLOCKED.includes(now)) return ['back_in_service', ...BLOCKED.filter((b) => b !== now)]
+  const done = ['clean', 'inspected'].includes(now) && (!r.task_status || r.task_status === 'ready')
   return [...(done ? ['needs_cleaning'] : []), ...BLOCKED]
 }
 
@@ -194,6 +196,7 @@ function RoomChanges() {
               <p className="text-lg font-extrabold">{t('room', { number: r.number })}</p>
               <span className={`rounded-full px-2.5 text-sm font-semibold ${CHIP[r.condition] ?? ''}`}>{t(`condition.${r.condition}`)}</span>
             </div>
+            <OutNote room={r} />
             <div className="flex gap-2">
               <select className="field mt-0 min-w-0 flex-1 px-2 text-sm" value={action}
                       aria-label={t('change.pick', { number: r.number })}
