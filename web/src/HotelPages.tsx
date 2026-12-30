@@ -2,7 +2,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { api, errorKey } from './api'
-import HotelShell, { Backdrop, CancelRule, EmailField, focus, longDay, money, PerNight, Photo, RequestForm, rich, STAY, Title, usePrices } from './HotelShell'
+import HotelShell, { Backdrop, CancelRule, EmailField, focus, longDay, money, PerNight, Photo, RequestForm, rich, savedStay, Title, usePrices } from './HotelShell'
 import { useAction } from './ui'
 import s from './Hotel.module.css'
 
@@ -37,7 +37,7 @@ export function RoomsPage() {
                 <ul className={s.ticks}>
                   {['a', 'b', 'c'].map((f) => <li key={f}>{t(`hotel.roomsPage.${k}.${f}`)}</li>)}
                 </ul>
-                <button type="button" className={s.gold} aria-label={t('hotel.bookThis', { room: t(`hotel.${k}`) })} onClick={() => ask({ kind: 'room', room_type: k, ...STAY })}>{t('hotel.bookNow')}</button>
+                <button type="button" className={s.gold} aria-label={t('hotel.bookThis', { room: t(`hotel.${k}`) })} onClick={() => ask({ kind: 'room', room_type: k, ...savedStay(prices?.today) })}>{t('hotel.bookNow')}</button>
               </div>
             </section>
           ))}

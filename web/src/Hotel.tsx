@@ -1,7 +1,7 @@
 'use client'
 import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import HotelShell, { Backdrop, CancelRule, change, day, focus, getQuote, guestError, money, PerNight, Photo, rich, STAY, Title, usePrices, type Quote } from './HotelShell'
+import HotelShell, { Backdrop, CancelRule, change, day, focus, getQuote, guestError, money, PerNight, Photo, rich, savedStay, saveStay, STAY, Title, usePrices, type Quote } from './HotelShell'
 import { useAction } from './ui'
 import s from './Hotel.module.css'
 
@@ -13,23 +13,34 @@ export default function Hotel() {
   const checkIn = useRef<HTMLInputElement>(null)
   const [stay, setStay] = useState(STAY)
   const picked = useRef(STAY.leave)
-  const [found, setFound] = useState<{ stay: typeof STAY; quote: Quote }>()
+  const [found, setFound] = useState<{ stay: typeof STAY; quote: Quote; again: boolean }>()
   const prices = usePrices()
   const act = useAction()
   const [own, setOwn] = useState<string>() // set in the browser: the built page may be days old
   const today = prices?.today ?? own // the hotel's date; the guest's own until it is loaded
   const wrong = guestError(stay) // said at once, and gone as soon as it fits
 
-  useEffect(() => setOwn(day(undefined, 0)), [])
-
   const field = (k: keyof typeof STAY) => ({
     value: stay[k], onChange: (e: { target: { value: string } }) => setStay(change(stay, k, e.target.value, picked)),
   })
-  const search = () => act.run(async () => {
+  const search = (stay: typeof STAY, again = false) => act.run(async () => {
+    saveStay(stay)
     setFound(undefined) // a second search shows that it did something, and an error never stands above an old answer
-    setFound({ stay, quote: await getQuote(stay) })
+    setFound({ stay, quote: await getQuote(stay), again })
     return ''
   })
+  const started = useRef(false)
+  useEffect(() => {
+    if (started.current) return // React runs this twice while developing
+    started.current = true
+    setOwn(day(undefined, 0))
+    // The search from before a refresh, Back or another page: the same values, asked again for today's rooms and prices.
+    const old = savedStay()
+    if (old === STAY) return
+    setStay(old)
+    picked.current = old.leave
+    search(old, true)
+  }, []) // eslint-disable-line react-hooks/exhaustive-deps
   const quote = found && found.stay === stay ? found.quote : null // other dates or guests typed since: the old answer goes away
   const free = quote && Object.keys(quote.totals)
   const cost = (k: string) => quote && t('hotel.price.for', { price: money(quote.totals[k], quote.currency), count: quote.nights })
@@ -43,7 +54,7 @@ export default function Hotel() {
       action={<button type="button" className={s.gold} onClick={toDates}>{t('hotel.bookRoom')}</button>}>
       {(ask) => (
         <>
-          <form className={s.search} aria-label={t('hotel.searchForm')} onSubmit={(e) => { e.preventDefault(); if (!wrong) search() }}>
+          <form className={s.search} aria-label={t('hotel.searchForm')} onSubmit={(e) => { e.preventDefault(); if (!wrong) search(stay) }}>
             <label>{t('hotel.checkIn')}
               <input ref={checkIn} type="date" required min={today} max={today && day(today, 365)} {...field('arrive')} />
             </label>
@@ -63,7 +74,7 @@ export default function Hotel() {
           {(wrong || act.err) && <p role="alert" className={s.found}>{t(wrong || act.err)}</p>}
           {free && (
             <section className={s.found} aria-labelledby="found">
-              <h2 id="found" tabIndex={-1} ref={focus}>{t(free.length ? 'hotel.found.title' : 'hotel.found.none')}</h2>
+              <h2 id="found" tabIndex={-1} ref={found!.again ? undefined : focus /* the page does not jump by itself after a refresh */}>{t(free.length ? 'hotel.found.title' : 'hotel.found.none')}</h2>
               <ul>
                 {ROOMS.map((k) => (
                   <li key={k}>

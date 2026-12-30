@@ -48,6 +48,28 @@ export function guestError({ rooms, adults, children }: Record<string, string>) 
   if (+adults + +children > +rooms * GUESTS_PER_ROOM) return 'errors.TOO_MANY_GUESTS'
   return adults !== '' && +adults < +rooms ? 'errors.TOO_FEW_ADULTS' : ''
 }
+
+// The last search of this tab, so a refresh, Back or another page keeps it. Only these five values: no name, no email, no prices.
+const SEARCH = 'hk-hotel-search'
+export function saveStay({ arrive, leave, rooms, adults, children }: typeof STAY) {
+  try { sessionStorage.setItem(SEARCH, JSON.stringify({ arrive, leave, rooms, adults, children })) } catch { /* storage is off: nothing is kept */ }
+}
+/** The saved search, or STAY itself when there is none. One that cannot be booked (any more) is thrown away. Only call it in the browser, after the page has loaded. */
+export function savedStay(today = day(undefined, 0)): typeof STAY {
+  try {
+    const raw = sessionStorage.getItem(SEARCH)
+    if (!raw) return STAY
+    try {
+      const got = JSON.parse(raw)
+      const f = { arrive: `${got.arrive}`, leave: `${got.leave}`, rooms: `${got.rooms}`, adults: `${got.adults}`, children: `${got.children}` }
+      const real = (d: string) => /^\d{4}-\d\d-\d\d$/.test(d) && day(d, 0) === d // 31 February is not
+      if (real(f.arrive) && real(f.leave) && f.arrive >= today && f.arrive <= day(today, 365) && f.leave > f.arrive && f.leave <= day(f.arrive, 30)
+        && /^[1-9]$/.test(f.rooms) && /^[1-9]$/.test(f.adults) && /^\d$/.test(f.children) && !guestError(f)) return f
+    } catch { /* damaged */ }
+    sessionStorage.removeItem(SEARCH)
+  } catch { /* storage is off */ }
+  return STAY
+}
 export type Ask = ({ kind: 'room'; room_type: string } & typeof STAY) | { kind: 'message'; message: string }
 
 export const EXTRAS = ['pickup', 'early_checkin'] as const
@@ -258,7 +280,7 @@ export default function HotelShell({ here, photo, title, text, action, children 
       <header className={here === 'home' ? s.hero : `${s.hero} ${here ? s.short : s.alone}`}>
         <div className={s.heroPhoto}><img src={`/hotel/${photo}.jpg`} alt="" fetchPriority="high" /></div>
         <div className={s.bar}>
-          <p className={s.logo}>{t('hotel.name')}</p>
+          <a className={s.logo} href={PAGES.home}>{t('hotel.name')}</a>
           <nav aria-label={t('hotel.menu')}>
             {Object.entries(PAGES).map(([k, href]) => (
               <a key={k} href={href} aria-current={k === here ? 'page' : undefined}>{t(`hotel.${k}`)}</a>

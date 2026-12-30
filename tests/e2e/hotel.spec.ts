@@ -184,6 +184,119 @@ test('hotel website: a later check-in moves the check-out, in the search and in 
   }
 })
 
+test('hotel website: the logo opens the home page', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  for (const from of ['rooms', 'contact', 'restaurant']) {
+    await page.goto(`/hotel/${from}/`)
+    const logo = page.getByRole('link', { name: 'Luxury Hotel', exact: true })
+    if (from === 'rooms') { // with the keyboard: the first thing on the page, and you can see where you are
+      await page.keyboard.press('Tab')
+      await expect(logo).toBeFocused()
+      await expect(logo).toHaveCSS('outline-style', 'solid')
+      await page.keyboard.press('Enter')
+    } else await logo.click()
+    await expect(page).toHaveURL(/\/hotel\/?$/)
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText(/Dream Vacation/)
+  }
+})
+
+const KEPT = 'hk-hotel-search'
+type Form = ReturnType<Page['getByRole']>
+async function sees(form: Form, [arrive, leave, rooms, adults, children]: string[]) {
+  await expect(form.getByLabel('Check-in date')).toHaveValue(arrive)
+  await expect(form.getByLabel('Check-out date')).toHaveValue(leave)
+  for (const [name, n] of [['Rooms', rooms], ['Adults', adults], ['Children', children]]) await expect(form.getByRole('spinbutton', { name })).toHaveValue(n)
+}
+
+test('hotel website: a search is kept after a refresh, Back and on the Rooms page', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  const errors: string[] = []
+  page.on('pageerror', (e) => errors.push(e.message))
+  page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()) }) // a hydration error is one of these
+  const search = page.getByRole('form', { name: 'Find a room' })
+  const dialog = page.getByRole('dialog', { name: 'Ask for a room' })
+  const found = page.getByRole('region', { name: 'Rooms for your dates' })
+  const rooms = page.getByRole('navigation').getByRole('link', { name: 'Rooms', exact: true })
+  const empty = ['', '', '1', '2', '0']
+  const mine = [day(90), day(93), '2', '3', '1']
+
+  await page.goto('/hotel/')
+  await expect(search.getByLabel('Check-in date')).toHaveAttribute('min', /./)
+  await sees(search, empty) // no earlier search
+  await search.getByLabel('Check-in date').fill(mine[0])
+  await search.getByLabel('Check-out date').fill(mine[1])
+  for (const [i, name] of ['Rooms', 'Adults', 'Children'].entries()) await search.getByRole('spinbutton', { name }).fill(mine[i + 2])
+  await search.getByRole('button', { name: 'Search', exact: true }).click()
+  await expect(found.getByRole('heading')).toBeFocused()
+  expect(Object.keys(JSON.parse((await page.evaluate((k) => sessionStorage.getItem(k), KEPT))!)).sort()).toEqual(['adults', 'arrive', 'children', 'leave', 'rooms'])
+
+  let asked = page.waitForResponse('**/api/v1/website/free?*') // asked again, never shown from storage
+  await page.reload()
+  await asked
+  await sees(search, mine)
+  await expect(found).toContainText('for 3 nights')
+  await expect(found.getByRole('heading')).not.toBeFocused() // the page does not jump by itself
+  await found.getByRole('button', { name: 'Book Now for these dates: Standard Room' }).click()
+  await sees(dialog, mine)
+  await page.keyboard.press('Escape')
+
+  await rooms.click()
+  await page.getByRole('button', { name: 'Book Now: Regular Suite' }).click()
+  await expect(dialog.getByRole('combobox')).toHaveValue('regular')
+  await sees(dialog, mine)
+  await page.keyboard.press('Escape')
+  await page.goBack()
+  await sees(search, mine)
+  await expect(found).toContainText('for 3 nights')
+
+  // Dates typed on this page win over the saved ones.
+  await search.getByLabel('Check-out date').fill(day(95))
+  await page.getByRole('button', { name: 'Book Now: Standard Room', exact: true }).click()
+  await expect(dialog.getByLabel('Check-out date')).toHaveValue(day(95))
+  expect(errors).toEqual([])
+})
+
+test('hotel website: a saved search that cannot be booked is thrown away, and the site works without storage', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  const search = page.getByRole('form', { name: 'Find a room' })
+  const dialog = page.getByRole('dialog', { name: 'Ask for a room' })
+  const empty = ['', '', '1', '2', '0']
+  const good = { arrive: day(90), leave: day(92), rooms: '1', adults: '2', children: '0' }
+  let searches = 0
+  page.on('request', (r) => { if (r.url().includes('/website/free')) searches++ })
+  await page.goto('/hotel/rooms/')
+  await expect(page.getByText(/₹[\d,]+ per night/).first()).toBeVisible() // the page has started
+  const put = (v: string) => page.evaluate(([k, x]) => sessionStorage.setItem(k, x), [KEPT, v])
+  for (const bad of [
+    { ...good, arrive: day(-3) }, { ...good, leave: good.arrive }, { ...good, leave: day(80) }, { ...good, leave: day(150) }, { ...good, arrive: '2027-02-31' },
+    { ...good, arrive: '' }, { ...good, rooms: '0' }, { ...good, rooms: '3' }, { ...good, adults: '1.5' }, { ...good, children: '9' }, null, 'x',
+  ]) {
+    await put(JSON.stringify(bad))
+    await page.getByRole('button', { name: 'Book Now: Standard Room' }).click()
+    await sees(dialog, empty)
+    expect(await page.evaluate((k) => sessionStorage.getItem(k), KEPT), JSON.stringify(bad)).toBeNull()
+    await page.keyboard.press('Escape')
+  }
+  await put('{damaged')
+  await page.goto('/hotel/')
+  await expect(search.getByLabel('Check-in date')).toHaveAttribute('min', /./)
+  await sees(search, empty)
+  expect(await page.evaluate((k) => sessionStorage.getItem(k), KEPT)).toBeNull()
+  expect(searches).toBe(0)
+
+  await page.addInitScript(() => Object.defineProperty(window, 'sessionStorage', { get() { throw new DOMException('off', 'SecurityError') } }))
+  await page.reload()
+  await expect(search.getByLabel('Check-in date')).toHaveAttribute('min', /./)
+  await sees(search, empty)
+  await search.getByLabel('Check-in date').fill(good.arrive)
+  await search.getByLabel('Check-out date').fill(good.leave)
+  await search.getByRole('button', { name: 'Search', exact: true }).click()
+  await expect(page.getByRole('region', { name: 'Rooms for your dates' })).toBeVisible()
+  await page.goto('/hotel/rooms/')
+  await page.getByRole('button', { name: 'Book Now: Standard Room' }).click()
+  await sees(dialog, empty)
+})
+
 const PAGES = {
   Rooms: /For Slow Mornings/, Amenities: /Then Rest Again/, Restaurant: /Leave Happy/, Gallery: /Before You Stay/, Contact: /What You Need/,
 }
