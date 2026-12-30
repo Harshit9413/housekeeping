@@ -34,7 +34,7 @@ desk = require("front_desk", "manager")
 # ponytail: one limit for the whole website. Limit per visitor when real guests use it.
 PER_HOUR = 30
 MAX_NIGHTS, MAX_AHEAD = 30, 365  # days
-REPEAT_SECONDS = 120  # the very same booking again within this time is a repeated send, not a second booking
+REPEAT_SECONDS = 120  # the very same request without a free room again within this time is a repeated send
 GUESTS_PER_ROOM = 2  # every type, children count too; the website says the same (HotelShell.tsx)
 FIND_WAIT = "interval '15 minutes'"  # one "find my booking" email per address in this time
 LINK_DAYS = 30  # the private link stops working this long after check-out
@@ -130,11 +130,26 @@ class RoomIn(Guest):
     extras: set[Literal["pickup", "early_checkin"]] = set()  # asked for; the front desk confirms them
     shown_total: int | None = None  # the price on the guest's screen, extras included. Never saved, only compared.
     shown_currency: str | None = Field(None, max_length=3)
+    another: bool = Field(False, strict=True)  # the guest has a booking for these dates and wants one more. Never saved.
+
+
+# What the table and spa forms start with (hotel.ask.table and .spa in en.json; a test compares them)
+STARTS = ("I would like to book a table. Day, time and number of people:", "I would like to book a spa visit. Day and time:")
+
+
+def real_message(message: str) -> str:
+    """At least 10 characters with a letter of any language, and more than the text a form starts with.
+    The website has the same rule (HotelShell.tsx)."""
+    if len(message) < 10 or not any(ch.isalpha() for ch in message):
+        raise ValueError("too short")
+    if any(message.startswith(s) and not any(ch.isalnum() for ch in message[len(s):]) for s in STARTS):
+        raise ValueError("no details added")
+    return message
 
 
 class MessageIn(Guest):
     kind: Literal["message"]
-    message: words(1000)
+    message: Annotated[words(1000), AfterValidator(real_message)]
 
 
 class WebsiteRequest(BaseModel):
@@ -301,6 +316,15 @@ def send(body: Annotated[RoomIn | MessageIn, Field(discriminator="kind")], after
         token = None
         free = []
         if body.kind == "room":
+            # The lock above lets one request in at a time, so of two sent together the second sees the first.
+            # Only bookings that hold a room: a request without one must not hear "you already have a booking".
+            # "Any room", on either side, matches every type. The answer says nothing about the booking it found.
+            if not body.another and c.execute(text(
+                    "SELECT 1 FROM website_requests WHERE hotel_id = :h AND cancelled_at IS NULL AND room_ids IS NOT NULL "
+                    "AND lower(email) = lower(:email) AND arrive = :arrive AND leave = :leave "
+                    "AND (room_type IS NULL OR CAST(:room_type AS text) IS NULL OR room_type = :room_type) LIMIT 1"),
+                    row | {"h": hotel}).first():  # fmt: skip
+                raise fail(409, "ALREADY_BOOKED", "You already have a booking for these dates. Do you want to book another room?")
             free = free_rooms(c, hotel, p, today, body.arrive, body.leave, body.rooms, body.room_type)
             gone = any(getattr(p, e) is None for e in body.extras)  # an extra the hotel stopped offering
             total = price(p, free, (body.leave - body.arrive).days, () if gone else body.extras) if free else None
@@ -309,8 +333,8 @@ def send(body: Annotated[RoomIn | MessageIn, Field(discriminator="kind")], after
             token = secrets.token_hex(16)
             row["extras"] = sorted(body.extras)
             extra = {"token_hash": hashed(token)}
-            # The lock above lets one request in at a time, so of two sent together the second sees the first.
-            if c.execute(text("SELECT 1 FROM website_requests WHERE hotel_id = :h AND kind = 'room' AND cancelled_at IS NULL "
+            # The very same request sent twice while no room was free (one with a room is caught above).
+            if not body.another and c.execute(text("SELECT 1 FROM website_requests WHERE hotel_id = :h AND kind = 'room' AND cancelled_at IS NULL "
                               "AND created_at > now() - make_interval(secs => :s) AND name = :name AND lower(email) = lower(:email) "
                               "AND room_type IS NOT DISTINCT FROM CAST(:room_type AS text) AND arrive = :arrive AND leave = :leave "
                               "AND rooms = :rooms AND adults = :adults AND children = :children AND extras = CAST(:extras AS text[]) LIMIT 1"),

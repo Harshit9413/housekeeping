@@ -413,6 +413,53 @@ test('hotel website: a price that really changed is shown, checked by the guest,
   expect(sent.map((x) => x.shown_total)).toEqual([9000, 9500, 9800])
 })
 
+test('hotel website: a message needs a few details; a refused one sends nothing and keeps what was typed', async ({ page }, info) => {
+  const sent: Record<string, unknown>[] = []
+  await page.route('**/api/v1/website/requests', (r) => { // nothing is saved
+    sent.push(r.request().postDataJSON())
+    return r.fulfill({ json: { rooms: [], mail: false, total: null, currency: null, token: null } })
+  })
+  const more = 'Please add a few more details to your message.'
+  for (const [path, open, start, hint] of [
+    ['/hotel/contact/', '', '', more],
+    ['/hotel/restaurant/', 'Book Your Table', 'I would like to book a table. Day, time and number of people: ', 'Please add the day, the time and the number of people.'],
+    ['/hotel/', 'Book Your Experience', 'I would like to book a spa visit. Day and time: ', 'Please add the day and the time.'],
+  ]) {
+    sent.length = 0
+    await page.goto(path)
+    if (open) await page.getByRole('main').getByRole('button', { name: open }).first().click()
+    const form = open ? page.getByRole('dialog') : page.getByRole('main').getByRole('form')
+    const box = form.getByLabel('Message'), send = form.getByRole('button', { name: 'Send Message' }), alert = form.getByRole('alert')
+    await expect(box).toHaveValue(start)
+    await form.getByLabel('Email').fill('fast@example.com')
+    for (const name of ['12345 @@', '999']) {
+      await form.getByLabel('Your name').fill(name)
+      await send.click()
+      await expect(form.getByLabel('Your name')).toBeFocused()
+    }
+    await form.getByLabel('Your name').fill('राहुल')
+    for (const bad of ['.', ' '.repeat(10), '.'.repeat(10), ...(start ? [start] : [])]) {
+      await box.fill(bad)
+      await expect(alert).toHaveCount(0) // typing takes the old message away
+      await send.click()
+      await expect(alert).toHaveText(bad === start ? hint : more)
+      await expect(box).toBeFocused()
+      await expect(box).toHaveAccessibleDescription(bad === start ? hint : more)
+      await expect(box).toHaveValue(bad)
+      await expect(form.getByLabel('Email')).toHaveValue('fast@example.com')
+    }
+    await noSeriousAxe(page)
+    await page.screenshot({ path: info.outputPath(`message${path.replaceAll('/', '-')}.png`) })
+    await expect(page.getByText('Thank you. The front desk has your request.')).toHaveCount(0)
+    expect(sent).toHaveLength(0)
+    const good = start ? `${start}Friday, 7 pm, 4 people` : 'Do you have parking?'
+    await box.fill(good)
+    await send.click()
+    await expect(page.getByText('Thank you. The front desk has your request.')).toBeVisible()
+    expect(sent.map((x) => x.message)).toEqual([good])
+  }
+})
+
 test('hotel website: the message form has no price and never waits for one', async ({ page }) => {
   let lookups = 0
   await page.route('**/api/v1/website/free?*', () => { lookups++ }) // never answered

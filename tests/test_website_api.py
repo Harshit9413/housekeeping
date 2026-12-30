@@ -1,9 +1,11 @@
 """Hotel website requests on real PostgreSQL: the public form, the front desk list, Done, roles, hotel walls. Fake data only."""
 
+import json
 import re
 import smtplib
 from concurrent.futures import ThreadPoolExecutor
 from datetime import date, datetime, timedelta, timezone
+from pathlib import Path
 from zoneinfo import ZoneInfo
 
 import pytest
@@ -95,21 +97,75 @@ def test_every_room_needs_an_adult(site, rooms, adults, children, code):
         assert r.status_code == 200 and len(r.json()["rooms"]) == rooms
 
 
-def test_the_same_booking_sent_again_is_refused(site, monkeypatch):
-    monkeypatch.setattr(website, "REPEAT_SECONDS", 120)
+def test_a_second_booking_for_the_same_dates_asks_first(site):
+    rooms_of(site, *((str(n), {}) for n in range(901, 909)))
+    say = {"code": "ALREADY_BOOKED", "message": "You already have a booking for these dates. Do you want to book another room?"}
+
+    def asked(**change):
+        """Refused with exactly this answer (no name, room or code of the first booking), and nothing is saved."""
+        r = client().post(URL, json=ROOM | change)
+        got = r.json()
+        return r.status_code == 409 and {k: got[k] for k in say} == say and set(got) <= {*say, "details", "request_id"} and not got.get("details") and saved() == n
+
+    def saved():
+        with owner().begin() as c:
+            return c.execute(text("SELECT count(*) FROM website_requests WHERE hotel_id = :h"), {"h": site["id"]}).scalar()
+
+    token = client().post(URL, json=ROOM).json()["token"]
+    n = saved()
+    assert n == 1
+    assert asked() and asked(another=False)
+    assert asked(email=f"  {GUEST['email'].upper()} ")
+    assert asked(name="Other Name", adults=1, extras=["pickup"]) and asked(rooms=2)  # the same stay, whatever else changed
+    assert asked(room_type=None)  # any room: every type counts
+    with owner().begin() as c:  # long ago is still the same booking
+        c.execute(text("UPDATE website_requests SET created_at = now() - interval '9 days' WHERE hotel_id = :h"), {"h": site["id"]})
+    assert asked()
+    assert client().post(URL, json=ROOM | {"another": "yes"}).status_code == 400
+
+    assert client().post(URL, json=ROOM | {"another": True}).json()["rooms"] == ["902"]  # "Yes, book another"
+    n = saved()
+    assert n == 2 and asked()
+    # Other dates, another email or another type: no question.
+    for other in ({"leave": str(DAY + timedelta(days=3))}, {"arrive": str(DAY + timedelta(days=1))}, {"email": "other@example.test"}):
+        assert client().post(URL, json=ROOM | other).status_code == 200
+    assert client().post(URL, json=ROOM | {"room_type": "standard"}).status_code == 200
+    # Cancelled bookings do not count, but one that is left does.
+    second = client().post(URL, json=ROOM | {"email": "third@example.test"}).json()["token"]
+    n = saved()
+    assert asked(email="third@example.test")
+    for t in (token, second):
+        assert client().post(f"{API}/website/booking/cancel", json={"token": t}).status_code == 200
+    assert asked()
+    assert client().post(URL, json=ROOM | {"email": "third@example.test"}).status_code == 200
+
+
+def test_an_any_room_booking_counts_for_every_type(site):
+    rooms_of(site, ("901", {}), ("902", {}))
+    assert client().post(URL, json=ROOM | {"room_type": None}).json()["rooms"] == ["101"]  # the cheapest type
+    for kind in (None, "deluxe", "standard"):
+        assert client().post(URL, json=ROOM | {"room_type": kind}).json()["code"] == "ALREADY_BOOKED"
+
+
+def test_two_bookings_at_the_same_moment_make_one(site):
     rooms_of(site, *((str(n), {}) for n in range(901, 907)))
-    with ThreadPoolExecutor(4) as pool:  # sent at the same moment: one booking
-        codes = list(pool.map(lambda _: client().post(URL, json=ROOM).status_code, range(4)))
-    assert sorted(codes) == [200, 409, 409, 409]
-    r = client().post(URL, json=ROOM | {"email": GUEST["email"].upper()})
-    assert (r.status_code, r.json()["code"]) == (409, "ALREADY_SENT")
+    with ThreadPoolExecutor(4) as pool:
+        got = list(pool.map(lambda _: client().post(URL, json=ROOM), range(4)))
+    assert sorted(r.status_code for r in got) == [200, 409, 409, 409]
+    assert {r.json()["code"] for r in got if r.status_code == 409} == {"ALREADY_BOOKED"}
     assert len(login(site["front_desk"]).get(URL).json()) == 1
-    # Anything different is a new booking, and so is the same one after a cancel.
-    assert book(adults=1) and book(email="other@example.test") and book(room_type=None)
-    token = client().post(URL, json=ROOM | {"extras": ["pickup"]}).json()["token"]
-    assert client().post(URL, json=ROOM | {"extras": ["pickup"]}).status_code == 409
-    assert client().post(f"{API}/website/booking/cancel", json={"token": token}).status_code == 200
-    assert client().post(URL, json=ROOM | {"extras": ["pickup"]}).status_code == 200
+
+
+def test_the_same_request_without_a_room_sent_again_is_refused(site, monkeypatch):
+    monkeypatch.setattr(website, "REPEAT_SECONDS", 120)
+    with ThreadPoolExecutor(4) as pool:  # no room is free: nothing is booked, and the front desk gets it once
+        got = list(pool.map(lambda _: client().post(URL, json=ROOM), range(4)))
+    assert sorted(r.status_code for r in got) == [200, 409, 409, 409]
+    assert {r.json()["code"] for r in got if r.status_code == 409} == {"ALREADY_SENT"}
+    assert len(login(site["front_desk"]).get(URL).json()) == 1
+    rooms_of(site, ("901", {}))
+    monkeypatch.setattr(website, "REPEAT_SECONDS", 0)
+    assert client().post(URL, json=ROOM).json()["rooms"] == ["901"]  # a room is free now: it is their first booking
 
 
 def test_prices_give_the_hotels_own_date(site):
@@ -131,8 +187,8 @@ def test_no_login_mode_uses_the_open_hotel(h, monkeypatch):  # noqa: F811
 
 
 @pytest.mark.parametrize("cols", [
-    {"kind": "message"}, {"kind": "room", "message": "Hi"}, {"kind": "message", "message": "Hi", "rooms": 1},
-    {"kind": "message", "message": "Hi", "status": "done"}, {"kind": "message", "message": "Hi", "mail": "sent"},
+    {"kind": "message"}, {"kind": "room", "message": "Do you have parking?"}, {"kind": "message", "message": "Do you have parking?", "rooms": 1},
+    {"kind": "message", "message": "Do you have parking?", "status": "done"}, {"kind": "message", "message": "Do you have parking?", "mail": "sent"},
     {"kind": "room", "arrive": DAY, "leave": DAY, "rooms": 1, "adults": 1, "children": 0},
     {"kind": "room", "arrive": DAY, "leave": DAY + timedelta(days=1), "rooms": 0, "adults": 1, "children": 0},
 ])  # fmt: skip
@@ -149,7 +205,8 @@ def rooms_of(site, *rows):
 
 
 def book(**change):
-    r = client().post(URL, json=ROOM | change)
+    """Books, and answers "Yes, book another" when there is one already: these tests book the same stay again and again."""
+    r = client().post(URL, json=ROOM | {"another": True} | change)
     assert r.status_code == 200
     return r.json()["rooms"]
 
@@ -260,7 +317,7 @@ def test_booking_mail(site, outbox):
     rooms_of(site, ("901", {}))
     r = client().post(URL, json=ROOM | {"extras": ["pickup"]}).json()
     assert (r["rooms"], r["mail"]) == (["901"], True)
-    assert client().post(URL, json=ROOM | {"name": "Win at evil.com"}).json()["rooms"] == []
+    assert client().post(URL, json=ROOM | {"another": True, "name": "Win at evil.com"}).json()["rooms"] == []
     assert client().post(URL, json=MESSAGE).json() == {"rooms": [], "mail": False, "total": None, "currency": None, "token": None}  # no mail for a message
     (booked, to), (none, _) = outbox
     assert to == [GUEST["email"]] and "Dear Fake Guest," in booked.get_content() and "room 901" in booked.get_content()
@@ -334,7 +391,7 @@ def test_total_is_worked_out_by_the_server_and_kept(site):
     assert "email" not in b
     card = login(site["front_desk"]).get(URL).json()[0]
     assert (card["total"], card["currency"], card["extras"], card["cancelled_at"]) == (640, "USD", ["pickup"], None)
-    assert client().post(URL, json=ROOM | {"extras": ["early_checkin"]}).json()["code"] == "PRICE_CHANGED"  # not offered (any more)
+    assert client().post(URL, json=ROOM | {"another": True, "extras": ["early_checkin"]}).json()["code"] == "PRICE_CHANGED"  # not offered (any more)
     assert client().post(URL, json=ROOM | {"extras": ["helicopter"]}).status_code == 400
 
 
@@ -439,7 +496,7 @@ def test_last_free_day_answered_requests_and_old_links(site):
         today = c.execute(text("SELECT (now() AT TIME ZONE time_zone)::date FROM hotels WHERE id = :h"), {"h": site["id"]}).scalar()
     last = {"arrive": str(today + timedelta(days=2)), "leave": str(today + timedelta(days=3))}  # the sample rule is 2 days
     a = client().post(URL, json=ROOM | last).json()["token"]
-    waiting = client().post(URL, json=ROOM | last).json()["token"]
+    waiting = client().post(URL, json=ROOM | last | {"another": True}).json()["token"]
     desk = login(site["front_desk"])
     desk.post(f"{URL}/{desk.get(URL).json()[1]['id']}/done")
     assert client().post(MINE, json={"token": waiting}).json()["status"] == "answered"
@@ -469,7 +526,7 @@ def test_a_lost_link_is_sent_again_only_to_the_same_address(site, outbox):
     rooms_of(site, ("901", {}), ("902", {}))
     first = client().post(URL, json=ROOM).json()["token"]
     second = client().post(URL, json=ROOM | {"arrive": ROOM["leave"], "leave": str(DAY + timedelta(days=3))}).json()["token"]
-    gone = client().post(URL, json=ROOM).json()["token"]
+    gone = client().post(URL, json=ROOM | {"another": True}).json()["token"]
     client().post(f"{MINE}/cancel", json={"token": gone})
     client().post(URL, json=ROOM | {"email": "other@example.test"})
     outbox.clear()
@@ -513,3 +570,24 @@ def test_find_works_for_a_booking_from_before_the_links(site, outbox):
     client().post(f"{MINE}/find", json={"email": GUEST["email"]})
     b = client().post(MINE, json={"token": codes(outbox[0][0])[0]}).json()
     assert (b["status"], b["total"], b["extras"], b["can_cancel"]) == ("booked", None, [], False)
+
+
+ASK = json.loads((Path(__file__).parents[1] / "web/src/locales/en.json").read_text())["hotel"]["ask"]  # the texts the forms start with
+
+
+@pytest.mark.parametrize("change, ok", [
+    ({"name": "12345 @@"}, False), ({"name": "999"}, False),
+    ({"name": "José"}, True), ({"name": "O'Brien"}, True), ({"name": "Anne-Marie"}, True), ({"name": "राहुल"}, True),
+    ({"message": "."}, False), ({"message": " " * 10}, False), ({"message": "." * 10}, False), ({"message": "1234567890"}, False),
+    ({"message": "  Too short  "}, False), ({"message": "Parking?"}, False),
+    ({"message": "Do you have parking?"}, True), ({"message": "क्या पार्किंग है?"}, True), ({"message": "有停车场吗?请告诉我好吗"}, True),
+    ({"message": ASK["table"]}, False), ({"message": ASK["table"].strip()}, False), ({"message": ASK["table"] + " ... "}, False),
+    ({"message": ASK["table"] + "Friday, 7 pm, 4 people"}, True), ({"message": ASK["table"] + "4"}, True),
+    ({"message": ASK["spa"]}, False), ({"message": ASK["spa"] + "Friday, 7 pm"}, True),
+])  # fmt: skip
+def test_a_message_needs_a_real_name_and_some_details(site, change, ok):
+    r = client().post(URL, json=MESSAGE | change)
+    assert r.status_code == (200 if ok else 400), r.text
+    assert ok or r.json()["code"] == "BAD_INPUT"
+    got = login(site["front_desk"]).get(URL).json()
+    assert [x["message"] for x in got] == ([(MESSAGE | change)["message"].strip()] if ok else [])  # refused: nothing is saved

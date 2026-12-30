@@ -1,6 +1,6 @@
 'use client'
 import { Gilda_Display, Sacramento } from 'next/font/google'
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { api } from './api'
 import './i18n'
@@ -79,6 +79,14 @@ type Sent = 'booked' | 'noRoom' | 'message'
 // Letters of any language, spaces and . ' ’ -, at least one letter; the server has the same rule (api/website.py)
 const NAME = String.raw`[\p{L}\p{M}\u200c\u200d .'’\-]*\p{L}[\p{L}\p{M}\u200c\u200d .'’\-]*`
 
+// The text key of what is missing in a message, or ''. The server has the same rule (api/website.py).
+const missing = (message: string, starts: Record<string, string>) => {
+  const m = message.trim()
+  const start = Object.keys(starts).find((k) => m.startsWith(starts[k].trim()))
+  if (start && !/[\p{L}\p{N}]/u.test(m.slice(starts[start].trim().length))) return `${start}More`
+  return [...m].length < 10 || !/\p{L}/u.test(m) ? 'messageMore' : ''
+}
+
 // Books a free room, or sends a message to the front desk. If no room is free it says so: the front desk answers the guest.
 export function RequestForm({ ask, label, onSent }: { ask: Ask; label?: string; onSent?: (result: Sent) => void }) {
   const { t } = useTranslation()
@@ -89,6 +97,9 @@ export function RequestForm({ ask, label, onSent }: { ask: Ask; label?: string; 
   const [failed, setFailed] = useState('') // the key whose price could not be loaded
   const [again, setAgain] = useState(0)
   const [token, setToken] = useState<string | null>(null)
+  const [vague, setVague] = useState('') // the text key of what is missing in the message
+  const box = useRef<HTMLTextAreaElement>(null)
+  const vagueId = useId()
   const today = usePrices()?.today ?? day(undefined, 0) // the hotel's date; the guest's own until it is loaded
   const { arrive, leave, rooms } = f
   const picked = useRef(leave ?? '')
@@ -117,11 +128,11 @@ export function RequestForm({ ask, label, onSent }: { ask: Ask; label?: string; 
   const unpriced = priced && !quote && !wrong // no total on the screen yet: Send waits for it
   const total = stay === undefined ? null : stay + chosen.reduce((sum, k) => sum + offer!.extras[k]!, 0)
   const field = (k: string) => ({
-    value: f[k], onChange: (e: { target: { value: string } }) => { setF(change(f, k, e.target.value, picked)); act.clear() },
+    value: f[k], onChange: (e: { target: { value: string } }) => { setF(change(f, k, e.target.value, picked)); act.clear(); setVague('') },
   })
-  const send = () => act.run(async () => {
+  const send = (another = false) => act.run(async () => {
     const r = await api<{ rooms: string[]; mail: boolean; total: number | null; currency: string | null; token: string | null }>('/website/requests', ask.kind === 'message' ? f : {
-      ...f, room_type: f.room_type || null, rooms: +f.rooms, adults: +f.adults, children: +f.children, extras: chosen,
+      ...f, room_type: f.room_type || null, rooms: +f.rooms, adults: +f.adults, children: +f.children, extras: chosen, another,
       shown_total: total, shown_currency: total === null ? null : quote!.currency,
     }).catch((e) => {
       if (e.code === 'PRICE_CHANGED') setAgain(again + 1)
@@ -140,14 +151,23 @@ export function RequestForm({ ask, label, onSent }: { ask: Ask; label?: string; 
       {token && <a className={s.mine} href={`/hotel/booking/#${token}`}>{t('hotel.mine.open')}</a>}
     </>
   )
+  const submit = () => {
+    const what = ask.kind === 'message' ? missing(f.message, { table: t('hotel.ask.table'), spa: t('hotel.ask.spa') }) : ''
+    setVague(what)
+    if (what) box.current?.focus()
+    else if (!wrong && (quote || ask.kind === 'message')) send()
+  }
   // No name="" on the inputs: even without JavaScript nothing typed here can end up in the address bar.
   return (
-    <form aria-label={label ?? t(`hotel.ask.${ask.kind}Title`)} onSubmit={(e) => { e.preventDefault(); if (!wrong && (quote || ask.kind === 'message')) send() }}>
+    <form aria-label={label ?? t(`hotel.ask.${ask.kind}Title`)} onSubmit={(e) => { e.preventDefault(); submit() }}>
       <label>{t('hotel.contactPage.name')}<input required maxLength={80} pattern={NAME} title={t('hotel.ask.nameHint')} autoComplete="name" {...field('name')} /></label>
       <EmailField {...field('email')} />
       {ask.kind === 'message' ? (
-        <label>{t('hotel.contactPage.message')}<textarea required rows={5} maxLength={1000} {...field('message')}
-          onInput={({ currentTarget: b }) => b.setCustomValidity(b.value && !b.value.trim() ? t('hotel.ask.messageHint') : '')} /></label>
+        <>
+          <label>{t('hotel.contactPage.message')}<textarea ref={box} required rows={5} maxLength={1000} {...field('message')}
+            aria-invalid={!!vague} aria-describedby={vague ? vagueId : undefined} /></label>
+          {vague && <p id={vagueId} role="alert">{t(`hotel.ask.${vague}`)}</p>}
+        </>
       ) : (
         <>
           <label>{t('hotel.ask.roomType')}
@@ -197,6 +217,13 @@ export function RequestForm({ ask, label, onSent }: { ask: Ask; label?: string; 
         </>
       )}
       {(wrong || act.err) && <p role="alert">{t(wrong || (act.err === 'errors.TOO_MANY' ? 'hotel.ask.tooMany' : act.err))}</p>}
+      {!wrong && act.err === 'errors.ALREADY_BOOKED' && (
+        <div className={s.answers}>
+          {/* both go away when pressed, so the focus moves to Send. Any change in the form takes the question away. */}
+          <button type="button" className={s.retry} onClick={() => { send(true); sendButton.current?.focus() }}>{t('hotel.ask.another')}</button>
+          <button type="button" className={s.retry} onClick={() => { act.clear(); sendButton.current?.focus() }}>{t('hotel.ask.notAnother')}</button>
+        </div>
+      )}
       <button ref={sendButton} className={s.gold} aria-disabled={act.busy || unpriced}>{t(ask.kind === 'room' ? 'hotel.ask.sendRoom' : 'hotel.contactPage.send')}</button>
     </form>
   )
