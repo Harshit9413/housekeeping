@@ -11,6 +11,7 @@ const ROOMS = ['standard', 'regular', 'deluxe'] as const
 export default function Hotel() {
   const { t } = useTranslation()
   const checkIn = useRef<HTMLInputElement>(null)
+  const [askDates, setAskDates] = useState(false) // Book Your Room was pressed without dates
   const [stay, setStay] = useState(STAY)
   const picked = useRef(STAY.leave)
   const [found, setFound] = useState<{ stay: typeof STAY; quote: Quote; again: boolean }>()
@@ -21,9 +22,14 @@ export default function Hotel() {
   const wrong = guestError(stay) // said at once, and gone as soon as it fits
 
   const field = (k: keyof typeof STAY) => ({
-    value: stay[k], onChange: (e: { target: { value: string } }) => setStay(change(stay, k, e.target.value, picked)),
+    value: stay[k], onChange: (e: { target: { value: string } }) => {
+      const next = change(stay, k, e.target.value, picked)
+      setStay(next)
+      if (next.arrive && next.leave) setAskDates(false)
+    },
   })
   const search = (stay: typeof STAY, again = false) => act.run(async () => {
+    setAskDates(false)
     saveStay(stay)
     setFound(undefined) // a second search shows that it did something, and an error never stands above an old answer
     setFound({ stay, quote: await getQuote(stay), again })
@@ -45,8 +51,12 @@ export default function Hotel() {
   const free = quote && Object.keys(quote.totals)
   const cost = (k: string) => quote && t('hotel.price.for', { price: money(quote.totals[k], quote.currency), count: quote.nights })
   const toDates = () => {
+    const form = checkIn.current!.form!
+    setAskDates(!stay.arrive || !stay.leave)
     checkIn.current!.focus({ preventScroll: true })
-    checkIn.current!.scrollIntoView({ block: 'center', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' })
+    form.animate({ outline: ['5px solid var(--gold)', '5px solid var(--gold)'] }, 1500) // a still ring for a moment: nothing moves
+    requestAnimationFrame(() => form.scrollIntoView({ // the message is in the form by now. A bar higher than the screen starts at its top
+      block: form.offsetHeight > innerHeight ? 'start' : 'center', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }))
   }
 
   return (
@@ -55,6 +65,8 @@ export default function Hotel() {
       {(ask) => (
         <>
           <form className={s.search} aria-label={t('hotel.searchForm')} onSubmit={(e) => { e.preventDefault(); if (!wrong) search(stay) }}>
+            {/* always there, so a screen reader says the words when they come */}
+            <p role="status" className={s.askDates}>{askDates && t('hotel.askDates')}</p>
             <label>{t('hotel.checkIn')}
               <input ref={checkIn} type="date" required min={today} max={today && day(today, 365)} {...field('arrive')} />
             </label>

@@ -920,6 +920,7 @@
     "heroText": "Welcome to *Luxury Hotel*, a quiet place of elegance where every detail is made with care. Step into a world of comfort, style and service you will remember.",
     "bookRoom": "Book Your Room",
     "searchForm": "Find a room",
+    "askDates": "Select your dates to see available rooms",
     "addRoom": "Add a room for more guests",
     "more": { "rooms": "Add one room", "adults": "Add one adult", "children": "Add one child" },
     "less": { "rooms": "Remove one room", "adults": "Remove one adult", "children": "Remove one child" },
@@ -956,7 +957,7 @@
       "sampleRule": "This is a sample rule for this demo website.",
       "cancelUntil": "Free cancellation until {{date}}.",
       "cancelLate": "This stay is too close to cancel online. Please contact the front desk if your plans change.",
-      "notFree": "This room is not free for these dates. Send your request and the front desk will answer by email."
+      "notFree": "This room is not available for these dates. Send your request and the front desk will answer by email."
     },
     "extras": {
       "title": "Extras",
@@ -1018,9 +1019,9 @@
     },
     "found": {
       "title": "Rooms for your dates",
-      "none": "No free room for these dates",
-      "free": "Free",
-      "full": "Not free",
+      "none": "No room is available for these dates",
+      "free": "Available",
+      "full": "Sold out",
       "bookThis": "Book Now for these dates: {{room}}",
       "mixText": "No single room type has enough rooms, but a mix of types does.",
       "mix": "Book a Mix",
@@ -1158,7 +1159,7 @@
       "spaMore": "Please add the day and the time.",
       "roomTitle": "Ask for a room",
       "messageTitle": "Write to the front desk",
-      "roomText": "We pick a free room for you right away. Nothing is paid here.",
+      "roomText": "We pick an available room for you right away. Nothing is paid here.",
       "messageText": "This goes to our front desk. Nothing is booked or paid until they confirm it.",
       "roomType": "Room",
       "any": "Any room",
@@ -1174,7 +1175,7 @@
       "booked_other": "Thank you! Rooms {{rooms}} are booked for you.",
       "total": "The total is {{price}}.",
       "mail": "We are sending you a short email.",
-      "noRoom": "Thank you. No free room fits right now, so nothing is booked yet. The front desk has your request and will answer by email.",
+      "noRoom": "Thank you. No available room fits right now, so nothing is booked yet. The front desk has your request and will answer by email.",
       "tooMany": "The front desk has many requests right now. Please try again later.",
       "spa": "I would like to book a spa visit. Day and time: ",
       "table": "I would like to book a table. Day, time and number of people: "
@@ -1190,7 +1191,7 @@
       "send": "Send Message",
       "faq": "Good to Know",
       "q1": "Can I book a room here?",
-      "a1": "Yes. Pick your dates and we choose a free room right away. If none is free, the front desk answers you by email. Nothing is paid here.",
+      "a1": "Yes. Pick your dates and we choose an available room right away. If none is available, the front desk answers you by email. Nothing is paid here.",
       "q2": "Are the menu and the reviews real?",
       "a2": "No. They are samples that show how the finished website could look.",
       "q3": "Which rooms can I choose?",

@@ -41,7 +41,7 @@ test('hotel website: every part arrives on scroll, booking asks the front desk',
   await expect(found.getByRole('listitem').filter({ hasText: 'Standard Room' })).toContainText(/₹[\d,]+ for 2 nights/)
   await expect(found).toContainText('Free cancellation until')
   const deluxe = found.getByRole('listitem').filter({ hasText: 'Suite Deluxe' })
-  await expect(deluxe).toContainText('Not free')
+  await expect(deluxe).toContainText('Sold out')
   await expect(deluxe.getByRole('button')).toHaveCount(0)
   await noSeriousAxe(page)
   await page.screenshot({ path: info.outputPath('found.png') })
@@ -61,6 +61,74 @@ test('hotel website: every part arrives on scroll, booking asks the front desk',
   await page.keyboard.press('Escape')
   await noSeriousAxe(page)
   await page.screenshot({ path: info.outputPath('hotel.png'), fullPage: true })
+})
+
+test('hotel website: Book Your Room shows the search bar and asks for the dates', async ({ page }) => {
+  const errors: string[] = []
+  page.on('pageerror', (e) => errors.push(e.message))
+  for (const [width, height] of [[360, 740], [892, 800], [1568, 900]]) {
+    await page.setViewportSize({ width, height })
+    await page.emulateMedia({ reducedMotion: width === 892 ? 'no-preference' : 'reduce' }) // both ways to scroll
+    await page.goto('/hotel/')
+    await page.evaluate(() => sessionStorage.clear())
+    await page.reload()
+    const search = page.getByRole('form', { name: 'Find a room' })
+    const words = search.getByRole('status').filter({ hasText: 'Select your dates to see available rooms' })
+    const [checkIn, checkOut] = [search.getByLabel('Check-in date'), search.getByLabel('Check-out date')]
+    const book = page.getByRole('button', { name: 'Book Your Room' }).first()
+    const inView = () => search.evaluate((f) => { const b = f.getBoundingClientRect(); return b.top >= 0 && b.bottom <= innerHeight })
+    await expect(checkIn).toHaveAttribute('min', /./) // the page has started
+    await expect(words).toHaveCount(0)
+    for (let i = 0; i < 2; i++) { // again after scrolling away: the same, and the words only once
+      await page.evaluate(() => scrollTo({ top: 0, behavior: 'instant' }))
+      await book.click()
+      await expect(words, `${width}`).toHaveCount(1)
+      await expect(checkIn).toBeFocused()
+      await expect.poll(inView, `${width}`).toBe(true)
+    }
+    expect((await words.boundingBox())!.y).toBeLessThan((await checkIn.boundingBox())!.y)
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0)
+    if (width !== 892) await noSeriousAxe(page)
+    await page.screenshot({ path: `${process.env.HK_E2E_SHOTS ?? test.info().outputPath('.')}/ask-${width}.png` })
+    await checkIn.fill(day(90))
+    await expect(words).toHaveCount(1) // one date is not enough
+    await checkOut.fill(day(92))
+    await expect(words).toHaveCount(0)
+    await page.evaluate(() => scrollTo({ top: 0, behavior: 'instant' }))
+    await book.click() // both dates are there: only the search bar
+    await expect(checkIn).toBeFocused()
+    await expect.poll(inView, `${width}`).toBe(true)
+    await expect(words).toHaveCount(0)
+  }
+  expect(errors).toEqual([])
+})
+
+test('hotel website: rooms are Available or Sold out, never "Free"', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  let totals: Record<string, number> = { any: 54000, standard: 54000 }
+  await page.route('**/api/v1/website/free?*', (r) => r.fulfill({ json: { currency: 'INR', sample: true, extras: {}, nights: 12, cancel_until: day(58), totals } }))
+  await page.goto('/hotel/')
+  const search = page.getByRole('form', { name: 'Find a room' }), found = page.getByRole('region')
+  await expect(search.getByLabel('Check-in date')).toHaveAttribute('min', /./)
+  await search.getByLabel('Check-in date').fill(day(60))
+  await search.getByLabel('Check-out date').fill(day(72))
+  await search.getByRole('button', { name: 'Search', exact: true }).click()
+  const row = (name: string) => found.getByRole('listitem').filter({ hasText: name })
+  await expect(row('Standard Room')).toContainText('Available')
+  await expect(row('Standard Room')).toContainText('₹54,000 for 12 nights')
+  await expect(row('Standard Room').getByRole('button', { name: /^Book Now/ })).toBeVisible()
+  for (const name of ['Regular Suite', 'Suite Deluxe']) {
+    await expect(row(name)).toContainText('Sold out')
+    await expect(row(name)).not.toContainText('₹')
+    await expect(row(name).getByRole('button')).toHaveCount(0)
+  }
+  await expect(found.filter({ hasText: 'Sold out' })).toContainText(/Free cancellation until \d+/)
+  expect((await found.filter({ hasText: 'Sold out' }).innerText()).match(/free/gi)).toHaveLength(1) // only the cancellation
+  await page.screenshot({ path: `${process.env.HK_E2E_SHOTS ?? test.info().outputPath('.')}/found-${page.viewportSize()!.width}.png` })
+  totals = {}
+  await search.getByRole('button', { name: 'Search', exact: true }).click()
+  await expect(found.getByRole('heading', { name: 'No room is available for these dates' })).toBeVisible()
+  await expect(found.getByRole('button', { name: /^Book Now/ })).toHaveCount(0)
 })
 
 test('hotel website: more than 2 guests per room is refused, in the search and in the form', async ({ page }) => {
@@ -964,7 +1032,7 @@ test('hotel website: price and extras before booking, then the guest cancels wit
   await dialog.getByRole('button', { name: 'Send request' }).click()
 
   const done = page.getByRole('dialog', { name: 'Your room is booked' }) // the title says what happened, not "Ask for a room"
-  await expect(done).not.toContainText('We pick a free room')
+  await expect(done).not.toContainText('We pick an available room')
   await noSeriousAxe(page)
   await page.screenshot({ path: info.outputPath('booked.png') })
   await done.getByRole('link', { name: 'See or cancel your booking' }).click()
