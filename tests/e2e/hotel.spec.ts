@@ -1169,3 +1169,18 @@ test('a stay that is too close to cancel says so in the link of the pop-up', asy
   await expect(box.getByRole('link', { name: 'See your booking', exact: true })).toBeVisible()
   await expect(box.getByRole('link', { name: /cancel/ })).toHaveCount(0)
 })
+
+test('booking page: cancelling is only named when it is possible', async ({ page }) => {
+  let can = false
+  await page.route('**/api/v1/website/booking', (r) => r.fulfill({ json: { status: 'booked', name: 'Fake Guest', room_type: 'standard', arrive: day(1), leave: day(2), rooms: 1, adults: 2, children: 0,
+    room_numbers: ['109'], extras: [], total: 4500, currency: 'INR', cancel_until: can ? day(1) : day(-1), can_cancel: can, booking_number: 'BK-1001' } }))
+  await page.goto(`/hotel/booking/#${'a'.repeat(32)}`)
+  await expect(page.getByRole('heading', { name: 'Fake Guest, your room is booked' })).toBeVisible()
+  const words = (await page.locator('body').innerText()).match(/[^.\n]*cancel[^.\n]*/gi)
+  expect(words).toEqual(['Your stay is too close to cancel online'])
+  await page.screenshot({ path: `${process.env.HK_E2E_SHOTS ?? test.info().outputPath('.')}/late-${test.info().project.name}.png` })
+  can = true
+  await page.reload()
+  await expect(page.getByRole('button', { name: 'Cancel Booking' })).toBeVisible()
+  await expect(page.getByText(/^Free cancellation until/)).toBeVisible()
+})

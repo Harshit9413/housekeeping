@@ -1025,10 +1025,10 @@
     "mine": {
       "t1": "Your Stay,",
       "t2": "At a Glance",
-      "text": "Your room, dates and total in one place. Plans changed? You can cancel here too.",
+      "text": "Your room, dates and total in one place.",
       "goodTitle": "Good to know",
       "good1": "Keep this link private",
-      "good1Text": "Anyone who has it can cancel the booking.",
+      "good1Text": "Anyone who has it can open your booking.",
       "good2": "Nothing to pay now",
       "good2Text": "This website never asks for a card.",
       "good3": "Come back any time",
