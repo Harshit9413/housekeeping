@@ -10,7 +10,9 @@ import json
 import secrets
 import uuid
 from typing import Annotated, Literal
-from zoneinfo import available_timezones
+from datetime import datetime
+from pathlib import Path
+from zoneinfo import TZPATH, ZoneInfo, available_timezones
 
 from fastapi import APIRouter, Depends
 from pydantic import BaseModel, Field, StringConstraints
@@ -19,7 +21,7 @@ from sqlalchemy.exc import IntegrityError
 
 from api.auth import EMAIL, PHONE_ROLES, WAITING, WEB_ROLES, Me, audit, fail, ph, require
 from api.tasks import CHECKLIST
-from api.website import HotelContact, Prices, contact_of, prices_of
+from api.website import EXTRAS, HotelContact, Prices, contact_of, prices_of
 from db import hotel_tx
 from db.events import add_event
 from db.rooms import OCCUPANCY, STATUS
@@ -27,10 +29,11 @@ from db.seed import CREDITS, PEOPLE, SHIFT_DAYS
 
 router = APIRouter(prefix="/api/v1/admin")
 ADMIN = Depends(require("admin"))
-ZONES = available_timezones()
+ZONES = available_timezones() - {"Factory", "localtime"}  # these two are no place
+LOST_DAYS, VALUABLE_DAYS = 30, 90  # the hotel policy for lost items: used when the admin sets no days; a valuable item never gets less
 Text = lambda n: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=n, pattern=r"^[^\x00-\x1f\x7f]*$")]  # noqa: E731
 DELETED = "(u.email IS NULL AND u.pin_hash IS NULL)"  # no way left to log in: see delete_user
-Days = Annotated[int, Field(ge=1, le=3650)]
+Days = Annotated[int, Field(ge=1, le=3650, strict=True)]
 
 
 class HotelIn(HotelContact):
@@ -69,13 +72,32 @@ def note(c, me: Me, action, table, row_id, after, before=None):
 
 
 # ---- Hotel -------------------------------------------------------------------------------------------------
+def zone_list() -> list[tuple[str, str]]:
+    """(time zone, country code) of every place in the system's own time zone table, then UTC."""
+    for folder in TZPATH:
+        if (table := Path(folder, "zone.tab")).exists():
+            rows = [line.split("\t") for line in table.read_text().splitlines() if line and line[0] != "#"]
+            return sorted((r[2], r[0]) for r in rows if r[2] in ZONES) + [("UTC", "")]
+    return [(z, "") for z in sorted(ZONES)]  # no table: the names alone still work
+
+
+@router.get("/zones")
+def zones(me: Me = ADMIN) -> list[dict]:
+    """For the search box: time zone, country code and what the clock there differs from UTC now, like +05:30."""
+    now = datetime.now().astimezone()
+    return [{"zone": z, "country": c, "offset": f"{now.astimezone(ZoneInfo(z)):%:z}"} for z, c in zone_list()]
+
+
 HOTEL = "SELECT name, time_zone, photo_keep_days, lost_item_hold_days, pms_writeback_as FROM hotels WHERE id = :h"
 
 
 @router.get("/hotel")
 def get_hotel(me: Me = ADMIN) -> dict:
     with hotel_tx(me.hotel_id) as c:
-        return dict(c.execute(text(HOTEL), {"h": me.hotel_id}).mappings().one()) | contact_of(c, me.hotel_id).model_dump()
+        # ponytail: pms_kind only says if a PMS is there; nothing is sent to one yet (pms_writeback_as is saved for that day)
+        pms = c.execute(text("SELECT pms_kind IS NOT NULL FROM hotels WHERE id = :h"), {"h": me.hotel_id}).scalar_one()
+        return dict(c.execute(text(HOTEL), {"h": me.hotel_id}).mappings().one()) | contact_of(c, me.hotel_id).model_dump() | {
+            "pms_connected": pms, "lost_days": LOST_DAYS, "valuable_days": VALUABLE_DAYS}  # fmt: skip
 
 
 @router.post("/hotel")
@@ -104,11 +126,13 @@ def get_website(me: Me = ADMIN) -> dict:
 
 @router.post("/website")
 def set_website(body: Prices, me: Me = ADMIN) -> dict:
-    """For new bookings only: a booking keeps the price and the cancel day it was made with."""
+    """For new bookings only: a booking keeps the price and the cancel day it was made with.
+    An extra that is turned off (no price) keeps its last price for the day it is on again."""
     with hotel_tx(me.hotel_id) as c:
         c.execute(text("SELECT 1 FROM hotels WHERE id = :h FOR UPDATE"), {"h": me.hotel_id})
         before, sample = prices_of(c, me.hotel_id)
-        after = body.model_dump()
+        last = {f"last_{e}": getattr(body, e) or getattr(before, e) or getattr(before, f"last_{e}") for e in EXTRAS}
+        after = body.model_dump() | last
         c.execute(text("UPDATE hotels SET settings = settings || jsonb_build_object('website', CAST(:s AS jsonb)), "
                        "updated_at = now(), updated_by = :by WHERE id = :h"),
                   {"s": json.dumps(after), "h": me.hotel_id, "by": str(me.user_id)})  # fmt: skip

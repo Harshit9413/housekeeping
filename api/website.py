@@ -80,6 +80,8 @@ class Prices(BaseModel):
     pickup: Rate | None  # one price per booking; none = the hotel does not offer it
     early_checkin: Rate | None
     free_cancel_days: int = Field(ge=1, le=60, strict=True)  # days before arrival; at least 1, so nobody cancels a stay that has begun
+    last_pickup: Rate | None = None  # the price an extra had before it was turned off. For the admin only; the server fills it in.
+    last_early_checkin: Rate | None = None
 
 
 def optional(kind):
@@ -371,7 +373,7 @@ def prices() -> dict:
         hotel = site_hotel(c)
         p, sample = prices_of(c, hotel)
         today = c.execute(text("SELECT (now() AT TIME ZONE time_zone)::date FROM hotels WHERE id = :h"), {"h": hotel}).scalar_one()
-        return p.model_dump() | {"sample": sample, "today": today}
+        return p.model_dump(exclude={"last_pickup", "last_early_checkin"}) | {"sample": sample, "today": today}
 
 
 @router.get("/website/free")

@@ -19,7 +19,7 @@ from fastapi.responses import FileResponse
 from pydantic import BaseModel, ConfigDict, StringConstraints
 from sqlalchemy import text
 
-from api.admin import Text, note
+from api.admin import LOST_DAYS, VALUABLE_DAYS, Text, note
 from api.auth import Me, fail, require
 from api.photos import DECODE, MAX_PHOTO, clean
 from db import hotel_tx
@@ -109,9 +109,9 @@ def log_item(body: ItemIn, me: Me = Depends(require(*LOGGERS))) -> dict:
         row = c.execute(text(
             "INSERT INTO lost_items (hotel_id, room_id, place, description, category, valuable, storage_place, hold_until, "
             "created_by, updated_by) SELECT :h, :room_id, :place, :description, :category, :valuable, :storage_place, "
-            "now() + make_interval(days => CASE WHEN :valuable THEN greatest(90, coalesce(lost_item_hold_days, 30)) ELSE coalesce(lost_item_hold_days, 30) END), :by, :by "
+            "now() + make_interval(days => greatest(coalesce(lost_item_hold_days, :usual), CASE WHEN :valuable THEN :least ELSE 1 END)), :by, :by "
             "FROM hotels WHERE id = :h RETURNING id, hold_until"),
-            body.model_dump() | {"h": me.hotel_id, "by": str(me.user_id)}).one()  # fmt: skip
+            body.model_dump() | {"h": me.hotel_id, "by": str(me.user_id), "usual": LOST_DAYS, "least": VALUABLE_DAYS}).one()  # fmt: skip
         payload = {"category": body.category, "valuable": body.valuable} | ({"room_id": body.room_id} if body.room_id else {})
         add_event(c, me.hotel_id, "item_found", f"item_found:{row.id}", payload | {"item_id": str(row.id)}, by=str(me.user_id))
         note(c, me, "lost_item.item_found", "lost_items", row.id, body.model_dump() | {"hold_until": row.hold_until})

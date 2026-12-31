@@ -313,7 +313,7 @@ export function useAction() {
       setBusy(false)
     }
   }
-  return { msg, err, busy, run, clear: () => setErr('') }
+  return { msg, err, busy, run, clear: () => { setErr(''); setMsg('') } }
 }
 
 export const big = 'btn'

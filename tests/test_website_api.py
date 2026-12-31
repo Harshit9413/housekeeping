@@ -511,16 +511,37 @@ MINE = f"{API}/website/booking"
 def test_prices_are_samples_until_the_admin_saves_real_ones(site):
     assert client().get(f"{API}/website/prices").json()["sample"] is True
     ad = login(site["admin"])
-    for bad in ({"standard": 0}, {"standard": 9.5}, {"currency": "XXX"}, {"free_cancel_days": 0}, {"pickup": 1_000_001}):
+    for bad in ({"standard": 0}, {"standard": 9.5}, {"currency": "XXX"}, {"free_cancel_days": 0}, {"free_cancel_days": -1},
+                {"free_cancel_days": 1.5}, {"free_cancel_days": 61}, {"free_cancel_days": None}, {"pickup": 0}, {"pickup": 1_000_001}):  # fmt: skip
         assert ad.post(ADMIN, json=PRICES | bad).status_code == 400
     assert login(site["manager"]).post(ADMIN, json=PRICES).status_code == 403
-    assert ad.post(ADMIN, json=PRICES).json() == PRICES | {"sample": False}
+    saved = PRICES | {"sample": False, "last_pickup": 40, "last_early_checkin": 1000}  # the sample price of early check-in is kept for later
+    assert ad.post(ADMIN, json=PRICES).json() == saved
     public = client().get(f"{API}/website/prices").json()
     public.pop("today")
-    assert ad.get(ADMIN).json() == public == PRICES | {"sample": False}
+    assert ad.get(ADMIN).json() == saved and public == PRICES | {"sample": False}  # the website never gets the last price of an extra that is off
     with owner().begin() as c:
         assert c.execute(text("SELECT count(*) FROM audit_log WHERE hotel_id = :h AND action = 'website_prices_changed'"),
                          {"h": site["id"]}).scalar() == 1  # fmt: skip
+
+
+def test_an_extra_that_is_off_keeps_its_last_price(site):
+    rooms_of(site, ("901", {}))
+    ad = login(site["admin"])
+    with owner().begin() as c:  # saved before there was a last price
+        c.execute(text("UPDATE hotels SET settings = jsonb_build_object('website', CAST(:s AS jsonb)) WHERE id = :h"), {"s": json.dumps(PRICES), "h": site["id"]})
+    old = ad.get(ADMIN).json()
+    assert old == PRICES | {"sample": False, "last_pickup": None, "last_early_checkin": None}
+    assert free().json()["extras"] == {"pickup": 40}  # works the same
+    booked = client().post(URL, json=ROOM | {"extras": ["pickup"]}).json()["token"]
+    off = PRICES | {"pickup": None, "last_pickup": 7}  # the last price is the server's, never the sender's
+    for _ in range(2):  # still there after saving again
+        assert ad.post(ADMIN, json=off).json()["last_pickup"] == 40
+    assert client().get(f"{API}/website/prices").json()["pickup"] is None and free().json()["extras"] == {}
+    assert client().post(URL, json=ROOM | {"another": True, "extras": ["pickup"]}).json()["code"] == "PRICE_CHANGED"
+    ad.post(ADMIN, json=PRICES | {"currency": "GBP", "pickup": 55})
+    b = client().post(MINE, json={"token": booked}).json()
+    assert (b["total"], b["currency"], b["extras"]) == (640, "USD", ["pickup"])  # an old booking keeps its currency and price
 
 
 def test_total_is_worked_out_by_the_server_and_kept(site):

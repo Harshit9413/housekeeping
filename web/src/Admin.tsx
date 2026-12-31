@@ -1,14 +1,15 @@
 import QRCode from 'qrcode'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { api } from './api'
 import Profile from './Profile'
 import { usePage } from './usePage'
 import { Alert, big, Done, Skeleton, useAction, useLoad } from './ui'
-import type { Prices } from './HotelShell'
+import { money, type Prices } from './HotelShell'
+import ZonePick from './ZonePick'
 import { day, fold, type Item } from './LostFound'
 
-type Hotel = { name: string; time_zone: string; photo_keep_days: number; lost_item_hold_days: number | null; pms_writeback_as: string
+type Hotel = { name: string; time_zone: string; pms_connected: boolean; lost_days: number; valuable_days: number; photo_keep_days: number | null; lost_item_hold_days: number | null; pms_writeback_as: string
   phone: string | null; address: string | null; email: string | null; check_in: string | null; check_out: string | null; messages_to: string | null }
 type User = { id: string; display_name: string; role: string; email: string | null; is_active: boolean; has_pin: boolean; locked: boolean; waiting: boolean }
 type Room = { id: string; number: string; floor: number; room_type: string; occupancy: string; condition: string }
@@ -20,7 +21,25 @@ const PHONE = ['staff', 'maintenance']
 const ROOM_TYPES = ['standard', 'regular', 'deluxe'] // the names are the hotel website's: hotel.<type>
 const field = 'field'
 const box = 'card space-y-3'
-const ZONES = typeof Intl.supportedValuesOf === 'function' ? Intl.supportedValuesOf('timeZone') : []
+
+/** A whole number with its limits and a help line. unit = what stands before the number, like a currency sign. */
+function NumberField({ label, help, unit, value, onChange, empty = false, max, example }: {
+  label: string; help?: ReactNode; unit?: string; value: number | null; onChange: (v: number | null) => void; empty?: boolean; max: number; example: number
+}) {
+  const { t } = useTranslation()
+  const id = useId()
+  return (
+    <div>
+      <label htmlFor={id}>{label}</label>
+      <div className="flex items-center gap-2">
+        {unit && <span className="mt-1 min-w-6 text-lg font-semibold text-stone-700" aria-hidden>{unit}</span>}
+        <input id={id} className={field} type="number" required={!empty} min={1} max={max} step={1} placeholder={t('ph.number', { n: example })} value={value ?? ''}
+               aria-describedby={help ? `${id}-help` : undefined} onChange={(e) => onChange(e.target.value === '' ? null : Number(e.target.value))} />
+      </div>
+      {help && <p id={`${id}-help`} className="text-sm text-stone-700">{help}</p>}
+    </div>
+  )
+}
 
 /** A-01 setup only: hotel, users, rooms, readiness rules, checklist (view), lost and found (view). Every save writes an audit_log row. */
 export default function Admin() {
@@ -69,26 +88,24 @@ function HotelForm({ saved }: { saved: Hotel }) {
   const a = useAction()
   const set = (k: keyof Hotel, v: Hotel[keyof Hotel]) => setH({ ...h, [k]: v })
   return (
-    <form className={`${box} max-w-xl`} onSubmit={(e) => {
+    <form className={`${box} max-w-xl`} onChange={a.clear} onSubmit={(e) => {
       e.preventDefault()
       a.run(async () => { await api('/admin/hotel', h); return t('admin.saved') })
     }}>
       <label className="block">{t('admin.hotel.name')}
         <input className={field} required maxLength={120} placeholder={t('ph.hotel')} value={h.name} onChange={(e) => set('name', e.target.value)} /></label>
-      <label className="block">{t('admin.hotel.timeZone')}
-        <input className={field} required list="zones" placeholder={t('ph.zone')} value={h.time_zone} onChange={(e) => set('time_zone', e.target.value)} /></label>
-      <datalist id="zones">{ZONES.map((z) => <option key={z} value={z} />)}</datalist>
-      <label className="block">{t('admin.hotel.photoDays')}
-        <input className={field} type="number" required min={1} max={3650} placeholder={t('ph.number', { n: 30 })} value={h.photo_keep_days}
-               onChange={(e) => set('photo_keep_days', Number(e.target.value))} /></label>
-      <label className="block">{t('admin.hotel.lostDays')}
-        <input className={field} type="number" min={1} max={3650} placeholder={t('ph.number', { n: 90 })} value={h.lost_item_hold_days ?? ''}
-               onChange={(e) => set('lost_item_hold_days', e.target.value ? Number(e.target.value) : null)} /></label>
-      <label className="block">{t('admin.hotel.writeback')}
-        <select className={field} value={h.pms_writeback_as} onChange={(e) => set('pms_writeback_as', e.target.value)}>
+      <ZonePick value={h.time_zone} onChange={(z) => set('time_zone', z)} />
+      <NumberField label={t('admin.hotel.photoDays')} help={t('admin.hotel.photoHelp')} max={3650} example={30} value={h.photo_keep_days} onChange={(v) => set('photo_keep_days', v)} />
+      <NumberField label={t('admin.hotel.lostDays')} help={t('admin.hotel.lostHelp', { days: h.lost_days, valuable: h.valuable_days })} empty max={3650} example={90}
+                   value={h.lost_item_hold_days} onChange={(v) => set('lost_item_hold_days', v)} />
+      <div>
+        <label htmlFor="pms">{t('admin.hotel.writeback')}</label>
+        <select id="pms" className={field} aria-describedby="pms-help" value={h.pms_writeback_as} onChange={(e) => set('pms_writeback_as', e.target.value)}>
           <option value="inspected">{t('condition.inspected')}</option>
           <option value="clean">{t('condition.clean')}</option>
-        </select></label>
+        </select>
+        <p id="pms-help" className="text-sm text-stone-700">{t('admin.hotel.pmsHelp')} {!h.pms_connected && <b>{t('admin.hotel.pmsNone')}</b>}</p>
+      </div>
       <fieldset className="space-y-3">
         <legend className="text-lg font-bold">{t('admin.hotel.contact')}</legend>
         <p>{t('admin.hotel.contactNote')}</p>
@@ -107,7 +124,7 @@ function HotelForm({ saved }: { saved: Hotel }) {
 
 function WebsitePart() {
   const { t } = useTranslation()
-  const { data, error } = useLoad<Prices>('/admin/website', 600_000)
+  const { data, error } = useLoad<AdminPrices>('/admin/website', 600_000)
   return (
     <section className="space-y-3">
       <h2 className="heading text-2xl font-extrabold">{t('admin.website.title')}</h2>
@@ -118,28 +135,53 @@ function WebsitePart() {
 }
 
 /** Prices, extras and the cancel rule of the hotel website. A booking already made keeps its own. */
-function WebsiteForm({ saved }: { saved: Prices }) {
+const EXTRA = ['pickup', 'early_checkin'] as const
+type AdminPrices = Prices & { last_pickup: number | null; last_early_checkin: number | null }
+/** An extra that is off shows its last price again when it is turned on. */
+const start = (p: AdminPrices) => ({ ...p, pickup: p.pickup ?? p.last_pickup, early_checkin: p.early_checkin ?? p.last_early_checkin })
+const isOn = (p: Prices) => ({ pickup: p.pickup !== null, early_checkin: p.early_checkin !== null })
+const currencyName = new Intl.DisplayNames('en', { type: 'currency' })
+const sign = (currency: string) => money(0, currency).replace(/[\d\s]/g, '')
+
+function WebsiteForm({ saved }: { saved: AdminPrices }) {
   const { t } = useTranslation()
-  const [{ sample, ...p }, setP] = useState(saved)
+  const [{ sample, ...p }, setP] = useState(() => start(saved))
+  const [on, setOn] = useState(() => isOn(saved))
+  const [currency, setCurrency] = useState(saved.currency) // the saved one
   const a = useAction()
-  const number = (k: Exclude<keyof typeof p, 'currency'>, min: number, max: number, empty = false) => (
-    <label key={k} className="block">{t(`admin.website.${k}`)}
-      <input className={field} type="number" required={!empty} min={min} max={max} placeholder={t('ph.number', { n: k === 'free_cancel_days' ? 2 : 1500 })} value={p[k] ?? ''}
-             onChange={(e) => setP({ ...p, sample, [k]: e.target.value === '' ? null : Number(e.target.value) })} /></label>
+  const price = (k: 'standard' | 'regular' | 'deluxe' | (typeof EXTRA)[number]) => (
+    <NumberField key={k} label={t(`admin.website.${k}`)} unit={sign(p.currency)} max={1_000_000} example={1500} value={p[k]} onChange={(v) => setP({ ...p, sample, [k]: v })}
+                 help={p[k] && Number.isInteger(p[k]) ? t('admin.website.preview', { price: money(p[k], p.currency) }) : undefined} />
   )
   return (
-    <form className={`${box} max-w-xl`} onSubmit={(e) => {
+    <form className={`${box} max-w-xl`} onChange={a.clear} onSubmit={(e) => {
       e.preventDefault()
-      a.run(async () => { setP(await api<Prices>('/admin/website', p)); return t('admin.saved') })
+      a.run(async () => {
+        const now = await api<AdminPrices>('/admin/website', { ...p, pickup: on.pickup ? p.pickup : null, early_checkin: on.early_checkin ? p.early_checkin : null })
+        setP(start(now))
+        setOn(isOn(now))
+        setCurrency(now.currency)
+        return t('admin.saved')
+      })
     }}>
       {sample && <p className="font-bold">{t('admin.website.sample')}</p>}
       <label className="block">{t('admin.website.currency')}
         <select className={field} value={p.currency} onChange={(e) => setP({ ...p, sample, currency: e.target.value })}>
-          {['INR', 'USD', 'EUR', 'GBP', 'AED'].map((c) => <option key={c}>{c}</option>)}
+          {['INR', 'USD', 'EUR', 'GBP', 'AED'].map((c) => <option key={c} value={c}>{t('admin.website.currencyRow', { code: c, sign: sign(c), name: currencyName.of(c) })}</option>)}
         </select></label>
-      {(['standard', 'regular', 'deluxe'] as const).map((k) => number(k, 1, 1_000_000))}
-      {(['pickup', 'early_checkin'] as const).map((k) => number(k, 1, 1_000_000, true))}
-      {number('free_cancel_days', 1, 60)}
+      <div role="status">{p.currency !== currency && <p className="rounded-xl border-l-4 border-amber-500 bg-amber-50 p-3 font-semibold text-amber-900"><span aria-hidden>⚠</span> {t('admin.website.notConverted')}</p>}</div>
+      {(['standard', 'regular', 'deluxe'] as const).map(price)}
+      {EXTRA.map((k) => (
+        <div key={k} className="space-y-2">
+          <label className="flex min-h-12 cursor-pointer items-center gap-3">
+            <input type="checkbox" role="switch" className="h-6 w-6 accent-emerald-600" checked={on[k]} onChange={(e) => setOn({ ...on, [k]: e.target.checked })} />
+            {t(`admin.website.offer_${k}`)} <b aria-hidden>{t(on[k] ? 'admin.website.on' : 'admin.website.off')}</b>
+          </label>
+          {on[k] && price(k)}
+        </div>
+      ))}
+      <NumberField label={t('admin.website.free_cancel_days')} max={60} example={2} value={p.free_cancel_days} onChange={(v) => setP({ ...p, sample, free_cancel_days: v! })}
+                   help={<>{p.free_cancel_days >= 1 && p.free_cancel_days <= 60 && Number.isInteger(p.free_cancel_days) && <span className="block font-semibold">{t('admin.website.cancelHelp', { count: p.free_cancel_days })}</span>}{t('admin.website.cancelLimits')}</>} />
       <p>{t('admin.website.note')}</p>
       <Done text={a.msg} />
       <Alert text={a.err} />

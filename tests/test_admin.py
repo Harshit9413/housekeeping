@@ -49,8 +49,30 @@ def test_hotel_settings(hotel):  # noqa: F811
     assert ad.post(f"{A}/hotel", json=HOTEL | {"time_zone": "Mars/Base"}).json()["code"] == "BAD_TIME_ZONE"
     assert ad.post(f"{A}/hotel", json=HOTEL | {"photo_keep_days": 0}).status_code == 400
     assert ad.post(f"{A}/hotel", json=HOTEL).json() == HOTEL | NO_CONTACT
-    assert ad.get(f"{A}/hotel").json() == HOTEL | NO_CONTACT
+    assert ad.get(f"{A}/hotel").json() == HOTEL | NO_CONTACT | {"pms_connected": False, "lost_days": 30, "valuable_days": 90}
     assert audits(hotel["id"], "hotels") == [("hotel_changed", "user", True)]
+
+
+def test_days_are_whole_numbers_from_1(hotel):  # noqa: F811
+    ad = login(hotel["admin"])
+    for field in ("photo_keep_days", "lost_item_hold_days"):
+        for bad in (0, -1, 1.5, 3651, "5", True):
+            assert ad.post(f"{A}/hotel", json=HOTEL | {field: bad}).json()["code"] == "BAD_INPUT", (field, bad)
+        for good in (1, 3650):
+            assert ad.post(f"{A}/hotel", json=HOTEL | {field: good}).json()[field] == good
+    assert ad.post(f"{A}/hotel", json=HOTEL | {"photo_keep_days": None}).json()["code"] == "BAD_INPUT"
+
+
+def test_time_zones_have_a_country_and_an_offset(hotel):  # noqa: F811
+    assert login(hotel["manager"]).get(f"{A}/zones").status_code == 403
+    ad = login(hotel["admin"])
+    zones = {z["zone"]: z for z in ad.get(f"{A}/zones").json()}
+    assert zones["Asia/Kolkata"] == {"zone": "Asia/Kolkata", "country": "IN", "offset": "+05:30"}
+    assert zones["UTC"]["offset"] == "+00:00" and len(zones) > 300 and "Factory" not in zones
+    for bad in ("Factory", "localtime", "India", "asia", "", "../etc/passwd"):
+        assert ad.post(f"{A}/hotel", json=HOTEL | {"time_zone": bad}).json()["code"] == "BAD_TIME_ZONE", bad
+    for good in ("Europe/Berlin", "UTC"):
+        assert ad.post(f"{A}/hotel", json=HOTEL | {"time_zone": good}).json()["time_zone"] == good
 
 
 def test_add_users_shows_the_secret_once_and_they_can_log_in(hotel):  # noqa: F811

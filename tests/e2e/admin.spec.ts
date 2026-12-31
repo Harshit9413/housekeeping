@@ -142,3 +142,115 @@ test('admin sets up the hotel, users, rooms, and sees rules and checklist', asyn
   await expect(page.getByRole('main').getByText('Optional')).toHaveCount(1)
   await shot(page, info, '5-checklist')
 })
+
+// Bugs 41 to 43: the time zone list, the PMS words and the days fields.
+test('hotel settings: time zone is found by city or country, and days have limits', async ({ page }, info) => {
+  await logIn(page, 'Admin A')
+  const zone = page.getByRole('combobox', { name: 'Time zone' })
+  const list = page.getByRole('listbox', { name: 'Time zone' })
+  await expect(zone).toHaveValue('Asia/Kolkata')
+  await expect(page.getByText('India, UTC+05:30 now')).toBeVisible()
+  const sent: Record<string, unknown>[] = []
+  await page.route('**/api/v1/admin/hotel', (r) => { if (r.request().method() === 'POST') sent.push(r.request().postDataJSON()); return r.continue() })
+  const save = page.getByRole('button', { name: 'Save' })
+  for (const width of [360, 1280]) {
+    await page.setViewportSize({ width, height: 740 })
+    await zone.click()
+    await expect(list.getByRole('option', { selected: true })).toContainText('Asia/Kolkata') // opens at the saved one
+    const [f, l] = [(await zone.boundingBox())!, (await list.boundingBox())!]
+    expect(l.y).toBeGreaterThanOrEqual(f.y + f.height) // below the field, so never over the banner or the tabs
+    expect([Math.round(l.x), Math.round(l.width)]).toEqual([Math.round(f.x), Math.round(f.width)])
+    expect(l.y + l.height).toBeLessThanOrEqual(740)
+    expect(l.height).toBeLessThanOrEqual(260)
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
+    await zone.fill('s')
+    expect(await list.getByRole('option').count()).toBeGreaterThan(20)
+    await zone.fill('India')
+    await expect(list.getByRole('option').first()).toHaveText('Asia/KolkataIndiaUTC+05:30') // before Indiana in the USA
+    await noSeriousAxe(page)
+    if (process.env.HK_E2E_EVIDENCE) await page.screenshot({ path: `test-results/evidence/admin-zone-${width}-${info.project.name}.png` })
+    await zone.press('Escape')
+    await expect(list).toHaveCount(0)
+    await expect(zone).toHaveValue('Asia/Kolkata')
+  }
+  await zone.fill('Atlantis')
+  await expect(list).toContainText('No time zone found')
+  await save.click()
+  expect(await zone.evaluate((e: HTMLInputElement) => e.validationMessage)).toBe('Pick a time zone from the list.')
+  expect(sent).toEqual([])
+  await zone.fill('kolkata')
+  await zone.press('ArrowDown')
+  await zone.press('ArrowUp')
+  await zone.press('Enter')
+  await expect(zone).toHaveValue('Asia/Kolkata')
+  expect(sent).toEqual([]) // Enter in the list picks, it does not save
+
+  await expect(page.getByLabel('Room status sent to hotel software (PMS) when a room is ready')).toBeVisible()
+  await expect(page.getByText('No PMS connected. This setting is not used now.')).toBeVisible()
+  await expect(page.getByText('Empty = hotel policy: 30 days. Valuable items are always kept at least 90 days.')).toBeVisible()
+  for (const [label, good] of [['Keep photos for (days)', '90'], ['Keep lost items for (days)', '']]) {
+    const days = page.getByLabel(label)
+    for (const bad of ['0', '-1', '1.5', '3651']) {
+      await days.fill(bad)
+      await save.click()
+      expect(await days.evaluate((e: HTMLInputElement) => e.validity.valid), `${label} ${bad}`).toBe(false)
+    }
+    await days.fill(good)
+  }
+  expect(sent).toEqual([])
+  await save.click()
+  await expect(said(page)).toHaveText('✓ Saved.')
+  expect(sent[0]).toMatchObject({ time_zone: 'Asia/Kolkata', photo_keep_days: 90, lost_item_hold_days: null })
+})
+
+// Bugs 44 to 46: extras on and off, the currency and the free cancellation days. Puts everything back at the end.
+test('website prices: an extra goes off and on with its old price, and the currency warns', async ({ page }, info) => {
+  await logIn(page, 'Admin A')
+  await page.getByRole('navigation', { name: 'Setup parts' }).getByRole('button', { name: 'Website prices' }).click()
+  const pickup = page.getByRole('switch', { name: 'Offer airport pickup' })
+  const price = page.getByLabel('Airport pickup, price per booking')
+  const save = page.getByRole('button', { name: 'Save' })
+  const onSite = async () => (await (await page.request.get('/api/v1/website/prices')).json()).pickup
+  await expect(pickup).toBeChecked()
+  await expect(price).toHaveValue('1500')
+  await expect(price.locator('xpath=../..')).toContainText('₹1,500')
+  await price.fill('')
+  await save.click()
+  expect(await price.evaluate((e: HTMLInputElement) => e.validity.valueMissing)).toBe(true) // On needs a price
+  await price.fill('1500')
+  await pickup.click()
+  await expect(price).toHaveCount(0)
+  await save.click()
+  await expect(said(page)).toHaveText('✓ Saved.')
+  expect(await onSite()).toBeNull()
+  await page.reload()
+  await expect(pickup).not.toBeChecked()
+  await pickup.click()
+  await expect(price).toHaveValue('1500') // the old price is back
+  await save.click()
+  await expect(said(page)).toHaveText('✓ Saved.')
+  expect(await onSite()).toBe(1500)
+
+  const currency = page.getByLabel('Currency')
+  await expect(currency.locator('option')).toHaveText(['INR (₹) - Indian Rupee', 'USD ($) - US Dollar', 'EUR (€) - Euro', 'GBP (£) - British Pound', 'AED (AED) - United Arab Emirates Dirham'])
+  await currency.selectOption('USD')
+  await expect(page.getByText('Prices are not converted. Please check every price.')).toBeVisible()
+  await expect(page.getByText('Saved.')).toHaveCount(0) // not saved yet
+  await expect(price).toHaveValue('1500')
+  await expect(page.getByText('Guests see: $1,500')).toBeVisible()
+
+  const days = page.getByLabel('Free cancellation until (days before check-in)')
+  for (const [n, text] of [['1', '1 = guest can cancel online up to 1 day before check-in'], ['2', '2 = guest can cancel online up to 2 days before check-in']]) {
+    await days.fill(n)
+    await expect(page.getByText(text)).toBeVisible()
+  }
+  await noSeriousAxe(page)
+  if (process.env.HK_E2E_EVIDENCE) await page.screenshot({ path: `test-results/evidence/admin-prices-${info.project.name}.png`, fullPage: true })
+  for (const bad of ['', '0', '-1', '1.5', '61']) {
+    await days.fill(bad)
+    await save.click()
+    expect(await days.evaluate((e: HTMLInputElement) => e.validity.valid), bad).toBe(false)
+  }
+  await currency.selectOption('INR')
+  await expect(page.getByText('Prices are not converted.', { exact: false })).toHaveCount(0)
+})
