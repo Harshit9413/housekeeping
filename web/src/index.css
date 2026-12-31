@@ -53,6 +53,8 @@ h1, h2, h3 { font-family: var(--font-display); letter-spacing: -0.015em; }
 /* The sticky header and floor bar must never hide the focused button (WCAG 2.4.11). */
 html { scroll-padding-top: 6rem; }
 
+/* The example text in every empty field, on the guest site and for staff. The font is the one of the field; 5.8:1 on white. */
+::placeholder { color: #5f6670; opacity: 1; letter-spacing: normal; }
 :focus-visible { outline: 3px solid var(--color-brand-600); outline-offset: 2px; }
 /* Headings get focus on page load only so screen readers read them; Tab never lands there, so no box. */
 [tabindex="-1"]:focus-visible { outline: none; }

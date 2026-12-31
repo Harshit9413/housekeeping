@@ -399,7 +399,7 @@ for (const [name, title] of Object.entries(PAGES))
       await expect(viewer).toBeHidden()
     } else if (name === 'Contact') {
       await page.getByRole('button', { name: 'Send Message' }).click()
-      await expect(page.getByLabel('Your name')).toBeFocused() // empty form: the browser asks for the name first
+      await expect(page.getByLabel('Your name')).toBeFocused() // empty form: the name first
       await expect(page.getByText('Thank you. The front desk has your request.')).toHaveCount(0)
     } else {
       await page.getByRole('main').getByRole('button', { name: /^Book/ }).first().click()
@@ -944,17 +944,17 @@ test('hotel website: a message needs a few details; a refused one sends nothing 
     return r.fulfill({ json: { rooms: [], mail: false, total: null, currency: null, token: null } })
   })
   const more = 'Please add a few more details to your message.'
-  for (const [path, open, start, hint] of [
-    ['/hotel/contact/', '', '', more],
-    ['/hotel/restaurant/', 'Book Your Table', 'I would like to book a table. Day, time and number of people: ', 'Please add the day, the time and the number of people.'],
-    ['/hotel/', 'Book Your Experience', 'I would like to book a spa visit. Day and time: ', 'Please add the day and the time.'],
+  for (const [path, open, hint] of [
+    ['/hotel/contact/', '', more],
+    ['/hotel/restaurant/', 'Book Your Table', 'Please add the day, the time and the number of people.'],
+    ['/hotel/', 'Book Your Experience', 'Please add the day and the time.'],
   ]) {
     sent.length = 0
     await page.goto(path)
     if (open) await page.getByRole('main').getByRole('button', { name: open }).first().click()
     const form = open ? page.getByRole('dialog') : page.getByRole('main').getByRole('form')
     const box = form.getByLabel('Message'), send = form.getByRole('button', { name: 'Send Message' }), alert = form.getByRole('alert')
-    await expect(box).toHaveValue(start)
+    await expect(box).toHaveValue('') // only an example is shown
     await form.getByLabel('Email').fill('fast@example.com')
     for (const name of ['12345 @@', '999']) {
       await form.getByLabel('Your name').fill(name)
@@ -962,13 +962,13 @@ test('hotel website: a message needs a few details; a refused one sends nothing 
       await expect(form.getByLabel('Your name')).toBeFocused()
     }
     await form.getByLabel('Your name').fill('राहुल')
-    for (const bad of ['.', ' '.repeat(10), '.'.repeat(10), ...(start ? [start] : [])]) {
+    for (const bad of ['', '.', ' '.repeat(10), '.'.repeat(10)]) {
       await box.fill(bad)
       await expect(alert).toHaveCount(0) // typing takes the old message away
       await send.click()
-      await expect(alert).toHaveText(bad === start ? hint : more)
+      await expect(alert).toHaveText(hint)
       await expect(box).toBeFocused()
-      await expect(box).toHaveAccessibleDescription(bad === start ? hint : more)
+      await expect(box).toHaveAccessibleDescription(hint)
       await expect(box).toHaveValue(bad)
       await expect(form.getByLabel('Email')).toHaveValue('fast@example.com')
     }
@@ -976,7 +976,7 @@ test('hotel website: a message needs a few details; a refused one sends nothing 
     await page.screenshot({ path: info.outputPath(`message${path.replaceAll('/', '-')}.png`) })
     await expect(page.getByText('Thank you. The front desk has your request.')).toHaveCount(0)
     expect(sent).toHaveLength(0)
-    const good = start ? `${start}Friday, 7 pm, 4 people` : 'Do you have parking?'
+    const good = open ? 'Friday, 7 pm, 4 people' : 'Do you have parking?'
     await box.fill(good)
     await send.click()
     await expect(page.getByText('Thank you. The front desk has your request.')).toBeVisible()
@@ -1078,9 +1078,9 @@ test('hotel website: a room request and a message reach the front desk', async (
   await dialog.getByLabel('Email').fill('guest@example.com')
   await dialog.getByLabel('Check-in date').fill(arrive)
   await dialog.getByLabel('Check-out date').fill(leave)
-  // Wrong input stays in the form: only spaces, two emails in one box, a stay over 30 nights.
+  // Wrong input stays in the form (names: forms.spec.ts): two emails in one box, a stay over 30 nights.
   const valid = (label: string) => dialog.getByLabel(label).evaluate((e: HTMLInputElement) => e.validity.valid)
-  for (const [label, bad, good] of [['Your name', '   ', guest], ['Your name', 'QA Test 12345 @@', "Anne-Marie O'Neil"], ['Your name', '@@@', 'प्रिया शर्मा'], ['Your name', 'John5', 'José Núñez'], ['Your name', 'John_Doe', guest], ['Email', 'a@b.test,c@d.test', 'guest@example.com'], ['Check-out date', day(120), leave]]) {
+  for (const [label, bad, good] of [['Email', 'a@b.test,c@d.test', 'guest@example.com'], ['Check-out date', day(120), leave]]) {
     await dialog.getByLabel(label).fill(bad)
     expect(await valid(label), `${label}: ${bad}`).toBe(false)
     await dialog.getByLabel(label).fill(good)

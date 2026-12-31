@@ -35,6 +35,7 @@ test('linen: cleaner collects dirty → washed, add new', async ({ browser }, in
   await cleaner.getByRole('button', { name: new RegExp(`^Room ${n}\\b`) }).click({ timeout: 15_000 })
   await cleaner.getByText('Report dirty linen collected').click()
   if (item !== 'Sheets') await cleaner.getByLabel('Linen type').selectOption(item)
+  await expect(cleaner.getByLabel('Quantity')).toHaveAttribute('placeholder', 'Example: 10')
   await cleaner.getByLabel('Quantity').fill('3')
   const collect = cleaner.getByRole('button', { name: 'Collect dirty' })
 

@@ -116,10 +116,10 @@ export default function PinLogin({ hotel, person, onLogin, onEmail, onBack }: {
           inputMode="none" keeps the phone keyboard closed, so the big pad below stays the main way to type. */}
       <form className="space-y-4" onSubmit={(e) => { e.preventDefault(); if (!busy && pin.length === 6) submit() }}>
         <label htmlFor="pin" className="block">{t('pin.enterPin')}</label>
-        <input id="pin" ref={pinBox} type="password" inputMode="none" autoComplete="off"
+        <input id="pin" ref={pinBox} type="password" inputMode="none" autoComplete="off" placeholder={t('ph.pin')}
                readOnly={busy} value={pin} aria-invalid={!!error} aria-describedby={error ? 'pin-error' : undefined}
                onChange={(e) => setPin(e.target.value.replace(/[^0-9]/g, '').slice(0, 6))} // 0-9 only, so pasted spaces or other scripts are dropped
-               className="h-14 w-full rounded-2xl border-2 border-brand-300 bg-white text-center text-3xl tracking-[0.5em] shadow-inner focus:border-brand-600 focus:ring-4 focus:ring-brand-200 focus:outline-none" />
+               className="h-14 w-full rounded-2xl border-2 border-brand-300 bg-white text-center text-3xl tracking-[0.5em] shadow-inner placeholder:text-lg focus:border-brand-600 focus:ring-4 focus:ring-brand-200 focus:outline-none" />
         <p aria-live="polite" className="sr-only">{t('pin.pinLabel', { count: pin.length })}</p>
         {alert}
         <div className="grid grid-cols-3 gap-3">

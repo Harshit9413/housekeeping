@@ -98,7 +98,7 @@ export function AmenitiesPage() {
             <div className={s.words} data-r="right">
               <Title>{t('hotel.spaTitle')}</Title>
               <p>{rich(t('hotel.spaText'))}</p>
-              <button type="button" className={s.gold} onClick={() => ask({ kind: 'message', message: t('hotel.ask.spa') })}>{t('hotel.bookSpa')}</button>
+              <button type="button" className={s.gold} onClick={() => ask({ kind: 'message', message: '', topic: 'spa' })}>{t('hotel.bookSpa')}</button>
             </div>
           </section>
           <section className={s.day}>
@@ -151,7 +151,7 @@ export function RestaurantPage() {
                   </li>
                 ))}
               </ul>
-              <button type="button" className={s.gold} onClick={() => ask({ kind: 'message', message: t('hotel.ask.table') })}>{t('hotel.bookTable')}</button>
+              <button type="button" className={s.gold} onClick={() => ask({ kind: 'message', message: '', topic: 'table' })}>{t('hotel.bookTable')}</button>
             </div>
           </section>
         </>

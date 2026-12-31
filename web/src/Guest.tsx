@@ -105,7 +105,7 @@ export default function Guest() {
           {broken && (
             <form className="card space-y-3" noValidate onSubmit={sendBroken} onKeyDown={(e) => { if (e.key === 'Escape' && !busy) closeBroken() }}>
               <label className="block font-bold" htmlFor="broken-details">{t('guest.broken.label')}</label>
-              <textarea id="broken-details" name="details" className="field py-2" rows={3} maxLength={300} required autoFocus readOnly={busy}
+              <textarea id="broken-details" name="details" className="field py-2" rows={3} maxLength={300} placeholder={t('ph.problem')} required autoFocus readOnly={busy}
                         aria-describedby="broken-hint" aria-invalid={!!brokenErr} />
               <p id="broken-hint" className="text-stone-700">{t('guest.broken.hint')}</p>
               <Alert text={brokenErr} />

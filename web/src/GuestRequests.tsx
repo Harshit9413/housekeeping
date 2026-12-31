@@ -144,12 +144,12 @@ function ReportProblem({ rooms: { data, error }, onSent }: { rooms: { data: Room
       <h2 id="rp-title" className="col-span-full text-lg font-bold">{t('repairs.report')}</h2>
       <label className="block">{t('repairs.reportRoom')}
         <select name="room" className="field" required defaultValue="">
-          <option value="" disabled>{t('repairs.reportPickRoom')}</option>
+          <option value="" disabled>{t('select')}</option>
           {data?.rooms.map((r) => <option key={r.id} value={r.id}>{t('room', { number: r.number })}</option>)}
         </select></label>
       <label className="block">{t('repairs.reportWhat')}
         <select name="item" className="field" required defaultValue="">
-          <option value="" disabled>{t('repairs.reportPickWhat')}</option>
+          <option value="" disabled>{t('select')}</option>
           {DAMAGE_ITEMS.map((i) => <option key={i} value={i}>{t(`repairs.items.${i}`)}</option>)}
         </select></label>
       <label className="flex min-h-12 items-center gap-3"><input type="checkbox" name="blocks" className="h-6 w-6 accent-emerald-600" />{t('damage.blocks')}</label>

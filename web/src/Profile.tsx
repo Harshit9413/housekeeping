@@ -21,9 +21,9 @@ export default function Profile() {
       }}>
         <h3 className="text-lg font-bold">{t('password.title')}</h3>
         <label className="block">{t('password.current')}
-          <input className="field" name="current" type="password" autoComplete="current-password" required /></label>
+          <input className="field" name="current" type="password" autoComplete="current-password" placeholder={t('ph.currentPassword')} required /></label>
         <label className="block">{t('password.new')}
-          <input className="field" name="new" type="password" autoComplete="new-password" minLength={10} required /></label>
+          <input className="field" name="new" type="password" autoComplete="new-password" minLength={10} placeholder={t('ph.newPassword')} required /></label>
         <Done text={a.msg} />
         <Alert text={a.err} />
         <button className="btn btn-primary" aria-disabled={a.busy}>{t('password.submit')}</button>

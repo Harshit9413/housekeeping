@@ -42,7 +42,7 @@ function Filters({ list, floor, setFloor, q, setQ }: { list: Room[]; floor: numb
   const floors = [...new Set(list.map((r) => r.floor))].sort((a, b) => a - b)
   return (
     <div className="card flex flex-col gap-3 p-4 lg:flex-row lg:items-center">
-      <input type="search" className="field lg:max-w-xs" aria-label={t('board.search')} placeholder={t('board.search')} value={q} onChange={(e) => setQ(e.target.value)} />
+      <input type="search" className="field lg:max-w-xs" aria-label={t('board.search')} placeholder={t('ph.searchBoard')} value={q} onChange={(e) => setQ(e.target.value)} />
       <div role="group" aria-label={t('board.floorTabs')} className="flex flex-wrap gap-1">
         <button className={tab} aria-pressed={floor === null} onClick={() => setFloor(null)}>{t('board.allFloors')} <span className="text-sm">{list.length}</span></button>
         {floors.map((f) => <button key={f} className={tab} aria-pressed={floor === f} onClick={() => setFloor(f)}>{t('rooms.floor', { floor: f })} <span className="text-sm">{list.filter((r) => r.floor === f).length}</span></button>)}
@@ -136,7 +136,7 @@ export function RoomMap({ onAssign }: { onAssign: () => void }) {
           <button className="btn btn-ghost" onClick={() => g.setPicked(shown.filter(g.movable).map((r) => r.id))}>{t('board.selectAll')}</button>
           <button className="btn btn-ghost" onClick={() => g.setPicked([])}>{t('board.clear')}</button>
           <select className="field w-auto min-w-40 flex-1" aria-label={t('board.who')} value={who} onChange={(e) => setWho(e.target.value)}>
-            <option value="">{t('board.choose')}</option>
+            <option value="">{t('select')}</option>
             {g.team?.map((p) => <option key={p.id} value={p.id}>{p.name} · {t('dash.rooms', { n: p.rooms, max: p.max_rooms })}</option>)}
           </select>
           <button className="btn btn-primary" disabled={!who || !g.chosen.length || g.busy} onClick={() => g.give(who)}>{t('board.give')}</button>

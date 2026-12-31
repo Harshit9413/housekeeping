@@ -143,6 +143,7 @@ test('guest: "Something is broken" sends nothing until the guest says what; the 
   // By keyboard: Enter opens the form with the cursor in the box; Escape and Cancel close it. Nothing is sent.
   await open.focus()
   await page.keyboard.press('Enter')
+  await expect(box).toHaveAttribute('placeholder', 'Describe the problem. Example: AC is not cooling')
   await expect(box).toBeFocused()
   await shot(page, info, '9-broken-form')
   expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0)

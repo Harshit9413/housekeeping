@@ -59,7 +59,7 @@ function LinenCard({ l, load }: { l: Row; load: () => void }) {
       <p className="text-slate-700">{t('linen.clean', { n: l.current_stock_clean })} · {t('linen.dirty', { n: l.current_stock_dirty })}</p>
       <div className="flex flex-wrap items-end gap-2">
         <label className="w-20 text-sm font-semibold">{t('linen.qty')}
-          <input ref={box} required className="field" type="number" min="1" max="200" aria-label={t('linen.qtyLabel', { item })} value={qty} onChange={(e) => setQty(e.target.value)} />
+          <input ref={box} required className="field" type="number" min="1" max="200" placeholder={t('ph.number', { n: 10 })} aria-label={t('linen.qtyLabel', { item })} value={qty} onChange={(e) => setQty(e.target.value)} />
         </label>
         <button className="btn btn-go btn-sm flex-1 whitespace-nowrap" disabled={!l.current_stock_dirty} aria-disabled={act.busy} aria-label={t('linen.washedLabel', { item })} onClick={() => send('washed')}>{t('linen.washed')}</button>
         <button className="btn btn-ghost btn-sm flex-1 whitespace-nowrap" aria-disabled={act.busy} aria-label={t('linen.restockLabel', { item })} onClick={() => send('restock')}>{t('linen.restock')}</button>

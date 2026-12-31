@@ -78,11 +78,11 @@ function ItemForm({ roomId, onSaved }: { roomId?: string; onSaved?: () => void }
     <form className={roomId ? 'space-y-3 pt-3' : wide} onSubmit={save}>
       <Done text={a.msg} />
       <Alert text={a.err || photoErr} />
-      <label className="block">{t('lost.what')}<input name="description" className="field" required maxLength={500} pattern=".*\S.*" title={t('lost.needText')} /></label>
+      <label className="block">{t('lost.what')}<input name="description" className="field" placeholder={t('ph.item')} required maxLength={500} pattern=".*\S.*" title={t('lost.needText')} /></label>
       <Category onChange={(c) => setDocs(c === 'documents')} />
       <label className="flex min-h-12 items-center gap-3"><input type="checkbox" name="valuable" className="h-6 w-6 accent-emerald-600" />{t('lost.valuable')}</label>
-      {!roomId && <><RoomPick onChange={setRoom} /><label className="block">{t('lost.place')}<input name="place" className="field" required={!room} maxLength={100} pattern=".*\S.*" title={t('lost.needText')} /></label></>}
-      <label className="block">{t('lost.storage')}<input name="storage_place" className="field" maxLength={100} pattern=".*\S.*" title={t('lost.needText')} /></label>
+      {!roomId && <><RoomPick onChange={setRoom} /><label className="block">{t('lost.place')}<input name="place" className="field" placeholder={t('ph.place')} required={!room} maxLength={100} pattern=".*\S.*" title={t('lost.needText')} /></label></>}
+      <label className="block">{t('lost.storage')}<input name="storage_place" className="field" placeholder={t('ph.storage')} maxLength={100} pattern=".*\S.*" title={t('lost.needText')} /></label>
       {!docs && <label className="block">{t('lost.photo')}<input type="file" name="photo" accept="image/*" capture="environment" className="field" /></label>}
       <p className="font-semibold text-amber-800"><span aria-hidden>⚠</span> {t('lost.noId')}</p>
       <button className="btn btn-primary" aria-disabled={a.busy}>{t('lost.save')}</button>
@@ -113,7 +113,7 @@ function ReturnAsk({ id, item, guest, reportId, act, send }: { id: string; item:
         send(`/lost-items/${id}/return-request`, { guest_ref: val(f, 'guest_ref'), id_checked: f.has('id_checked'), report_id: reportId }, 'lost.askSent')
       }}>
         <label className="block">{t('lost.guest')}
-          <input name="guest_ref" className="field" required pattern={REF} title={t('lost.refHint')} defaultValue={guest} aria-label={t('lost.guestItem', { item })} /></label>
+          <input name="guest_ref" className="field" placeholder={t('ph.booking')} required pattern={REF} title={t('lost.refHint')} defaultValue={guest} aria-label={t('lost.guestItem', { item })} /></label>
         <label className="flex min-h-12 items-center gap-3">
           <input type="checkbox" name="id_checked" className="h-6 w-6 accent-emerald-600" aria-label={t('lost.idCheckedItem', { item })} />{t('lost.idChecked')}</label>
         <button className="btn btn-primary btn-sm" aria-disabled={act.busy} aria-label={t('lost.askGoItem', { item })}>{t('lost.askGo')}</button>
@@ -201,11 +201,11 @@ function LossReport({ act, send }: { act: Act; send: Send }) {
           return list.length ? t('lost.matchesFound', { count: list.length }) : t('lost.noMatches')
         })
       }}>
-        <label className="block">{t('lost.what')}<input name="description" className="field" required maxLength={500} pattern=".*\S.*" title={t('lost.needText')} /></label>
+        <label className="block">{t('lost.what')}<input name="description" className="field" placeholder={t('ph.item')} required maxLength={500} pattern=".*\S.*" title={t('lost.needText')} /></label>
         <Category />
         <RoomPick />
         <label className="block">{t('lost.lostOn')}<input type="date" name="lost_on" className="field" max={new Date().toLocaleDateString('en-CA')} /></label>
-        <label className="block">{t('lost.guest')}<input name="guest_ref" className="field" pattern={REF} title={t('lost.refHint')} /></label>
+        <label className="block">{t('lost.guest')}<input name="guest_ref" className="field" placeholder={t('ph.booking')} pattern={REF} title={t('lost.refHint')} /></label>
         <button className="btn btn-primary" aria-disabled={act.busy}>{t('lost.findMatches')}</button>
       </form>
       {found && <Matches {...found} act={act} send={send} />}
@@ -274,7 +274,7 @@ export default function LostFound({ role }: { role: Role }) {
                   send(`/lost-items/${i.id}/storage`, { storage_place: val(new FormData(e.currentTarget), 'storage_place') }, 'lost.moved', 'PATCH')
                 }}>
                   <label className="min-w-0 flex-1">{t('lost.newPlace')}
-                    <input name="storage_place" className="field" required maxLength={100} pattern=".*\S.*" title={t('lost.needText')} aria-label={t('lost.moveItem', { item })} /></label>
+                    <input name="storage_place" className="field" placeholder={t('ph.storage')} required maxLength={100} pattern=".*\S.*" title={t('lost.needText')} aria-label={t('lost.moveItem', { item })} /></label>
                   <button className="btn btn-dark btn-sm shrink-0" aria-disabled={act.busy} aria-label={t('lost.savePlaceItem', { item })}>{t('lost.savePlace')}</button>
                 </form>
               </details>}

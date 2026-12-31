@@ -41,7 +41,7 @@ export default function PickPerson({ people, onLogin }: { people: Person[]; onLo
         <label key={role} className="block space-y-1">
           <span className="font-semibold">{t(label)}</span>
           <select className="field" value="" onChange={(e) => onLogin(people.find((p) => p.user_id === e.target.value)!)}>
-            <option value="" disabled>{t('pin.choose')}</option>
+            <option value="" disabled>{t('select')}</option>
             {people.filter((p) => p.role === role).map((p) => <option key={p.user_id} value={p.user_id}>{p.display_name}</option>)}
           </select>
         </label>
@@ -52,7 +52,7 @@ export default function PickPerson({ people, onLogin }: { people: Person[]; onLo
           <label className="block space-y-1">
             <span>{t('guest.door.pick')}</span>
             <select className="field" value="" onChange={(e) => location.assign(`/guest/#${e.target.value}`)}>
-              <option value="" disabled>{t('guest.door.choose')}</option>
+              <option value="" disabled>{t('select')}</option>
               {rooms.map((r) => <option key={r.token} value={r.token}>{t('room', { number: r.number })}</option>)}
             </select>
           </label>

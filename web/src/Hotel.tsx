@@ -127,7 +127,7 @@ export default function Hotel() {
             <div className={s.words}>
               <Title>{t('hotel.spaTitle')}</Title>
               <p data-r="right">{t('hotel.spaText')}</p>
-              <button type="button" data-r="up" className={s.gold} onClick={() => ask({ kind: 'message', message: t('hotel.ask.spa') })}>{t('hotel.bookSpa')}</button>
+              <button type="button" data-r="up" className={s.gold} onClick={() => ask({ kind: 'message', message: '', topic: 'spa' })}>{t('hotel.bookSpa')}</button>
             </div>
           </section>
 
@@ -136,7 +136,7 @@ export default function Hotel() {
             <div className={s.words}>
               <Title>{t('hotel.foodTitle')}</Title>
               <p data-r="left">{t('hotel.foodText')}</p>
-              <button type="button" data-r="up" className={s.gold} onClick={() => ask({ kind: 'message', message: t('hotel.ask.table') })}>{t('hotel.bookTable')}</button>
+              <button type="button" data-r="up" className={s.gold} onClick={() => ask({ kind: 'message', message: '', topic: 'table' })}>{t('hotel.bookTable')}</button>
             </div>
             <Photo name="restaurant" kind="wipe" alt={t('hotel.foodAlt')} />
           </section>

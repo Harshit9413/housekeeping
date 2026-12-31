@@ -121,7 +121,7 @@ export default function FrontDesk() {
       <div className="card space-y-3">
         <div className="grid gap-3 sm:grid-cols-2">
           <label className="text-sm font-semibold text-slate-700">{t('desk.search')}
-            <input type="search" className="field" value={q} onChange={(e) => setQ(e.target.value)} />
+            <input type="search" className="field" placeholder={t('ph.searchDesk')} value={q} onChange={(e) => setQ(e.target.value)} />
           </label>
           <label className="text-sm font-semibold text-slate-700">{t('desk.reason')}
             <select className="field" value={reason} onChange={(e) => setReason(e.target.value)}>

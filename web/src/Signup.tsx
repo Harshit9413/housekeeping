@@ -22,11 +22,11 @@ export default function Signup({ onBack }: { onBack: () => void }) {
       <Alert text={a.err} />
       {!sent && <>
         <label className="block font-semibold">{t('signup.name')}
-          <input className="field" name="display_name" autoComplete="name" maxLength={80} required /></label>
+          <input className="field" name="display_name" autoComplete="name" maxLength={80} placeholder={t('ph.name')} required /></label>
         <label className="block font-semibold">{t('login.email')}
-          <input className="field" name="email" type="email" autoComplete="username" maxLength={254} required /></label>
+          <input className="field" name="email" type="email" autoComplete="username" maxLength={254} placeholder={t('ph.email')} required /></label>
         <label className="block font-semibold">{t('signup.password')}
-          <input className="field" name="password" type="password" autoComplete="new-password" minLength={10} required /></label>
+          <input className="field" name="password" type="password" autoComplete="new-password" minLength={10} placeholder={t('ph.createPassword')} required /></label>
         <button className="btn btn-primary w-full" aria-disabled={a.busy}>{t('signup.submit')}</button>
       </>}
       <button type="button" className="min-h-12 px-4 font-semibold text-brand-800 underline" onClick={onBack}>{t('signup.back')}</button>

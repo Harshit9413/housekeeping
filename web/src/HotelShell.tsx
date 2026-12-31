@@ -113,7 +113,7 @@ function Count({ k, min, full, value, set }: { k: (typeof COUNTS)[number][0]; mi
   )
 }
 
-export type Ask = ({ kind: 'room'; room_type: string } & typeof STAY) | { kind: 'message'; message: string }
+export type Ask = ({ kind: 'room'; room_type: string } & typeof STAY) | { kind: 'message'; message: string; topic?: 'table' | 'spa' }
 
 export const EXTRAS = ['pickup', 'early_checkin'] as const
 export type Prices = { currency: string; standard: number; regular: number; deluxe: number; pickup: number | null; early_checkin: number | null; free_cancel_days: number; sample: boolean; today: string }
@@ -137,20 +137,23 @@ export function CancelRule({ until }: { until: string | null }) {
 
 export function EmailField(p: { value: string; onChange: (e: { target: { value: string } }) => void }) {
   const { t } = useTranslation()
-  return <label>{t('hotel.contactPage.email')}<input type="email" required maxLength={120} pattern="[^\s@,;]+@[^\s@,;]+\.[^\s@,;]+" title={t('hotel.ask.emailHint')} autoComplete="email" {...p} /></label>
+  return <label>{t('hotel.contactPage.email')}<input type="email" required maxLength={120} pattern="[^\s@,;]+@[^\s@,;]+\.[^\s@,;]+" title={t('hotel.ask.emailHint')} autoComplete="email" placeholder={t('ph.email')} {...p} /></label>
 }
 
 type Sent = 'booked' | 'noRoom' | 'message'
-// Letters of any language, spaces and . ' ’ -, at least one letter; the server has the same rule (api/website.py)
-const NAME = String.raw`[\p{L}\p{M}\u200c\u200d .'’\-]*\p{L}[\p{L}\p{M}\u200c\u200d .'’\-]*`
+/** What is wrong with a guest's name (a text key), or ''. 2 to 50 characters without the spaces at both ends: letters of any language,
+ *  spaces and . ' ’ -, at least 2 letters. The server has the same rule (real_name in api/website.py); tests/names.json checks both. */
+const nameError = (name: string) => {
+  const n = name.trim(), length = [...n].length
+  if (!length) return 'nameEmpty'
+  if (length < 2) return 'nameShort'
+  if (length > 50) return 'nameLong'
+  // \u200c and \u200d are invisible joiners that some Hindi and Persian names need
+  return /^[\p{L}\p{M}\u200c\u200d .'’-]+$/u.test(n) && /\p{L}.*\p{L}/u.test(n) ? '' : 'nameHint'
+}
 
 // The text key of what is missing in a message, or ''. The server has the same rule (api/website.py).
-const missing = (message: string, starts: Record<string, string>) => {
-  const m = message.trim()
-  const start = Object.keys(starts).find((k) => m.startsWith(starts[k].trim()))
-  if (start && !/[\p{L}\p{N}]/u.test(m.slice(starts[start].trim().length))) return `${start}More`
-  return [...m].length < 10 || !/\p{L}/u.test(m) ? 'messageMore' : ''
-}
+const missing = (message: string, topic = 'message') => ([...message.trim()].length < 10 || !/\p{L}/u.test(message) ? `${topic}More` : '')
 
 // Books a free room, or sends a message to the front desk. If no room is free it says so: the front desk answers the guest.
 /** onState: is anything different from how the form opened, and is it being sent? The box asks before it closes, or does not close. */
@@ -171,6 +174,9 @@ export function RequestForm({ ask, label, onSent, onState }: { ask: Ask; label?:
   const [vague, setVague] = useState('') // the text key of what is missing in the message
   const box = useRef<HTMLTextAreaElement>(null)
   const vagueId = useId()
+  const [badName, setBadName] = useState('') // the text key of what is wrong with the name
+  const nameBox = useRef<HTMLInputElement>(null)
+  const nameId = useId()
   const today = usePrices()?.today ?? day(undefined, 0) // the hotel's date; the guest's own until it is loaded
   const { arrive, leave, rooms } = f
   const picked = useRef(leave ?? '')
@@ -199,7 +205,7 @@ export function RequestForm({ ask, label, onSent, onState }: { ask: Ask; label?:
   const unpriced = priced && !quote && !wrong // no total on the screen yet: Send waits for it
   const total = stay === undefined ? null : stay + chosen.reduce((sum, k) => sum + offer!.extras[k]!, 0)
   const field = (k: string) => ({
-    value: f[k], onChange: (e: { target: { value: string } }) => { setF(change(f, k, e.target.value, picked)); act.clear(); setVague('') },
+    value: f[k], onChange: (e: { target: { value: string } }) => { setF(change(f, k, e.target.value, picked)); act.clear(); setVague(''); setBadName('') },
   })
   const send = (another = false) => act.run(async () => {
     const r = await api<{ rooms: string[]; mail: boolean; total: number | null; currency: string | null; token: string | null }>('/website/requests', ask.kind === 'message' ? f : {
@@ -223,19 +229,30 @@ export function RequestForm({ ask, label, onSent, onState }: { ask: Ask; label?:
     </>
   )
   const submit = () => {
-    const what = ask.kind === 'message' ? missing(f.message, { table: t('hotel.ask.table'), spa: t('hotel.ask.spa') }) : ''
+    const what = ask.kind === 'message' ? missing(f.message, ask.topic) : ''
     setVague(what)
     if (what) box.current?.focus()
     else if (!wrong && (quote || ask.kind === 'message')) send()
   }
+  // On the click (Enter makes one too), so our words come before the pop-ups of the browser for the other fields.
+  const checkName = (e: MouseEvent) => {
+    setF(fixCounts)
+    const what = nameError(f.name)
+    setBadName(what)
+    if (!what) return
+    e.preventDefault()
+    nameBox.current!.focus()
+  }
   // No name="" on the inputs: even without JavaScript nothing typed here can end up in the address bar.
   return (
     <form aria-label={label ?? t(`hotel.ask.${ask.kind}Title`)} onSubmit={(e) => { e.preventDefault(); submit() }}>
-      <label>{t('hotel.contactPage.name')}<input required maxLength={80} pattern={NAME} title={t('hotel.ask.nameHint')} autoComplete="name" {...field('name')} /></label>
+      <label>{t('hotel.contactPage.name')}<input ref={nameBox} required autoComplete="name" placeholder={t('ph.name')} {...field('name')}
+        aria-invalid={!!badName} aria-describedby={badName ? nameId : undefined} /></label>
+      {badName && <p id={nameId} role="alert">{t(`hotel.ask.${badName}`)}</p>}
       <EmailField {...field('email')} />
       {ask.kind === 'message' ? (
         <>
-          <label>{t('hotel.contactPage.message')}<textarea ref={box} required rows={5} maxLength={1000} {...field('message')}
+          <label>{t('hotel.contactPage.message')}<textarea ref={box} aria-required rows={5} maxLength={1000} placeholder={t(`ph.${ask.topic ?? 'message'}`)} {...field('message')}
             aria-invalid={!!vague} aria-describedby={vague ? vagueId : undefined} /></label>
           {vague && <p id={vagueId} role="alert">{t(`hotel.ask.${vague}`)}</p>}
         </>
@@ -291,7 +308,7 @@ export function RequestForm({ ask, label, onSent, onState }: { ask: Ask; label?:
           <button type="button" className={s.retry} onClick={() => { act.clear(); sendButton.current?.focus() }}>{t('hotel.ask.notAnother')}</button>
         </div>
       )}
-      <button ref={sendButton} className={s.gold} aria-disabled={act.busy || unpriced} onClick={() => setF(fixCounts)}>{t(ask.kind === 'room' ? 'hotel.ask.sendRoom' : 'hotel.contactPage.send')}</button>
+      <button ref={sendButton} className={s.gold} aria-disabled={act.busy || unpriced} onClick={checkName}>{t(ask.kind === 'room' ? 'hotel.ask.sendRoom' : 'hotel.contactPage.send')}</button>
     </form>
   )
 }

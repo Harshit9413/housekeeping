@@ -1,5 +1,30 @@
 {
   "sections": "Sections",
+  "select": "Select...",
+  "ph": {
+    "name": "Enter your full name",
+    "email": "name@example.com",
+    "table": "Example: 5 January, 8 PM, 4 people",
+    "spa": "Example: 5 January, 4 PM, 2 people",
+    "message": "Write your message here",
+    "password": "Enter your password",
+    "createPassword": "Create a password",
+    "pin": "Enter your PIN",
+    "currentPassword": "Enter current password",
+    "newPassword": "Enter new password",
+    "searchBoard": "Search by room or cleaner name",
+    "searchDesk": "Search by room number",
+    "room": "Example: 101",
+    "problem": "Describe the problem. Example: AC is not cooling",
+    "reason": "Write a short reason",
+    "item": "Example: Black phone charger",
+    "place": "Example: Lobby",
+    "storage": "Example: Shelf 2",
+    "booking": "Example: BK-1024",
+    "hotel": "Example: Luxury Hotel",
+    "zone": "Example: Asia/Kolkata",
+    "number": "Example: {{n}}"
+  },
   "app": {
     "name": "Housekeeping",
     "loading": "Loading…"
@@ -41,7 +66,6 @@
     "title": "Who are you?",
     "pickName": "Tap your name",
     "cleaner": "Cleaner",
-    "choose": "Choose your name",
     "enterPin": "Type your PIN",
     "pinLabel_one": "PIN, 1 digit typed",
     "pinLabel_other": "PIN, {{count}} digits typed",
@@ -603,7 +627,6 @@
     "door": {
       "title": "Guest",
       "pick": "Open the guest page of a room",
-      "choose": "Choose a room",
       "back": "Back to the names"
     },
     "intro": "Tap what you need. We bring it to your room.",
@@ -733,9 +756,7 @@
     "noneText": "All rooms are in good order. A new problem from a cleaner, a guest or you shows here.",
     "report": "Report a problem",
     "reportRoom": "Which room?",
-    "reportPickRoom": "Pick a room",
     "reportWhat": "What is wrong?",
-    "reportPickWhat": "Pick a problem",
     "reportSend": "Send report"
   },
   "damage": {
@@ -883,7 +904,6 @@
     "clear": "Clear",
     "cancel": "Cancel",
     "who": "Give to",
-    "choose": "Choose a cleaner",
     "give": "Give rooms",
     "given_one": "{{count}} room given to {{name}}.",
     "given_other": "{{count}} rooms given to {{name}}.",
@@ -1152,7 +1172,10 @@
       "next": "Next"
     },
     "ask": {
-      "nameHint": "Please enter a valid name. Use letters, spaces, hyphens and apostrophes only.",
+      "nameEmpty": "Please enter your name",
+      "nameShort": "Name must be at least 2 characters",
+      "nameLong": "Name cannot be more than 50 characters",
+      "nameHint": "Please enter a valid name",
       "done": { "booked": "Your room is booked", "noRoom": "We have your request", "message": "Your message is sent" },
       "emailHint": "One email address, like name@example.com",
       "messageMore": "Please add a few more details to your message.",
@@ -1177,9 +1200,7 @@
       "total": "The total is {{price}}.",
       "mail": "We are sending you a short email.",
       "noRoom": "Thank you. No available room fits right now, so nothing is booked yet. The front desk has your request and will answer by email.",
-      "tooMany": "The front desk has many requests right now. Please try again later.",
-      "spa": "I would like to book a spa visit. Day and time: ",
-      "table": "I would like to book a table. Day, time and number of people: "
+      "tooMany": "The front desk has many requests right now. Please try again later."
     },
     "contactPage": {
       "t1": "Tell Us",
@@ -1218,6 +1239,8 @@
     "title": "Website requests",
     "room": "Room request: {{room}}",
     "message": "Message",
+    "table": "Table booking",
+    "spa": "Spa booking",
     "any": "any room",
     "dates": "{{arrive}} to {{leave}}",
     "counts": "Rooms: {{rooms}} · Adults: {{adults}} · Children: {{children}}",

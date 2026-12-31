@@ -42,7 +42,7 @@ FIND_WAIT = "interval '15 minutes'"  # one "find my booking" email per address i
 LINK_DAYS = 30  # the private link stops working this long after check-out
 _PART = r"[^\s@.,;:<>()\"\x00-\x1f\x7f]+"  # between the dots of an email; no comma or bracket, so it is always one address
 EMAIL = rf"^{_PART}(\.{_PART})*@{_PART}(\.{_PART})+$"
-FIELDS = ("kind", "name", "email", "message", "room_type", "arrive", "leave", "rooms", "adults", "children", "extras")
+FIELDS = ("kind", "name", "email", "message", "topic", "room_type", "arrive", "leave", "rooms", "adults", "children", "extras")
 EXTRAS = {"pickup": "airport pickup", "early_checkin": "early check-in"}
 # Anyone can type any name next to any email, so a name that could carry a link, a number or hidden characters is not mailed.
 ODD_NAME = re.compile(r"[\x00-\x1f\x7f-\x9f\u200b\u200e\u200f\u2028-\u202e\u2066-\u2069\d/\\:@<>。]|\w\.\w{2}")
@@ -108,15 +108,16 @@ Email = Annotated[str, StringConstraints(strip_whitespace=True, max_length=120, 
 
 
 def real_name(name: str) -> str:
-    """Letters of any language (with their marks), spaces and . ' ’ -; at least one letter. The website has the same rule (HotelShell.tsx)."""
+    """Letters of any language (with their marks), spaces and . ' ’ -; at least 2 letters. The website has the same rule (nameError in
+    HotelShell.tsx); tests/names.json checks both. Only for new requests: names already saved stay as they are."""
     # \u200c and \u200d are invisible joiners that some Hindi and Persian names need
-    if not any(ch.isalpha() for ch in name) or not all(unicodedata.category(ch)[0] in "LM" or ch in " .'’-\u200c\u200d" for ch in name):
+    if sum(ch.isalpha() for ch in name) < 2 or not all(unicodedata.category(ch)[0] in "LM" or ch in " .'’-\u200c\u200d" for ch in name):
         raise ValueError("not a name")
     return name
 
 
 class Guest(BaseModel):
-    name: Annotated[words(80), AfterValidator(real_name)]
+    name: Annotated[str, StringConstraints(strip_whitespace=True, min_length=2, max_length=50), AfterValidator(real_name)]
     email: Email
 
 
@@ -134,23 +135,17 @@ class RoomIn(Guest):
     another: bool = Field(False, strict=True)  # the guest has a booking for these dates and wants one more. Never saved.
 
 
-# What the table and spa forms start with (hotel.ask.table and .spa in en.json; a test compares them)
-STARTS = ("I would like to book a table. Day, time and number of people:", "I would like to book a spa visit. Day and time:")
-
-
 def real_message(message: str) -> str:
-    """At least 10 characters with a letter of any language, and more than the text a form starts with.
-    The website has the same rule (HotelShell.tsx)."""
+    """At least 10 characters with a letter of any language. The website has the same rule (HotelShell.tsx)."""
     if len(message) < 10 or not any(ch.isalpha() for ch in message):
         raise ValueError("too short")
-    if any(message.startswith(s) and not any(ch.isalnum() for ch in message[len(s):]) for s in STARTS):
-        raise ValueError("no details added")
     return message
 
 
 class MessageIn(Guest):
     kind: Literal["message"]
     message: Annotated[words(1000), AfterValidator(real_message)]
+    topic: Literal["table", "spa"] | None = None  # which button opened the form; none = the contact page
 
 
 class WebsiteRequest(BaseModel):
@@ -160,6 +155,7 @@ class WebsiteRequest(BaseModel):
     name: str
     email: str
     message: str | None
+    topic: str | None
     room_type: str | None
     arrive: date | None
     leave: date | None

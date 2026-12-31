@@ -73,15 +73,15 @@ function HotelForm({ saved }: { saved: Hotel }) {
       a.run(async () => { await api('/admin/hotel', h); return t('admin.saved') })
     }}>
       <label className="block">{t('admin.hotel.name')}
-        <input className={field} required maxLength={120} value={h.name} onChange={(e) => set('name', e.target.value)} /></label>
+        <input className={field} required maxLength={120} placeholder={t('ph.hotel')} value={h.name} onChange={(e) => set('name', e.target.value)} /></label>
       <label className="block">{t('admin.hotel.timeZone')}
-        <input className={field} required list="zones" value={h.time_zone} onChange={(e) => set('time_zone', e.target.value)} /></label>
+        <input className={field} required list="zones" placeholder={t('ph.zone')} value={h.time_zone} onChange={(e) => set('time_zone', e.target.value)} /></label>
       <datalist id="zones">{ZONES.map((z) => <option key={z} value={z} />)}</datalist>
       <label className="block">{t('admin.hotel.photoDays')}
-        <input className={field} type="number" required min={1} max={3650} value={h.photo_keep_days}
+        <input className={field} type="number" required min={1} max={3650} placeholder={t('ph.number', { n: 30 })} value={h.photo_keep_days}
                onChange={(e) => set('photo_keep_days', Number(e.target.value))} /></label>
       <label className="block">{t('admin.hotel.lostDays')}
-        <input className={field} type="number" min={1} max={3650} value={h.lost_item_hold_days ?? ''}
+        <input className={field} type="number" min={1} max={3650} placeholder={t('ph.number', { n: 90 })} value={h.lost_item_hold_days ?? ''}
                onChange={(e) => set('lost_item_hold_days', e.target.value ? Number(e.target.value) : null)} /></label>
       <label className="block">{t('admin.hotel.writeback')}
         <select className={field} value={h.pms_writeback_as} onChange={(e) => set('pms_writeback_as', e.target.value)}>
@@ -114,7 +114,7 @@ function WebsiteForm({ saved }: { saved: Prices }) {
   const a = useAction()
   const number = (k: Exclude<keyof typeof p, 'currency'>, min: number, max: number, empty = false) => (
     <label key={k} className="block">{t(`admin.website.${k}`)}
-      <input className={field} type="number" required={!empty} min={min} max={max} value={p[k] ?? ''}
+      <input className={field} type="number" required={!empty} min={min} max={max} placeholder={t('ph.number', { n: k === 'free_cancel_days' ? 2 : 1500 })} value={p[k] ?? ''}
              onChange={(e) => setP({ ...p, sample, [k]: e.target.value === '' ? null : Number(e.target.value) })} /></label>
   )
   return (
@@ -196,7 +196,7 @@ function UsersPart() {
                   <p className="break-words"><b>{u.display_name}</b> · {u.email}</p>
                   <label className="block">{t('admin.users.roleOf', { name: u.display_name })}
                     <select className={field} name="role" required defaultValue="">
-                      <option value="" disabled />
+                      <option value="" disabled>{t('select')}</option>
                       {NEW_WEB.map((r) => <option key={r} value={r}>{t(`roles.${r}`)}</option>)}
                     </select></label>
                   <div className="flex flex-wrap gap-2">
@@ -214,14 +214,14 @@ function UsersPart() {
       <form className={`${box} max-w-xl`} onSubmit={(e) => { e.preventDefault(); add() }}>
         <h3 className="text-lg font-bold">{t('admin.users.add')}</h3>
         <label className="block">{t('admin.users.name')}
-          <input className={field} required maxLength={80} value={name} onChange={(e) => setName(e.target.value)} /></label>
+          <input className={field} required maxLength={80} placeholder={t('ph.name')} value={name} onChange={(e) => setName(e.target.value)} /></label>
         <label className="block">{t('admin.users.role')}
           <select className={field} value={role} onChange={(e) => setRole(e.target.value)}>
             {[...PHONE, ...NEW_WEB].map((r) => <option key={r} value={r}>{t(`roles.${r}`)}</option>)}
           </select></label>
         {web
           ? <label className="block">{t('login.email')}
-              <input className={field} type="email" required value={email} onChange={(e) => setEmail(e.target.value)} /></label>
+              <input className={field} type="email" required placeholder={t('ph.email')} value={email} onChange={(e) => setEmail(e.target.value)} /></label>
           : <p className="text-stone-700">{t('admin.users.phoneNote')}</p>}
         <button className={`${big} btn-primary`} aria-disabled={a.busy}>{t('admin.users.addButton')}</button>
       </form>
@@ -277,7 +277,7 @@ function UsersPart() {
                   change(u, { display_name: new FormData(e.currentTarget).get('display_name') }, t('admin.saved'))
                 }}>
                   <label className="block">{t('admin.users.newName', { name: u.display_name })}
-                    <input className={field} name="display_name" required maxLength={80} defaultValue={u.display_name} /></label>
+                    <input className={field} name="display_name" required maxLength={80} placeholder={t('ph.name')} defaultValue={u.display_name} /></label>
                   <button className={`${big} btn-ghost`} aria-disabled={a.busy}>{t('admin.save')}</button>
                 </form>
               </details>
@@ -311,13 +311,13 @@ function RoomsPart() {
       <form className={`${box} max-w-xl`} onSubmit={(e) => { e.preventDefault(); save() }}>
         <h3 className="text-lg font-bold">{edit ? t('admin.rooms.edit', { number: edit.number }) : t('admin.rooms.add')}</h3>
         <label className="block">{t('admin.rooms.number')}
-          <input ref={first} className={field} required inputMode="numeric" pattern="[1-9][0-9]{0,2}" title={t('admin.rooms.number')} value={r.number}
+          <input ref={first} className={field} required inputMode="numeric" pattern="[1-9][0-9]{0,2}" title={t('admin.rooms.number')} placeholder={t('ph.room')} value={r.number}
                  onChange={(e) => { // a 4th digit is refused, never cut: a pasted 1205 must not become room 120
                    const number = e.target.value.replace(/\D/g, '')
                    if (number.length <= 3) setR({ ...r, number })
                  }} /></label>
         <label className="block">{t('admin.rooms.floor')}
-          <input className={field} type="number" required min={0} max={25} value={r.floor}
+          <input className={field} type="number" required min={0} max={25} placeholder={t('ph.number', { n: 1 })} value={r.floor}
                  onChange={(e) => setR({ ...r, floor: Number(e.target.value) })} /></label>
         <label className="block">{t('admin.rooms.type')}
           <select className={field} value={r.room_type} onChange={(e) => setR({ ...r, room_type: e.target.value })}>

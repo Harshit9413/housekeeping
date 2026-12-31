@@ -6,7 +6,7 @@ import { EXTRAS, money } from './HotelShell'
 import { Alert, Done, Empty, Hero, Skeleton, useAction, useLoad } from './ui'
 
 type Request = { id: string; name: string; email: string } & (
-  | { kind: 'message'; message: string }
+  | { kind: 'message'; message: string; topic: 'table' | 'spa' | null }
   | { kind: 'room'; room_type: string | null; arrive: string; leave: string; rooms: number; adults: number; children: number
       room_numbers: string[] | null; mail: 'sent' | 'failed' | null
       extras: (typeof EXTRAS)[number][] | null; total: number | null; currency: string | null; cancelled_at: string | null
@@ -80,7 +80,7 @@ export function WebsiteRequests() {
             <h3 className="font-extrabold">{r.name}</h3>
             {r.kind === 'message' ? (
               <>
-                <p className="font-bold">{t('websiteRequests.message')}</p>
+                <p className="font-bold">{t(`websiteRequests.${r.topic ?? 'message'}`)}</p>
                 <p className="whitespace-pre-wrap">{r.message}</p>
               </>
             ) : <Stay r={r} />}

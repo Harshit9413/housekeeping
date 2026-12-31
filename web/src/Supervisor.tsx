@@ -71,7 +71,7 @@ export default function Supervisor() {
             {!r.passed && r.ai?.verdict === 'FAIL' && (
               <label className="block text-sm font-semibold text-stone-700">
                 {t('ai.reason')}
-                <input className="field" maxLength={200} value={reason[r.id] ?? ''} aria-label={t('ai.reasonRoom', { number: r.number })}
+                <input className="field" maxLength={200} placeholder={t('ph.reason')} value={reason[r.id] ?? ''} aria-label={t('ai.reasonRoom', { number: r.number })}
                        onChange={(e) => setReason({ ...reason, [r.id]: e.target.value })} />
               </label>
             )}

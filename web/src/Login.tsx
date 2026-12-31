@@ -37,11 +37,11 @@ export default function Login({ who, onLogin, onSignup, onBack }: { who?: { disp
       )}
       <label className="block font-semibold">
         {t('login.email')}
-        <input className={input} name="email" type="email" autoComplete="username" required />
+        <input className={input} name="email" type="email" autoComplete="username" placeholder={t('ph.email')} required />
       </label>
       <label className="block font-semibold">
         {t('login.password')}
-        <input className={input} name="password" type="password" autoComplete="current-password" required />
+        <input className={input} name="password" type="password" autoComplete="current-password" placeholder={t('ph.password')} required />
       </label>
       <button className="btn btn-primary w-full" aria-disabled={busy}>
         {busy && <span className="size-5 animate-spin rounded-full border-2 border-white/40 border-t-white" aria-hidden />}{t('login.submit')}</button>

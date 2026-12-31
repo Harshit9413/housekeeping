@@ -16,6 +16,7 @@ async function shot(page: Page, info: TestInfo, name: string) {
 
 async function askReturn(page: Page, item: string, scope: Locator) {
   await scope.getByLabel(`Give back to a guest: ${item}`).click()
+  await expect(scope.getByLabel(`Guest booking reference, for: ${item}`)).toHaveAttribute('placeholder', 'Example: BK-1024')
   await scope.getByLabel(`Guest booking reference, for: ${item}`).fill('BK-4471')
   await scope.getByLabel(`I checked the guest's ID, for: ${item}`).check()
   await scope.getByRole('button', { name: `Ask manager to approve the return of: ${item}` }).click()

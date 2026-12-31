@@ -313,7 +313,7 @@ function LinenCollect({ roomId, number }: { roomId: string; number: string }) {
         </select>
       </label>
       <label className="block">{t('linen.qty')}
-        <input ref={box} required className="field" type="number" min="1" max="200" value={qty} onChange={(e) => setQty(e.target.value)} />
+        <input ref={box} required className="field" type="number" min="1" max="200" placeholder={t('ph.number', { n: 10 })} value={qty} onChange={(e) => setQty(e.target.value)} />
       </label>
       <button className={`${big} btn-primary w-full`} aria-disabled={act.busy} onClick={send}>{t('linen.collect')}</button>
     </details>

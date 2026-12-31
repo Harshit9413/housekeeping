@@ -199,6 +199,8 @@ def test_no_login_mode_uses_the_open_hotel(h, monkeypatch):  # noqa: F811
 @pytest.mark.parametrize("cols", [
     {"kind": "message"}, {"kind": "room", "message": "Do you have parking?"}, {"kind": "message", "message": "Do you have parking?", "rooms": 1},
     {"kind": "message", "message": "Do you have parking?", "status": "done"}, {"kind": "message", "message": "Do you have parking?", "mail": "sent"},
+    {"kind": "message", "message": "Do you have parking?", "topic": "castle"},
+    {"kind": "room", "arrive": DAY, "leave": DAY + timedelta(days=1), "rooms": 1, "adults": 1, "children": 0, "topic": "spa"},
     {"kind": "room", "arrive": DAY, "leave": DAY, "rooms": 1, "adults": 1, "children": 0},
     {"kind": "room", "arrive": DAY, "leave": DAY + timedelta(days=1), "rooms": 0, "adults": 1, "children": 0},
 ])  # fmt: skip
@@ -355,17 +357,34 @@ def test_odd_names(name, odd):
     assert bool(website.ODD_NAME.search(name)) == odd
 
 
-@pytest.mark.parametrize("name, ok", [
-    ("John Smith", True), ("Anne-Marie O'Neil", True), ("D’Arcy", True), ("J. R. Smith", True), ("José Núñez", True), ("Jose\u0301", True),
-    ("प्रिया शर्मा", True), ("李小龙", True), ("محمد علي", True),
-    ("QA Test 12345 @@", False), ("John5", False), ("प्रिया १", False), ("@@@", False), ("-", False), ("John_Doe", False), ("John <b>", False),
-    ("John 😀", False), ("John\nSmith", False), ("John\u202e", False),
-])  # fmt: skip
-def test_guest_names(site, name, ok):
-    for body in (ROOM, MESSAGE):  # the contact form too
+# [name, the text key of what is wrong, or ""]; hotel.spec.ts types the same ones into the form
+NAMES = json.loads((Path(__file__).parent / "names.json").read_text())
+
+
+@pytest.mark.parametrize("name, wrong", [*NAMES, ("John\nSmith", "nameHint"), ("Jo\0hn", "nameHint")])
+def test_guest_names(site, name, wrong):
+    for body in (ROOM, MESSAGE, MESSAGE | {"topic": "table"}, MESSAGE | {"topic": "spa"}):
         r = client().post(URL, json=body | {"name": name})
-        assert (r.status_code, r.json().get("code")) == ((200, None) if ok else (400, "BAD_INPUT"))
-    assert [r["name"] for r in login(site["front_desk"]).get(URL).json()] == [name] * (2 if ok else 0)
+        assert (r.status_code, r.json().get("code")) == ((400, "BAD_INPUT") if wrong else (200, None))
+    assert [r["name"] for r in login(site["front_desk"]).get(URL).json()] == [name.strip()] * (0 if wrong else 4)
+
+
+def test_a_name_saved_before_the_rule_still_works(site):
+    token = client().post(URL, json=ROOM).json()["token"]
+    with owner().begin() as c:
+        c.execute(text("UPDATE website_requests SET name = 'QA123' WHERE hotel_id = :h"), {"h": site["id"]})
+    assert login(site["front_desk"]).get(URL).json()[0]["name"] == "QA123"
+    assert client().post(MINE, json={"token": token}).json()["name"] == "QA123"
+
+
+def test_staff_see_if_it_is_a_table_or_a_spa_booking(site):
+    for topic in ("table", "spa", None):
+        assert client().post(URL, json=MESSAGE | {"topic": topic}).status_code == 200
+        assert client().post(URL, json=MESSAGE | {"topic": topic, "message": ""}).status_code == 400
+    assert client().post(URL, json=MESSAGE).status_code == 200  # a page from before
+    assert client().post(URL, json=MESSAGE | {"topic": "castle"}).status_code == 400
+    got = login(site["front_desk"]).get(URL).json()
+    assert [(r["topic"], r["message"]) for r in got] == [(k, MESSAGE["message"]) for k in ("table", "spa", None, None)]
 
 
 PRICES = {"currency": "USD", "standard": 100, "regular": 200, "deluxe": 300, "pickup": 40, "early_checkin": None, "free_cancel_days": 1}
@@ -582,18 +601,13 @@ def test_find_works_for_a_booking_from_before_the_links(site, outbox):
     assert (b["status"], b["total"], b["extras"], b["can_cancel"]) == ("booked", None, [], False)
 
 
-ASK = json.loads((Path(__file__).parents[1] / "web/src/locales/en.json").read_text())["hotel"]["ask"]  # the texts the forms start with
-
-
 @pytest.mark.parametrize("change, ok", [
     ({"name": "12345 @@"}, False), ({"name": "999"}, False),
     ({"name": "José"}, True), ({"name": "O'Brien"}, True), ({"name": "Anne-Marie"}, True), ({"name": "राहुल"}, True),
     ({"message": "."}, False), ({"message": " " * 10}, False), ({"message": "." * 10}, False), ({"message": "1234567890"}, False),
     ({"message": "  Too short  "}, False), ({"message": "Parking?"}, False),
     ({"message": "Do you have parking?"}, True), ({"message": "क्या पार्किंग है?"}, True), ({"message": "有停车场吗?请告诉我好吗"}, True),
-    ({"message": ASK["table"]}, False), ({"message": ASK["table"].strip()}, False), ({"message": ASK["table"] + " ... "}, False),
-    ({"message": ASK["table"] + "Friday, 7 pm, 4 people"}, True), ({"message": ASK["table"] + "4"}, True),
-    ({"message": ASK["spa"]}, False), ({"message": ASK["spa"] + "Friday, 7 pm"}, True),
+    ({"message": "Friday, 7 pm, 4 people", "topic": "table"}, True), ({"message": "4", "topic": "table"}, False),
 ])  # fmt: skip
 def test_a_message_needs_a_real_name_and_some_details(site, change, ok):
     r = client().post(URL, json=MESSAGE | change)
