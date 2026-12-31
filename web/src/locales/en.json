@@ -1225,6 +1225,8 @@
     "noRoom": "No free room found. Please find one and answer the guest.",
     "total": "Total: {{price}}",
     "extras": "Asked for: {{extras}}. Please confirm with the guest.",
+    "extrasOld": "Extras: {{extras}}",
+    "notRecorded": "Not recorded",
     "cancelled": "Cancelled by the guest. Room {{rooms}} was given back.",
     "stays": "Booked stays",
     "checkIn": "Check in",

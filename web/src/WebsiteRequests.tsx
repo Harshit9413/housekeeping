@@ -15,6 +15,25 @@ type Request = { id: string; name: string; email: string } & (
 
 const date = (d: string) => new Date(`${d}T00:00`).toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' })
 
+// What the guest booked, the same before and after Done. Only what was saved then: an old booking has no total or extras.
+function Stay({ r }: { r: Extract<Request, { kind: 'room' }> }) {
+  const { t } = useTranslation()
+  const old = t('websiteRequests.notRecorded')
+  return (
+    <>
+      <p className="font-bold">{t('websiteRequests.room', { room: r.room_type ? t(`hotel.${r.room_type}`) : t('websiteRequests.any') })}</p>
+      <p>{t('websiteRequests.dates', { arrive: date(r.arrive), leave: date(r.leave) })}</p>
+      <p>{t('websiteRequests.counts', r)}</p>
+      {(r.total !== null || r.room_numbers) && <p>{t('websiteRequests.total', { price: r.total === null ? old : money(r.total, r.currency!) })}</p>}
+      {!r.extras && r.room_numbers && <p>{t('websiteRequests.extrasOld', { extras: old })}</p>}
+      {!!r.extras?.length && !r.cancelled_at && <p className="font-bold">{t('websiteRequests.extras', { extras: r.extras.map((k) => t(`hotel.extras.${k}`)).join(', ') })}</p>}
+      {r.cancelled_at ? <p className="font-bold text-red-800">{t(r.room_numbers ? 'websiteRequests.cancelled' : 'websiteRequests.takenBack', { rooms: r.room_numbers?.join(', ') })}</p> : (
+      <p className="font-bold">{r.room_numbers ? t('websiteRequests.assigned', { rooms: r.room_numbers.join(', ') }) : t('websiteRequests.noRoom')}</p>)}
+      <p>{t(`websiteRequests.mail_${r.mail ?? 'none'}`)}</p>
+    </>
+  )
+}
+
 // Room requests and messages guests sent from the hotel website, oldest first.
 export function WebsiteRequests() {
   const { t } = useTranslation()
@@ -64,18 +83,7 @@ export function WebsiteRequests() {
                 <p className="font-bold">{t('websiteRequests.message')}</p>
                 <p className="whitespace-pre-wrap">{r.message}</p>
               </>
-            ) : (
-              <>
-                <p className="font-bold">{t('websiteRequests.room', { room: r.room_type ? t(`hotel.${r.room_type}`) : t('websiteRequests.any') })}</p>
-                <p>{t('websiteRequests.dates', { arrive: date(r.arrive), leave: date(r.leave) })}</p>
-                <p>{t('websiteRequests.counts', r)}</p>
-                {r.total !== null && <p>{t('websiteRequests.total', { price: money(r.total, r.currency!) })}</p>}
-                {!!r.extras?.length && !r.cancelled_at && <p className="font-bold">{t('websiteRequests.extras', { extras: r.extras.map((k) => t(`hotel.extras.${k}`)).join(', ') })}</p>}
-                {r.cancelled_at ? <p className="font-bold text-red-800">{t(r.room_numbers ? 'websiteRequests.cancelled' : 'websiteRequests.takenBack', { rooms: r.room_numbers?.join(', ') })}</p> : (
-                <p className="font-bold">{r.room_numbers ? t('websiteRequests.assigned', { rooms: r.room_numbers.join(', ') }) : t('websiteRequests.noRoom')}</p>)}
-                <p>{t(`websiteRequests.mail_${r.mail ?? 'none'}`)}</p>
-              </>
-            )}
+            ) : <Stay r={r} />}
             <a href={`mailto:${r.email}`} className="flex min-h-12 items-center break-all underline">{r.email}</a>
             {checkIn(r)}
             <button type="button" className="btn btn-go btn-sm" aria-disabled={act.busy}
@@ -90,8 +98,7 @@ export function WebsiteRequests() {
             {stays.data.map((r) => r.kind === 'room' && (
               <li key={r.id} className="card min-w-0 space-y-2 wrap-anywhere">
                 <h4 className="font-extrabold">{r.name}</h4>
-                <p>{t('websiteRequests.dates', { arrive: date(r.arrive), leave: date(r.leave) })}</p>
-                <p className="font-bold">{t('websiteRequests.assigned', { rooms: r.room_numbers?.join(', ') })}</p>
+                <Stay r={r} />
                 <a href={`mailto:${r.email}`} className="flex min-h-12 items-center break-all underline">{r.email}</a>
                 {checkIn(r)}
                 {!r.checked_in_at && (sure === r.id ? (

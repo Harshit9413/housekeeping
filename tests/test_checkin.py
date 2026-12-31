@@ -33,9 +33,9 @@ def b(h):  # noqa: F811
         for n in ("201", "202"):
             h[n] = add(c, "rooms", hotel_id=h["id"], number=n, floor=2, condition="inspected")
 
-    def book(start=0, end=2, rooms=("201",), **cols):
+    def book(start=0, end=2, rooms=("201",), name="Fake Guest", **cols):
         with owner().begin() as c:
-            return add(c, "website_requests", hotel_id=h["id"], kind="room", name="Fake Guest", email="guest@example.test", rooms=len(rooms) or 1, adults=2, children=0,
+            return add(c, "website_requests", hotel_id=h["id"], kind="room", name=name, email="guest@example.test", rooms=len(rooms) or 1, adults=2, children=0,
                        arrive=today + timedelta(days=start), leave=today + timedelta(days=end), room_ids=[h[n] for n in rooms] or None, **cols)  # fmt: skip
 
     h["book"] = book
@@ -142,3 +142,35 @@ def test_who_may_check_in(b):
     assert check_in(b, rid, "supervisor")[0] == 403
     assert login(other_hotel()["manager"]).post(f"{URL}/{rid}/checkin").status_code == 404
     assert check_in(b, rid, "manager") == (204, None)
+
+
+def test_done_check_in_and_new_prices_keep_what_was_booked(b):
+    """Bug 24: Booked stays gets the same details as the open request."""
+    sql("UPDATE hotels SET created_at = (SELECT min(created_at) FROM hotels) - interval '1 day' WHERE id = :h", h=b["id"])  # the website's hotel
+    with owner().begin() as c:
+        for n in range(901, 906):
+            add(c, "rooms", hotel_id=b["id"], number=str(n), floor=9, room_type="deluxe", condition="inspected")
+    today = sql("SELECT (now() AT TIME ZONE time_zone)::date FROM hotels WHERE id = :h", h=b["id"]).scalar()
+    stay = {"kind": "room", "email": "guest@example.test", "room_type": "deluxe", "arrive": str(today), "leave": str(today + timedelta(days=2)), "another": True}
+    for more in ({"name": "Plain", "rooms": 1, "adults": 2, "children": 0}, {"name": "Extras", "rooms": 1, "adults": 1, "children": 1, "extras": ["pickup", "early_checkin"]},
+                 {"name": "Three", "rooms": 3, "adults": 5, "children": 1}):  # fmt: skip
+        assert client().post(URL, json=stay | more).status_code == 200
+    b["book"](name="Old")  # from before prices were saved
+    desk = login(b["front_desk"])
+
+    def look(booked):
+        return {r["name"]: {k: v for k, v in r.items() if k not in ("checked_in_at", "due_in", "not_ready")} for r in desk.get(URL, params={"booked": booked}).json()}
+
+    before = look(False)
+    one = before["Plain"]["total"]
+    assert (before["Plain"]["extras"], before["Extras"]["extras"]) == ([], ["early_checkin", "pickup"]) and before["Extras"]["total"] > one
+    assert len(before["Three"]["room_numbers"]) == 3 and before["Three"]["total"] == 3 * one
+    assert (before["Old"]["total"], before["Old"]["extras"]) == (None, None)
+    for r in before.values():
+        assert desk.post(f"{URL}/{r['id']}/done", json={}).status_code == 204
+    assert (look(False), look(True)) == ({}, before)
+    prices = {"currency": "INR", "standard": 1, "regular": 1, "deluxe": 1, "pickup": 1, "early_checkin": 1, "free_cancel_days": 1}
+    assert login(b["admin"]).post(f"{API}/admin/website", json=prices).status_code < 300
+    for r in before.values():
+        assert check_in(b, r["id"]) == (204, None)
+    assert look(True) == before
