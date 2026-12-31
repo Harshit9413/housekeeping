@@ -58,7 +58,10 @@ export default function Guest() {
   async function sendBroken(e: FormEvent<HTMLFormElement>) {
     e.preventDefault()
     const details = (new FormData(e.currentTarget).get('details') as string).trim()
-    if (!details) return setBrokenErr('guest.errors.details')
+    if (!details) {
+      e.currentTarget.querySelector('textarea')!.focus()
+      return setBrokenErr('guest.errors.details')
+    }
     // The form, with the guest's words, closes only when they are saved.
     if (await send('/guest/requests', { item: 'something_broken', qty: 1, details }, 'guest.sentBroken',
       (x) => setBrokenErr(x instanceof ApiError && x.code === 'BAD_INPUT' ? 'guest.errors.details' : say(x)))) setBroken(false)
@@ -138,7 +141,7 @@ export default function Guest() {
             <section className="card space-y-1">
               <h2 className="font-bold">{t('guest.open')}</h2>
               <ul className="list-disc pl-5">
-                {view.open.map((o) => <li key={o.item} className="break-words">{t(`guest.items.${o.item}`)}{o.qty !== undefined && ` × ${o.qty}`}
+                {view.open.map((o) => <li key={`${o.item} ${o.details ?? ''}`} className="break-words">{t(`guest.items.${o.item}`)}{o.qty !== undefined && ` × ${o.qty}`}
                   {o.status && <span className="block">{t(o.status === 'fixing' ? 'guest.repair.fixing' : 'guest.repair.told')}</span>}
                   {o.details && <span className="block whitespace-pre-line text-stone-700">{t('guest.repair.details', { details: o.details })}</span>}
                 </li>)}

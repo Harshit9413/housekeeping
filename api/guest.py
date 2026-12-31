@@ -75,7 +75,7 @@ def open_asks(c, r) -> list[dict]:
     rows = c.execute(text("SELECT g.item, g.qty FROM guest_requests g "
                           "WHERE g.hotel_id = :h AND g.room_id = :r AND g.status = 'open' ORDER BY g.created_at"), h).mappings()  # fmt: skip
     repairs = c.execute(text(f"SELECT 'something_broken' AS item, {STATUS}, p.details FROM repairs p "
-                             f"WHERE p.hotel_id = :h AND p.room_id = :r AND {GUEST_OPEN}"), h).mappings()  # fmt: skip
+                             f"WHERE p.hotel_id = :h AND p.room_id = :r AND {GUEST_OPEN} ORDER BY p.created_at, p.id"), h).mappings()  # fmt: skip
     return [dict(x) for x in (*rows, *repairs)]
 
 
@@ -114,16 +114,17 @@ def guest_request(body: GuestRequestIn) -> dict:
         h = {"h": r.hotel_id, "r": r.id}
         # ponytail: a per-room limit counted in the DB, no IP limiter; the token cannot be guessed (122 random bits).
         # Add an IP limiter if a token ever leaks widely.
-        n = c.execute(text("SELECT count(*) FROM guest_requests WHERE hotel_id = :h AND room_id = :r "
-                           "AND created_at > now() - interval '1 hour'"), h).scalar()  # fmt: skip
+        lately = "WHERE hotel_id = :h AND room_id = :r AND created_at > now() - interval '1 hour'"
+        n = c.execute(text(f"SELECT (SELECT count(*) FROM guest_requests {lately}) + (SELECT count(*) FROM repairs {lately} AND created_by = 'guest')"), h).scalar()
         if n >= PER_HOUR:
             raise fail(429, "TOO_MANY", "Too many requests from this room. Please call the front desk.")
         broken = body.item == "something_broken"
-        if any(x["item"] == body.item for x in open_asks(c, r)):
-            raise fail(409, "ALREADY_REPORTED", "This is already reported.") if broken else fail(409, "ALREADY_ASKED", "This is already asked for.")
-        if broken:
-            request_repair(c, r.hotel_id, r.id, "other", False, by="guest", details=body.details, guest_now=True)
+        if broken:  # several different problems may be open, the same words only once
+            if not request_repair(c, r.hotel_id, r.id, "other", False, by="guest", details=body.details, guest_now=True):
+                raise fail(409, "ALREADY_REPORTED", "This is already reported.")
             return room_view(c, r)
+        if any(x["item"] == body.item for x in open_asks(c, r)):
+            raise fail(409, "ALREADY_ASKED", "This is already asked for.")
         # The room's cleaner, else whoever already carries this room's requests (one trip), else the freest.
         staff_id = (c.execute(text("SELECT s.id FROM tasks t JOIN staff s ON s.hotel_id = t.hotel_id AND s.id = t.staff_id "
                                    f"WHERE t.hotel_id = :h AND t.room_id = :r AND t.status <> 'ready' AND {CLEANER}"), h).scalar()

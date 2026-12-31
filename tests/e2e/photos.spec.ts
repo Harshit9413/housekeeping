@@ -46,6 +46,7 @@ test('photos: cleaner takes 5 photos → supervisor sees them and the AI summary
     await logIn(page, 'Manager A')
     await openSection(page, 'All rooms')
     await card.getByRole('button', { name: `Guest checked out, room ${number}` }).click()
+    await card.page().getByRole('button', { name: 'Check out', exact: true }).click()
     await expect(card).toContainText(/Given to a cleaner · Cleaner A\d+/, { timeout: 15_000 })
     const cleaner = (await card.textContent())!.match(/Cleaner A\d+/)![0]
     await logOut(page)

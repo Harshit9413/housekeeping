@@ -27,7 +27,7 @@ from db.photos import photo_path
 router = APIRouter(prefix="/api/v1")
 
 STATUS = "CASE WHEN p.started_at IS NOT NULL THEN 'fixing' WHEN p.staff_id IS NOT NULL THEN 'assigned' ELSE 'new' END AS status"
-# An open report of the guest who is in the room now: what the guest page lists, and what stops a second report.
+# An open report of the guest who is in the room now: what the guest page lists. The same words again are refused; another problem is not.
 GUEST_OPEN = "p.guest_now AND p.fixed_at IS NULL"
 JOB = f"p.id, p.room_id, r.number, r.floor, p.item, p.blocks_room, p.details, p.redo, p.created_at AS reported_at, {STATUS}"
 JOB += (", CASE WHEN p.created_by <> 'guest' THEN coalesce((SELECT w.display_name FROM users w "
@@ -93,9 +93,9 @@ def request_repair(c, hotel_id, room_id, item, blocks_room, by, redo_staff_id=No
     Also used by the guest QR page.
     details: what the guest wrote. guest_now: that guest is in the room now. redo_staff_id: the job was not fixed and goes back to this person.
     False if the same repair is still open. A guest hears that only about their own report, never about one of the staff or an earlier guest."""
-    same = GUEST_OPEN if guest_now else "p.item = :i AND p.blocks_room = :b AND p.fixed_at IS NULL"
+    same = f"{GUEST_OPEN} AND lower(p.details) = lower(:d)" if guest_now else "p.item = :i AND p.blocks_room = :b AND p.fixed_at IS NULL"
     if c.execute(text(f"SELECT 1 FROM repairs p WHERE p.hotel_id = :h AND p.room_id = :r AND {same} LIMIT 1"),
-                 {"h": hotel_id, "r": room_id} | ({} if guest_now else {"i": item, "b": blocks_room})).first():  # fmt: skip
+                 {"h": hotel_id, "r": room_id} | ({"d": details} if guest_now else {"i": item, "b": blocks_room})).first():  # fmt: skip
         return False
     new = c.execute(text("INSERT INTO repairs (hotel_id, room_id, item, blocks_room, details, guest_now, redo, staff_id, assigned_at, created_by, updated_by) "
                          "VALUES (:h, :r, :i, :b, :d, :g, CAST(:s AS uuid) IS NOT NULL, :s, CASE WHEN CAST(:s AS uuid) IS NOT NULL THEN now() END, "

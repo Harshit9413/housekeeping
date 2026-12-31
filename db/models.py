@@ -106,7 +106,7 @@ class Role(HotelOwned, Base):
 class User(HotelOwned, Base):
     __tablename__ = "users"
 
-    role_id: Mapped[uuid.UUID]
+    role_id: Mapped[uuid.UUID | None]  # none = a sign-up nobody approved yet (0032)
     display_name: Mapped[str]
     email: Mapped[str | None]  # web login only
     password_hash: Mapped[str | None]  # web login only
@@ -122,6 +122,7 @@ class User(HotelOwned, Base):
         ForeignKeyConstraint(["hotel_id", "role_id"], ["roles.hotel_id", "roles.id"]),
         UniqueConstraint("hotel_id", "id"),
         CheckConstraint("failed_pin_count >= 0", name="failed_pin_count"),
+        CheckConstraint("role_id IS NOT NULL OR NOT is_active", name="role_when_on"),
     )
 
 
@@ -470,6 +471,7 @@ class WebsiteRequest(HotelOwned, Base):
     0024: price, extras and last day to cancel as they were when booked; token_hash = the guest's private code, hashed.
     0025: found_hash = a second code, sent when the guest lost the first link; found_at = when.
     0028: checked_in_at = the front desk checked the guest in.
+    0032: checked_out_at = the guest left the last of its rooms (POST /rooms/{id}/checkout).
     0029: topic = what a message is about (table or spa); none = a normal message.
     0030: booking_no = the number the guest sees (BK-1001), rates = price of one night per room type and of each extra when booked.
     A message sends two emails: mail says if both, one or none went out."""
@@ -500,6 +502,7 @@ class WebsiteRequest(HotelOwned, Base):
     found_hash: Mapped[str | None] = mapped_column(Text)
     found_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     checked_in_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    checked_out_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     booking_no: Mapped[int | None] = mapped_column(Integer)
     rates: Mapped[dict | None] = mapped_column(JSONB)
 
@@ -508,6 +511,7 @@ class WebsiteRequest(HotelOwned, Base):
         Index("uq_website_requests_booking_no", "hotel_id", "booking_no", unique=True),
         CheckConstraint("kind = 'room' OR num_nonnulls(found_hash, found_at) = 0", name="found"),
         CheckConstraint("checked_in_at IS NULL OR (room_ids IS NOT NULL AND cancelled_at IS NULL)", name="checked_in"),
+        CheckConstraint("checked_out_at IS NULL OR checked_in_at IS NOT NULL", name="checked_out"),
         CheckConstraint("topic IS NULL OR (kind = 'message' AND topic IN ('table', 'spa'))", name="topic"),
         Index("uq_website_requests_found_hash", "found_hash", unique=True),
         CheckConstraint("extras <@ ARRAY['pickup', 'early_checkin']", name="extras"),
@@ -563,10 +567,10 @@ class Repair(HotelOwned, Base):
         CheckConstraint("(outcome IS NULL) = (checked_at IS NULL)", name="checked"),
         CheckConstraint("checked_at IS NULL OR fixed_at IS NOT NULL", name="fixed_first"),
         CheckConstraint("started_at IS NULL OR staff_id IS NOT NULL", name="started_by"),
-        # The database stops double reports: staff (no details) the same problem once per room, the guest in the room one at a time.
+        # The database stops double reports: staff (no details) the same problem once per room, the guest in the room the same words once.
         Index("uq_repairs_one_open", "hotel_id", "room_id", "item", "blocks_room", unique=True,
               postgresql_where=text("fixed_at IS NULL AND details IS NULL AND NOT guest_now")),
-        Index("uq_repairs_one_open_guest", "hotel_id", "room_id", unique=True, postgresql_where=text("fixed_at IS NULL AND guest_now")),
+        Index("uq_repairs_one_open_guest", "hotel_id", "room_id", text("lower(details)"), unique=True, postgresql_where=text("fixed_at IS NULL AND guest_now")),
         Index("ix_repairs_hotel_id_fixed_at", "hotel_id", "fixed_at"),
     )  # fmt: skip
 

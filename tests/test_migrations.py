@@ -159,3 +159,20 @@ def test_0027_marks_only_the_report_of_the_guest_in_the_room(alembic_cfg):
             assert c.execute(text("SELECT updated_by FROM repairs WHERE room_id = :r AND fixed_at IS NULL"), {"r": rooms[2]}).scalars().all() == ["new"]
     finally:
         command.upgrade(alembic_cfg, "head")
+
+
+def test_0032_goes_back_with_sign_ups_and_two_guest_reports(alembic_cfg):
+    with owner().begin() as c:
+        h = hotel(c)
+        add(c, "roles", hotel_id=h, name="front_desk")
+        u = add(c, "users", hotel_id=h, display_name="New", email="back@example.test", is_active=False)
+        r = add(c, "rooms", hotel_id=h, number="101", floor=1)
+        for words in ("AC not working", "The lamp"):
+            add(c, "repairs", hotel_id=h, room_id=r, item="other", blocks_room=False, details=words, guest_now=True)
+    with owner().connect() as c, pytest.raises(IntegrityError, match="ck_users_role_when_on"):
+        c.execute(text("UPDATE users SET is_active = true WHERE id = :u"), {"u": u})
+    command.downgrade(alembic_cfg, "0031")
+    with owner().connect() as c:
+        assert c.execute(text("SELECT r.name FROM users u JOIN roles r ON r.id = u.role_id WHERE u.id = :u"), {"u": u}).scalar() == "front_desk"
+        assert c.execute(text("SELECT details, guest_now FROM repairs WHERE room_id = :r ORDER BY id"), {"r": r}).all() == [("AC not working", False), ("The lamp", True)]
+    command.upgrade(alembic_cfg, "head")

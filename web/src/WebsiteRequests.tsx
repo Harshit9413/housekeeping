@@ -2,7 +2,7 @@
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { api } from './api'
-import { date } from './dates'
+import { date, dateTime } from './dates'
 import { EXTRAS, money } from './HotelShell'
 import { Alert, Done, Empty, Hero, Skeleton, useAction, useLoad } from './ui'
 
@@ -11,7 +11,7 @@ type Request = { id: string; name: string; email: string; mail: 'sent' | 'failed
   | { kind: 'room'; room_type: string | null; arrive: string; leave: string; rooms: number; adults: number; children: number
       room_numbers: string[] | null; booking_number: string | null
       extras: (typeof EXTRAS)[number][] | null; total: number | null; currency: string | null; cancelled_at: string | null
-      checked_in_at: string | null; due_in: boolean; not_ready: string[] | null }
+      checked_in_at: string | null; checked_out_at: string | null; due_in: boolean; not_ready: string[] | null }
 )
 
 // What the guest booked, the same before and after Done. Only what was saved then: an old booking has no total or extras.
@@ -39,6 +39,7 @@ export function WebsiteRequests() {
   const { t } = useTranslation()
   const { data, error, load } = useLoad<Request[]>('/website/requests')
   const stays = useLoad<Request[]>('/website/requests?booked=true')
+  const past = useLoad<Request[]>('/website/requests?past=true')
   const [sure, setSure] = useState('')
   const act = useAction()
 
@@ -57,7 +58,8 @@ export function WebsiteRequests() {
   const cancel = (r: Request) => change(r, 'cancel', {}, 'websiteRequests.cancelMsg')
 
   // From the first day of the stay until the guest is here.
-  const checkIn = (r: Request) => r.kind === 'room' && (r.checked_in_at ? <p className="font-bold text-emerald-800">{t('websiteRequests.checkedIn')}</p>
+  const checkIn = (r: Request) => r.kind === 'room' && (r.checked_out_at ? <p className="font-bold">{t('websiteRequests.checkedOut', { when: dateTime(r.checked_out_at) })}</p>
+    : r.checked_in_at ? <p className="font-bold text-emerald-800">{t('websiteRequests.checkedIn')}</p>
     : r.due_in && (sure === `in ${r.id}` ? (
       <div className="flex flex-wrap gap-2" role="group" aria-label={t('websiteRequests.checkInFor', { name: r.name })}>
         <p className="w-full font-bold">{t('websiteRequests.sureIn', { name: r.name, rooms: r.room_numbers?.join(', ') })}</p>
@@ -92,11 +94,11 @@ export function WebsiteRequests() {
           </li>
         ))}
       </ul>
-      {!!stays.data?.length && (
-        <>
-          <h3 className="heading text-xl font-extrabold">{t('websiteRequests.stays')}</h3>
+      {([['stays', stays.data], ['past', past.data]] as const).map(([key, list]) => !!list?.length && (
+        <div key={key} className="space-y-3">
+          <h3 className="heading text-xl font-extrabold">{t(`websiteRequests.${key}`)}</h3>
           <ul className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-            {stays.data.map((r) => r.kind === 'room' && (
+            {list.map((r) => r.kind === 'room' && (
               <li key={r.id} className="card min-w-0 space-y-2 wrap-anywhere">
                 <h4 className="font-extrabold">{r.name}</h4>
                 <Stay r={r} />
@@ -112,8 +114,8 @@ export function WebsiteRequests() {
               </li>
             ))}
           </ul>
-        </>
-      )}
+        </div>
+      ))}
     </section>
   )
 }

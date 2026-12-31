@@ -239,8 +239,9 @@ export function Alert({ text }: { text: string }) {
 let hideOld = () => {} // the success message now on the screen, if any: a new one, or a new action, takes it away
 /** The result of an action, top right, over the page: also seen far down a long page, for every staff page.
  *  Success goes away after 5 seconds, not while the mouse or the keyboard focus is on it. An error stays until it is closed or the next action.
- *  The boxes are always there, so screen readers read a new text. */
-export function Toast({ msg, err = '', onClose }: { msg: string; err?: string; onClose?: () => void }) {
+ *  The boxes are always there, so screen readers read a new text.
+ *  action: a button beside the success text, like Undo. The page says when it goes away (msg = ''). */
+export function Toast({ msg, err = '', onClose, action }: { msg: string; err?: string; onClose?: () => void; action?: ReactNode }) {
   const { t } = useTranslation()
   const [shown, setShown] = useState('')
   const [mouse, setMouse] = useState(false)
@@ -255,19 +256,20 @@ export function Toast({ msg, err = '', onClose }: { msg: string; err?: string; o
     return () => { if (hideOld === hide) hideOld = () => {} }
   }, [msg])
   useEffect(() => {
-    if (!shown || mouse || focus) return
+    if (!shown || mouse || focus || action) return
     const id = setTimeout(() => setShown(''), 5000)
     return () => clearTimeout(id)
-  }, [shown, mouse, focus])
+  }, [shown, mouse, focus, !action]) // eslint-disable-line react-hooks/exhaustive-deps
   // ISS-045: when the pressed button (or this box's X) is gone, the keyboard goes on from the page's title, not from the top.
   useEffect(() => {
     if (!msg || document.activeElement !== document.body) return
     const title = document.querySelector<HTMLElement>('main h2, main h1')
     if (title) { title.tabIndex = -1; title.focus({ preventScroll: true }) }
   }, [msg, shown])
-  const line = (text: string, cls: string, close: () => void) => text && (
+  const line = (text: string, cls: string, close: () => void, more?: ReactNode) => text && (
     <p key={text} className={`pointer-events-auto flex animate-pop items-center gap-3 rounded-xl border-l-4 py-1 pr-1 pl-4 font-semibold shadow-xl ${cls}`}>
       <span className="wrap-anywhere">{text}</span>
+      {more}
       <button className="grid size-11 shrink-0 cursor-pointer place-items-center rounded-lg text-2xl before:content-['×'] hover:bg-black/5" aria-label={t('close')} onClick={close} />
     </p>
   )
@@ -275,7 +277,7 @@ export function Toast({ msg, err = '', onClose }: { msg: string; err?: string; o
   return createPortal(
     <div className="pointer-events-none fixed top-14 right-0 z-30 flex max-w-md flex-col items-end gap-2 p-3 print:hidden"
          onMouseEnter={() => setMouse(true)} onMouseLeave={() => setMouse(false)} onFocus={() => setFocus(true)} onBlur={() => setFocus(false)}>
-      <div role="status">{line(shown && `✓ ${shown}`, 'border-emerald-600 bg-emerald-50 text-emerald-900', () => setShown(''))}</div>
+      <div role="status">{line(shown && `✓ ${shown}`, 'border-emerald-600 bg-emerald-50 text-emerald-900', () => { setShown(''); if (action) onClose?.() }, action)}</div>
       <div role="alert">{line(err && `⚠ ${t(err)}`, 'border-red-600 bg-red-50 text-red-800', () => onClose?.())}</div>
     </div>, document.body)
 }

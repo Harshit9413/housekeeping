@@ -32,6 +32,7 @@ test('dashboards: manager numbers → supervisor gives rooms → cleaner sees th
   for (const n of [first, second]) {
     const card = manager.getByRole('listitem').filter({ has: manager.getByText(`Room ${n}`, { exact: true }) })
     await card.getByRole('button', { name: `Guest checked out, room ${n}` }).click()
+    await card.page().getByRole('button', { name: 'Check out', exact: true }).click()
     await expect(card).toContainText(/Given to a cleaner · Cleaner A\d+/, { timeout: 20_000 })
   }
   await openSection(manager, 'Dashboard')

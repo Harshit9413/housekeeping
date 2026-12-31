@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from 'next'
 import type { ReactNode } from 'react'
 import { Marcellus, Plus_Jakarta_Sans } from 'next/font/google'
+import FieldErrors from '../FieldErrors'
 import '../index.css'
 
 // Self-hosted at build time (no Google call from the phone), so the app still looks right offline.
@@ -19,7 +20,7 @@ export const viewport: Viewport = { themeColor: '#f4f8f7' }
 export default function RootLayout({ children }: { children: ReactNode }) {
   return (
     <html lang="en" className={`${font.variable} ${title.variable}`}>
-      <body>{children}</body>
+      <body>{children}<FieldErrors /></body>
     </html>
   )
 }

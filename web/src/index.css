@@ -217,3 +217,7 @@ progress::-moz-progress-bar { background: var(--color-brand-500); border-radius:
   background: linear-gradient(rgb(10 18 45 / 0.72), rgb(30 25 60 / 0.35) 40%, rgb(8 12 30 / 0.88)), url('/hotel/terrace.jpg') 45% 50% / cover; }
 .login-photo::after { z-index: -1; top: 0; left: 0; width: 60rem; height: 60rem; margin: -30rem; mix-blend-mode: overlay; translate: var(--at, 0 0); opacity: var(--seen, 0);
   background: radial-gradient(closest-side, rgb(255 244 225 / 0.6), rgb(255 244 225 / 0.22) 45%, transparent); transition: translate 0.9s var(--ease-out-expo), opacity 1s; }
+
+/* FieldErrors.tsx: the red message below a wrong field, the same look as Alert, on the staff pages and the hotel website. */
+.field-error { display: block; margin-top: 0.35rem; padding: 0.4rem 0.7rem; border-left: 4px solid #dc2626; border-radius: 0.6rem; background: #fef2f2; color: #991b1b;
+  font-size: 0.95rem; font-weight: 600; line-height: 1.35; letter-spacing: normal; text-align: left; text-transform: none; overflow-wrap: anywhere; }

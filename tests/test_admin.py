@@ -389,6 +389,40 @@ def test_signup_waits_for_the_admin(hotel, monkeypatch):  # noqa: F811
     assert up(email="y" + mail).json()["code"] == "TOO_MANY"
 
 
+def test_a_declined_sign_up_is_never_turned_on(hotel, monkeypatch):  # noqa: F811
+    """Bug 90. old = declined before 0032: a saved role that nobody chose, and the audit line of that time."""
+    monkeypatch.setattr(auth, "NO_LOGIN", email(hotel["manager"]))
+    ad, by = login(hotel["admin"]), str(hotel["admin"])
+    people = lambda: {x["display_name"]: x for x in ad.get(f"{A}/users").json()}  # noqa: E731
+    mail = f"no-{uuid.uuid4().hex[:8]}@example.test"
+    up = lambda n: client().post("/api/v1/auth/signup", json={"display_name": n, "email": n.lower() + mail, "password": "my-own-password"})  # noqa: E731
+    assert up("New").status_code == up("Old").status_code == up("Fine").status_code == 202
+    assert (people()["New"]["role"], people()["New"]["waiting"], people()["New"]["declined"]) == (None, True, False)
+    with owner().begin() as c:
+        assert c.execute(text("SELECT role_id FROM users WHERE id = :u"), {"u": people()["New"]["id"]}).scalar() is None  # nothing made up
+        old = people()["Old"]["id"]
+        c.execute(text("UPDATE users u SET role_id = r.id, updated_by = :by FROM roles r WHERE r.hotel_id = u.hotel_id AND r.name = 'front_desk' AND u.id = :u"),
+                  {"u": old, "by": by})  # fmt: skip
+        add(c, "audit_log", hotel_id=hotel["id"], actor_type="user", actor_id=by, action="user_changed", table_name="users", row_id=old,
+            after='{"role": "front_desk", "is_active": false}')  # fmt: skip
+    assert ad.post(f"{A}/users/{people()['New']['id']}", json={"is_active": False}).json() == {"role": None, "is_active": False}
+    admin_name = next(x["display_name"] for x in people().values() if x["you"])
+    for n in ("New", "Old"):
+        p = people()[n]
+        assert (p["declined"], p["waiting"], p["is_active"], p["role"], p["declined_by"]) == (True, False, False, None, admin_name) and p["declined_at"]
+        for body in ({"is_active": True}, {"role": "front_desk", "is_active": True}, {"role": "manager"}, {"display_name": "X"}):
+            r = ad.post(f"{A}/users/{p['id']}", json=body)
+            assert (r.status_code, r.json()["code"]) == (409, "DECLINED"), body
+        assert ad.post(f"{A}/users/{p['id']}/password").status_code == 404
+        assert ad.post(f"{A}/users/{p['id']}/delete").status_code == 204  # the email is free again
+        assert up(n).status_code == 202 and people()[n]["waiting"]
+    fine = f"{A}/users/{people()['Fine']['id']}"  # approved, then off and on: a normal user
+    assert ad.post(fine, json={"role": "supervisor", "is_active": True}).status_code == 200
+    assert ad.post(fine, json={"is_active": False}).status_code == 200
+    assert (people()["Fine"]["declined"], people()["Fine"]["role"]) == (False, "supervisor")
+    assert ad.post(fine, json={"is_active": True}).status_code == 200
+
+
 def test_rename_and_passwords(hotel):  # noqa: F811
     ad, desk = login(hotel["admin"]), login(hotel["front_desk"])
     assert ad.post(f"{A}/users/{hotel['staff']}", json={"display_name": "Better Name"}).json()["display_name"] == "Better Name"

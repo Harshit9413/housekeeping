@@ -1,13 +1,13 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { api, errorKey } from './api'
+import { api } from './api'
 import DailyReport from './DailyReport'
 import Linen from './Linen'
 import LostFound from './LostFound'
 import Overview from './Overview'
 import Profile from './Profile'
 import { GuestRequests, OpenRepairs } from './GuestRequests'
-import { Alert, Done, FlagOff, Flags, isReady, OutNote, RoomBoard, RushOff, Sections, Skeleton, StatusChip, TONE, useLoad, usePending, type Out, type RoomFlags } from './ui'
+import { Alert, Done, FlagOff, Flags, isReady, OutNote, Popup, RoomBoard, RushOff, Sections, Skeleton, StatusChip, Toast, TONE, useAction, useLoad, usePending, type Out, type RoomFlags } from './ui'
 
 type Row = RoomFlags & Out & {
   id: string
@@ -19,6 +19,7 @@ type Row = RoomFlags & Out & {
   rushed: boolean
 }
 
+const UNDO_FOR = 30_000 // the server takes it a few seconds longer (UNDO in api/tasks.py)
 const hasGuest = (r: Row) => r.occupancy === 'occupied' || r.occupancy === 'due_out' // someone who can check out
 
 /** P3-T19 (M-01): every room, counts by state, and the "Guest checked out" demo button (stands in for the PMS). */
@@ -31,24 +32,34 @@ export default function Manager() {
   const sent = usePending(data?.rooms.filter(hasGuest).map((r) => r.id))
   const [msg, setMsg] = useState('')
   const [err, setErr] = useState('')
-  const [busy, setBusy] = useState(false)
+  const [ask, setAsk] = useState<Row | null>(null) // "Check out the guest in Room 201?"
+  const [undo, setUndo] = useState<Row | null>(null) // the room checked out last, for UNDO_FOR; a new checkout takes its place
+  const act = useAction()
 
-  async function checkout(r: Row) {
-    if (busy) return
-    setBusy(true)
-    setErr('')
-    setMsg('')
+  useEffect(() => {
+    if (!undo) return
+    const id = setTimeout(() => { setUndo(null); act.clear() }, UNDO_FOR)
+    return () => clearTimeout(id)
+  }, [undo]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  const checkout = (r: Row) => act.run(async () => {
+    setUndo(null)
+    await api(`/rooms/${r.id}/checkout`, {})
+    sent.add(r.id)
+    setAsk(null)
+    setUndo(r)
+    setTimeout(load, 2000) // the worker needs about a second to make and give out the task
+    return t('rooms.checkedOut', { number: r.number })
+  })
+  const takeBack = (r: Row) => act.run(async () => {
+    setUndo(null)
     try {
-      await api(`/rooms/${r.id}/checkout`, {})
-      sent.add(r.id)
-      setMsg(t('rooms.sent', { number: r.number }))
-      setTimeout(load, 2000) // the worker needs about a second to make and give out the task
-    } catch (e) {
-      setErr(errorKey(e))
+      await api(`/rooms/${r.id}/checkout/undo`, {})
     } finally {
-      setBusy(false)
+      setTimeout(load, 2000)
     }
-  }
+    return t('rooms.undone', { number: r.number })
+  })
 
   const arrivals = data?.rooms.filter((r) => r.occupancy === 'arrival_today') ?? []
   const ready = arrivals.filter(isReady).length
@@ -81,10 +92,21 @@ export default function Manager() {
           <RushOff room={r} done={(m, e) => { setMsg(m); setErr(e); if (m) setTimeout(load, 2000) }} />
           {hasGuest(r) && (sent.pending.includes(r.id)
             ? <p className="mt-auto flex min-h-12 items-center gap-2 font-semibold text-brand-800"><span className="size-4 animate-spin rounded-full border-2 border-brand-200 border-t-brand-700" aria-hidden />{t('rooms.sending')}</p>
-            : <button className="btn btn-ghost btn-sm mt-auto w-full" aria-disabled={busy}
-                      aria-label={t('rooms.checkoutRoom', { number: r.number })} onClick={() => checkout(r)}><span aria-hidden>🧳</span> {t('rooms.checkout')}</button>)}
+            : <button className="btn btn-ghost btn-sm mt-auto w-full" aria-disabled={act.busy}
+                      aria-label={t('rooms.checkoutRoom', { number: r.number })} onClick={() => { act.clear(); setUndo(null); setAsk(r) }}><span aria-hidden>🧳</span> {t('rooms.checkout')}</button>)}
         </li>
       )} />}
+      {ask && (
+        <Popup alert title={t('rooms.checkoutAsk', { number: ask.number })} text={t('rooms.checkoutText')} onClose={() => setAsk(null)}>
+          <Alert text={act.err} />
+          <div className="flex flex-wrap gap-2">
+            <button className="btn btn-ghost" onClick={() => setAsk(null)}>{t('admin.cancel')}</button>
+            <button className="btn btn-primary" aria-disabled={act.busy} onClick={() => checkout(ask)}>{t('rooms.checkoutYes')}</button>
+          </div>
+        </Popup>
+      )}
+      <Toast msg={act.msg} err={ask ? '' : act.err} onClose={() => { act.clear(); setUndo(null) }}
+             action={undo && <button autoFocus className="btn btn-ghost btn-sm" aria-label={t('rooms.undoRoom', { number: undo.number })} onClick={() => takeBack(undo)}>{t('rooms.undo')}</button>} />
     </section>
   )
   return <Sections list={[

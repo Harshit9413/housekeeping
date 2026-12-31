@@ -28,6 +28,7 @@ test('counts are the same on every screen; a removed rush puts the room back', a
 
   for (const n of [first, second]) {
     await card(rooms, n).getByRole('button', { name: `Guest checked out, room ${n}` }).click()
+    await card(rooms, n).page().getByRole('button', { name: 'Check out', exact: true }).click()
     await expect(card(rooms, n)).toContainText(/Given to a cleaner · Cleaner A\d+/, { timeout: 15_000 })
   }
   // Both rooms to one cleaner, so the order of the list can be seen.

@@ -19,7 +19,7 @@ from pydantic import BaseModel, Field, StringConstraints
 from sqlalchemy import text
 from sqlalchemy.exc import IntegrityError
 
-from api.auth import EMAIL, PHONE_ROLES, WAITING, WEB_ROLES, Me, audit, fail, ph, require
+from api.auth import DECLINED, EMAIL, PHONE_ROLES, WAITING, WEB_ROLES, Me, audit, fail, ph, require
 from api.tasks import CHECKLIST
 from api.website import EXTRAS, HotelContact, Prices, contact_of, prices_of
 from db import hotel_tx
@@ -154,8 +154,10 @@ def users(me: Me = ADMIN) -> list[dict]:
     """No hashes, ever. has_pin only says if a phone user can log in. you = the admin who asks. has_work = cannot be deleted."""
     with hotel_tx(me.hotel_id) as c:
         return [dict(r) for r in c.execute(text(
-            "SELECT u.id, u.display_name, r.name AS role, u.email, u.is_active, u.pin_hash IS NOT NULL AS has_pin, "
-            f"u.locked_until > now() AS locked, {WAITING} AS waiting, u.id = :me AS you, {HAS_WORK} AS has_work FROM users u JOIN roles r ON r.id = u.role_id "
+            f"SELECT u.id, u.display_name, CASE WHEN NOT {WAITING} AND NOT {DECLINED} THEN r.name END AS role, u.email, u.is_active, u.pin_hash IS NOT NULL AS has_pin, "
+            f"u.locked_until > now() AS locked, {WAITING} AS waiting, u.id = :me AS you, {HAS_WORK} AS has_work, {DECLINED} AS declined, "
+            f"CASE WHEN {DECLINED} THEN u.updated_at END AS declined_at, CASE WHEN {DECLINED} THEN by.display_name END AS declined_by "
+            "FROM users u LEFT JOIN roles r ON r.id = u.role_id LEFT JOIN users by ON by.hotel_id = u.hotel_id AND by.id::text = u.updated_by "
             f"WHERE u.hotel_id = :h AND NOT {DELETED} ORDER BY r.name, u.display_name"), {"h": me.hotel_id, "me": me.user_id}).mappings()]  # fmt: skip
 
 
@@ -226,15 +228,22 @@ def change_user(user_id: uuid.UUID, body: UserChange, me: Me = ADMIN) -> dict:
         raise fail(409, "NOT_YOURSELF", "You cannot turn off your own account or change its role.")
     with hotel_tx(me.hotel_id) as c:
         lock_users(c, me)
-        u = c.execute(text(f"SELECT u.display_name, r.name AS role, u.is_active, {WAITING} AS waiting FROM users u JOIN roles r ON r.id = u.role_id "
+        u = c.execute(text(f"SELECT u.display_name, r.name AS role, u.is_active, {WAITING} AS waiting, {DECLINED} AS declined FROM users u LEFT JOIN roles r ON r.id = u.role_id "
                            f"WHERE u.hotel_id = :h AND u.id = :u AND NOT {DELETED} FOR UPDATE OF u"), {"h": me.hotel_id, "u": user_id}).first()  # fmt: skip
         if u is None:
             raise fail(404, "NOT_FOUND", "User not found.")
-        if u.waiting and body.is_active is not False and not (body.role and body.is_active):  # the saved role only fills the column (signup)
+        if u.declined:  # never approved, so nothing here turns it on
+            raise fail(409, "DECLINED", "This sign-up was declined. Delete it, then the person can sign up again.")
+        if u.waiting and body.is_active is False:  # decline: off as before, and still no role
+            c.execute(text("UPDATE users SET updated_at = now(), updated_by = :by WHERE hotel_id = :h AND id = :u"),
+                      {"h": me.hotel_id, "u": user_id, "by": str(me.user_id)})  # fmt: skip
+            note(c, me, "user_declined", "users", user_id, {"is_active": False})
+            return {"role": None, "is_active": False}
+        if u.waiting and not (body.role and body.is_active):
             raise fail(400, "ROLE_NEEDED", "Select a role, then approve or decline.")
         name, role = body.display_name or u.display_name, body.role or u.role
         active = u.is_active if body.is_active is None else body.is_active
-        if (role in WEB_ROLES) != (u.role in WEB_ROLES):  # a web user logs in with a password, a phone user with a PIN
+        if (role in WEB_ROLES) != (u.waiting or u.role in WEB_ROLES):  # a web user logs in with a password, a phone user with a PIN
             raise fail(409, "ROLE_GROUP", "Web and phone roles log in differently. Add a new user instead.")
         if u.role == "admin" and role != "admin":
             raise fail(409, "ADMIN_ROLE", "The admin's role cannot be changed.")
@@ -255,7 +264,7 @@ def change_user(user_id: uuid.UUID, body: UserChange, me: Me = ADMIN) -> dict:
                           {"room_id": t.room_id, "task_id": str(t.id)}, by=str(me.user_id))
         after = {"role": role, "is_active": active}
         renamed = {"display_name": name} if name != u.display_name else {}
-        note(c, me, "user_changed", "users", user_id, after | renamed, {"role": u.role, "is_active": u.is_active}
+        note(c, me, "user_changed", "users", user_id, after | renamed, {"role": None if u.waiting else u.role, "is_active": u.is_active}
              | ({"display_name": u.display_name} if renamed else {}))  # fmt: skip
         return after | renamed
 
@@ -268,7 +277,7 @@ def delete_user(user_id: uuid.UUID, me: Me = ADMIN) -> None:
         raise fail(409, "NOT_YOURSELF", "You cannot delete your own account.")
     with hotel_tx(me.hotel_id) as c:
         lock_users(c, me)
-        u = c.execute(text(f"SELECT u.display_name, r.name AS role, {HAS_WORK} AS has_work FROM users u JOIN roles r ON r.id = u.role_id "
+        u = c.execute(text(f"SELECT u.display_name, r.name AS role, {HAS_WORK} AS has_work FROM users u LEFT JOIN roles r ON r.id = u.role_id "
                            f"WHERE u.hotel_id = :h AND u.id = :u AND NOT {DELETED} FOR UPDATE OF u"), {"h": me.hotel_id, "u": user_id}).first()  # fmt: skip
         if u is None:
             raise fail(404, "NOT_FOUND", "User not found.")
@@ -277,7 +286,8 @@ def delete_user(user_id: uuid.UUID, me: Me = ADMIN) -> None:
         c.execute(text("UPDATE users SET email = NULL, password_hash = NULL, pin_hash = NULL, is_active = false, "
                        "session_version = session_version + 1, updated_at = now(), updated_by = :by WHERE hotel_id = :h AND id = :u"),
                   {"h": me.hotel_id, "u": user_id, "by": str(me.user_id)})  # fmt: skip
-        set_staff(c, me, user_id, u.display_name, u.role, False)
+        if u.role:  # a sign-up has none, and no worker row
+            set_staff(c, me, user_id, u.display_name, u.role, False)
         note(c, me, "user_deleted", "users", user_id, {}, {"role": u.role})
 
 

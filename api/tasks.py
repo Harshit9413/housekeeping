@@ -18,7 +18,7 @@ from pydantic import BaseModel, Field, model_validator
 from sqlalchemy import text
 from sqlalchemy.exc import OperationalError
 
-from api.auth import NO_NUL, Me, fail, require
+from api.auth import NO_NUL, Me, audit, fail, require
 from db import hotel_tx
 from db.events import add_event
 from db.jobs import add_job
@@ -377,16 +377,68 @@ def unrush(room_id: uuid.UUID, me: Me = Depends(require(*RUSHERS))) -> None:
             raise fail(409, "NOT_RUSHED", "This room is not rushed.")
 
 
+UNDO = "interval '35 seconds'"  # the screen offers it for 30; the rest is for a slow phone
+# A checkout that nobody took back (e = events_outbox)
+CHECKED_OUT = ("e.hotel_id = :h AND e.event_name = 'pms.checkout' AND NOT EXISTS (SELECT 1 FROM events_outbox un WHERE un.hotel_id = e.hotel_id "
+               "AND un.event_name = 'checkout_undone' AND un.payload->>'checkout_id' = e.id::text)")
+
+
 @router.post("/rooms/{room_id}/checkout", status_code=204)
 def checkout(room_id: uuid.UUID, me: Me = Depends(require("manager"))) -> None:
-    """"Guest checked out": the same event the PMS would send, so agents #2 and #1 make and give out the task."""
+    """"Guest checked out": the same event the PMS would send, so agents #2 and #1 make and give out the task.
+    The guest's website booking is checked out in the same step, once every room of it is.
+    before = what the worker is about to clear, so that Undo can put it back."""
     with hotel_tx(me.hotel_id) as c:
-        r = c.execute(text("SELECT id, occupancy, version FROM rooms WHERE id = :r FOR UPDATE"), {"r": room_id}).first()
+        r = c.execute(text("SELECT id, occupancy, version, dnd, refused_service, green_on FROM rooms WHERE id = :r FOR UPDATE"), {"r": room_id}).first()
         if r is None:
             raise fail(404, "NOT_FOUND", "Room not found.")
         if r.occupancy == "vacant":
             raise fail(409, "ALREADY_VACANT", "This room has no guest.")
-        add_event(c, me.hotel_id, "pms.checkout", f"checkout:{r.id}:{r.version}", {"room_id": r.id}, by=str(me.user_id))
+        task = c.execute(text("SELECT id::text, status, staff_id::text, priority, priority_reason, assign_reason FROM tasks "
+                              "WHERE hotel_id = :h AND room_id = :r AND status <> 'ready'"), {"h": me.hotel_id, "r": room_id}).mappings().first()  # fmt: skip
+        before = {"dnd": r.dnd, "refused_service": r.refused_service, "green_on": r.green_on and r.green_on.isoformat(), "task": task and dict(task)}
+        if not add_event(c, me.hotel_id, "pms.checkout", f"checkout:{r.id}:{r.version}", {"room_id": r.id, "before": before}, by=str(me.user_id)):
+            raise fail(409, "TRY_AGAIN", "This change is already on its way.")  # a double click before the worker ran
+        audit(c, me.hotel_id, "room_checked_out", r.id, {}, "user", str(me.user_id), table="rooms")
+        # The stay this guest is in: the newest check-in of the room, unless that guest had left already (an old booking stays as it is).
+        # The lock comes before the look at the other rooms: two last rooms checked out at once must see each other.
+        b = c.execute(text("SELECT id, room_ids, checked_in_at FROM website_requests WHERE hotel_id = :h AND :r = ANY(room_ids) "
+                           "AND checked_in_at IS NOT NULL ORDER BY checked_in_at DESC LIMIT 1 FOR UPDATE"), {"h": me.hotel_id, "r": room_id}).first()  # fmt: skip
+        if b is None:
+            return
+        left = dict(c.execute(text(f"SELECT e.payload->>'room_id', count(*) FROM events_outbox e WHERE {CHECKED_OUT} AND e.created_at > :t "
+                                   "AND e.payload->>'room_id' = ANY(:ids) GROUP BY 1"),
+                              {"h": me.hotel_id, "t": b.checked_in_at, "ids": [str(i) for i in b.room_ids]}).all())  # fmt: skip
+        if left.get(str(room_id)) == 1 and len(left) == len(set(b.room_ids)):
+            c.execute(text("UPDATE website_requests SET checked_out_at = now(), updated_at = now(), updated_by = :u WHERE hotel_id = :h AND id = :b"),
+                      {"h": me.hotel_id, "b": b.id, "u": str(me.user_id)})  # fmt: skip
+            audit(c, me.hotel_id, "website_booking_checked_out", b.id, {"checked_out": True}, "user", str(me.user_id), table="website_requests")
+
+
+@router.post("/rooms/{room_id}/checkout/undo", status_code=204)
+def undo_checkout(room_id: uuid.UUID, me: Me = Depends(require("manager"))) -> None:
+    """The wrong room was checked out: the guest is back in it, with their booking, requests and signs (worker/orchestrator.py).
+    Only for a short time, and not when a cleaner has started or a new guest is checked in."""
+    with hotel_tx(me.hotel_id) as c:
+        if c.execute(text("SELECT 1 FROM rooms WHERE id = :r FOR UPDATE"), {"r": room_id}).first() is None:
+            raise fail(404, "NOT_FOUND", "Room not found.")
+        h = {"h": me.hotel_id, "r": str(room_id)}
+        e = c.execute(text(f"SELECT e.id, e.created_at, e.payload->'before'->'task'->>'status' AS task, e.created_at > now() - {UNDO} AS fresh "
+                           f"FROM events_outbox e WHERE {CHECKED_OUT} AND e.payload->>'room_id' = :r ORDER BY e.id DESC LIMIT 1"), h).first()  # fmt: skip
+        if e is None or not e.fresh:
+            raise fail(409, "UNDO_TOO_LATE", "It is too late to undo this checkout.")
+        if c.execute(text("SELECT 1 FROM events_outbox WHERE hotel_id = :h AND event_name = 'pms.checkin' AND payload->>'room_id' = :r "
+                          "AND created_at > :t"), h | {"t": e.created_at}).first():  # fmt: skip
+            raise fail(409, "NEW_GUEST", "A new guest is checked in to this room.")
+        now = c.execute(text("SELECT status FROM tasks WHERE hotel_id = :h AND room_id = CAST(:r AS uuid) ORDER BY id DESC LIMIT 1 FOR UPDATE"), h).scalar()
+        if now in ("cleaning", "inspecting") and now != e.task:  # a stay-over cleaning that was already going on does not count
+            raise fail(409, "CLEANING_STARTED", "A cleaner has already started in this room.")
+        add_event(c, me.hotel_id, "checkout_undone", f"checkout_undone:{e.id}", {"room_id": room_id, "checkout_id": str(e.id)}, by=str(me.user_id))
+        audit(c, me.hotel_id, "room_checkout_undone", room_id, {}, "user", str(me.user_id), table="rooms")
+        for b in c.execute(text("UPDATE website_requests SET checked_out_at = NULL, updated_at = now(), updated_by = :u "
+                                "WHERE hotel_id = :h AND CAST(:r AS uuid) = ANY(room_ids) AND checked_out_at = :t RETURNING id"),
+                           h | {"u": str(me.user_id), "t": e.created_at}).scalars():  # fmt: skip
+            audit(c, me.hotel_id, "website_booking_checked_out", b, {"checked_out": False}, "user", str(me.user_id), table="website_requests")
 
 
 # Step 3: the supervisor or manager changes one room. Never Clean, Inspected or Ready (only cleaning, Pass and agent #4 do

@@ -2,9 +2,11 @@ import { useSearchParams } from 'next/navigation'
 import { useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { api } from './api'
+import { dateTime } from './dates'
 import { Alert, Popup, Skeleton, Toast, useAction, useLoad } from './ui'
 
-type User = { id: string; display_name: string; role: string; email: string | null; is_active: boolean; has_pin: boolean; locked: boolean; waiting: boolean; you: boolean; has_work: boolean }
+type User = { id: string; display_name: string; role: string | null; email: string | null; is_active: boolean; has_pin: boolean; locked: boolean; waiting: boolean; you: boolean; has_work: boolean
+  declined: boolean; declined_at: string | null; declined_by: string | null } // role: null until an admin approves
 
 const PHONE = ['staff', 'maintenance'] // log in with a PIN
 const NEW_WEB = ['manager', 'supervisor', 'front_desk'] // one admin per hotel, never added here; the server checks it again (api/admin.py)
@@ -75,7 +77,7 @@ export default function Users({ toProfile }: { toProfile: () => void }) {
     return t('admin.users.added', { name })
   })
   const newLogin = (u: User) => a.run(async () => {
-    if (PHONE.includes(u.role)) {
+    if (PHONE.includes(u.role!)) {
       const pin = String(crypto.getRandomValues(new Uint32Array(1))[0] % 1_000_000).padStart(6, '0')
       await api('/auth/pin-reset', { user_id: u.id, new_pin: pin })
       setSecret({ who: u.display_name, login: 'pin', secret: pin })
@@ -86,7 +88,8 @@ export default function Users({ toProfile }: { toProfile: () => void }) {
     return t('admin.users.passwordReset', { name: u.display_name })
   })
 
-  const tab = (data ?? []).filter((u) => u.waiting === unapproved)
+  const isNew = (u: User) => u.waiting || u.declined // never approved
+  const tab = (data ?? []).filter((u) => isNew(u) === unapproved).sort((a, b) => +a.declined - +b.declined) // who waits comes first
   const word = q.trim().toLowerCase()
   const found = tab.filter((u) => (!role || u.role === role) && `${u.display_name}\n${u.email ?? ''}`.toLowerCase().includes(word))
   const pages = Math.max(1, Math.ceil(found.length / PER_PAGE))
@@ -104,7 +107,7 @@ export default function Users({ toProfile }: { toProfile: () => void }) {
           {button('edit', () => open({ kind: 'edit', u }))}
           {!u.you && button(u.is_active ? 'turnOff' : 'turnOn', () => change(u, { is_active: !u.is_active }, t(u.is_active ? 'admin.users.turnedOff' : 'admin.users.turnedOn', { name })))}
           {u.you ? button('newPassword', toProfile) // your own: Profile asks for the current one
-            : PHONE.includes(u.role) ? button('newPin', () => newLogin(u)) : u.is_active && button('newPassword', () => newLogin(u))}
+            : PHONE.includes(u.role!) ? button('newPin', () => newLogin(u)) : u.is_active && button('newPassword', () => newLogin(u))}
           {!u.you && (u.has_work
             ? <button className="btn btn-sm btn-stop" aria-disabled aria-describedby={`why-${u.id}`} aria-label={t('admin.users.deleteUser', { name })}>{t('admin.users.delete')}</button>
             : button('delete', () => open({ kind: 'delete', u }), 'btn-stop'))}
@@ -124,7 +127,7 @@ export default function Users({ toProfile }: { toProfile: () => void }) {
       <div role="group" aria-label={t('admin.users.tabs')} className="flex flex-wrap gap-2">
         {([['approved', false], ['unapproved', true]] as const).map(([key, on]) => (
           <button key={key} className="chip" aria-pressed={unapproved === on} onClick={() => show('tab', on ? key : '')}>
-            {t(`admin.users.${key}`)} {data && <span className="tabular-nums">{data.filter((u) => u.waiting === on).length}</span>}
+            {t(`admin.users.${key}`)} {data && <span className="tabular-nums">{data.filter((u) => isNew(u) === on).length}</span>}
           </button>
         ))}
       </div>
@@ -148,12 +151,19 @@ export default function Users({ toProfile }: { toProfile: () => void }) {
 
       {unapproved && shown.length > 0 && (
         <>
-          <p>{t('admin.users.waitingNote')}</p>
+          {shown.some((u) => u.waiting) && <p>{t('admin.users.waitingNote')}</p>}
           <ul className="space-y-3">
-            {shown.map((u) => (
+            {shown.map((u) => u.declined ? (
+              <li key={u.id} className="card flex flex-wrap items-center gap-3">
+                <p className="min-w-0 flex-1 basis-60 wrap-anywhere"><b className="block text-lg">{u.display_name}</b>{u.email}</p>
+                <p className="flex-1 basis-60 wrap-anywhere"><span className={`${pill} bg-red-100 text-red-900`}>{t('admin.users.isDeclined')}</span>{' '}
+                  {t('admin.users.declinedOn', { when: dateTime(u.declined_at!), name: u.declined_by ?? t('websiteRequests.notRecorded') })}</p>
+                <button className="btn btn-sm btn-stop" aria-disabled={a.busy} aria-label={t('admin.users.deleteUser', { name: u.display_name })} onClick={() => open({ kind: 'delete', u })}>{t('admin.users.delete')}</button>
+              </li>
+            ) : (
               <WaitingUser key={u.id} u={u} busy={a.busy}
                            approve={(r) => change(u, { role: r, is_active: true }, t('admin.users.approvedDone', { name: u.display_name }), '', true)}
-                           decline={() => change(u, {}, t('admin.users.declined', { name: u.display_name }), '/delete', true)} />
+                           decline={() => change(u, { is_active: false }, t('admin.users.declined', { name: u.display_name }), '', true)} />
             ))}
           </ul>
         </>
@@ -221,8 +231,8 @@ export default function Users({ toProfile }: { toProfile: () => void }) {
               <input className="field" name="display_name" required maxLength={80} pattern=".*\S.*" placeholder={t('ph.name')} defaultValue={popup.u.display_name} /></label>
             {popup.u.role === 'admin' ? <p>{t('admin.users.role')}: <b>{t('roles.admin')}</b></p> : (
               <label className="block">{t('admin.users.role')}
-                <select className="field" name="role" defaultValue={popup.u.role}>
-                  {(PHONE.includes(popup.u.role) ? PHONE : NEW_WEB).map((r) => <option key={r} value={r}>{t(`roles.${r}`)}</option>)}
+                <select className="field" name="role" defaultValue={popup.u.role!}>
+                  {(PHONE.includes(popup.u.role!) ? PHONE : NEW_WEB).map((r) => <option key={r} value={r}>{t(`roles.${r}`)}</option>)}
                 </select></label>
             )}
             <Alert text={a.err} />
@@ -234,7 +244,7 @@ export default function Users({ toProfile }: { toProfile: () => void }) {
         </Popup>
       )}
       {popup?.kind === 'delete' && (
-        <Popup alert title={t('admin.users.deleteSure', { name: popup.u.display_name })} text={t('admin.users.noUndo')} onClose={() => setPopup(null)}>
+        <Popup alert title={t('admin.users.deleteSure', { name: popup.u.display_name })} text={t(popup.u.declined ? 'admin.users.deleteDeclined' : 'admin.users.noUndo')} onClose={() => setPopup(null)}>
           <Alert text={a.err} />
           <div className="flex flex-wrap gap-2">
             <button className="btn btn-ghost" onClick={() => setPopup(null)}>{t('admin.cancel')}</button>

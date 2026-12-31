@@ -28,6 +28,7 @@ test('all roles in their own tabs at once: checkout → rush → clean → pass 
 
   // 2. Manager tab: guest checked out; the worker gives the room to a cleaner.
   await card(manager).getByRole('button', { name: `Guest checked out, room ${n}` }).click()
+  await card(manager).page().getByRole('button', { name: 'Check out', exact: true }).click()
   await expect(card(manager)).toContainText(/Given to a cleaner · Cleaner A\d+/, { timeout: 15_000 })
   const cleanerName = (await card(manager).textContent())!.match(/Cleaner A\d+/)![0]
 

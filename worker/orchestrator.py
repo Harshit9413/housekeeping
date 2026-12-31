@@ -22,6 +22,8 @@ BLOCKED = ("out_of_order", "out_of_service")
 ROUTES = {
     # The guest left, so their Do Not Disturb / refused-service sign and green option go too.
     "pms.checkout": ({"occupancy": "vacant", "condition": "dirty", "dnd": False, "refused_service": False, "green_on": None}, (("agent:#2", a02_priority.run), ("agent:#1", a01_assignment.run))),
+    # Undo (api/tasks.py): what the checkout cleared comes back, see undone(). #1 then gives out what is waiting.
+    "checkout_undone": ({}, (("agent:#2", a02_priority.undo), ("agent:#1", a01_assignment.run))),
     # The guest is in the room (api/website.py, "Check in"). The time they were expected is over.
     "pms.checkin": ({"occupancy": "occupied", "arrival_at": None}, ()),
     "cleaning_done": ({"condition": "clean"}, (("agent:#4", a04_readiness.run),)),
@@ -54,6 +56,20 @@ ROUTES = {
 BLOCKS = ("room_out_of_order", "room_out_of_service")
 
 
+def undone(c, hotel_id, room_id, checkout_id, cond) -> dict:
+    """The room as it was before that checkout. Everything the checkout closed has the time of its history row (one step = one now())."""
+    old = c.execute(text("SELECT s.from_occupancy AS occupancy, s.from_condition AS condition, s.created_at, e.payload->'before' AS before "
+                         "FROM room_status_history s JOIN events_outbox e ON e.hotel_id = s.hotel_id AND e.id = s.event_id "
+                         "WHERE s.hotel_id = :h AND s.room_id = :r AND s.event_id = CAST(:e AS uuid)"),
+                    {"h": hotel_id, "r": room_id, "e": checkout_id}).one()  # fmt: skip
+    p = {"h": hotel_id, "r": room_id, "t": old.created_at}
+    c.execute(text("UPDATE guest_requests SET status = 'open', updated_at = now(), updated_by = 'orchestrator' "
+                   "WHERE hotel_id = :h AND room_id = :r AND status = 'cancelled' AND updated_at = :t"), p)  # fmt: skip
+    c.execute(text("UPDATE repairs SET guest_now = true WHERE hotel_id = :h AND room_id = :r AND updated_at = :t AND NOT guest_now"), p)
+    back = {"occupancy": old.occupancy} | {k: old.before[k] for k in ("dnd", "refused_service", "green_on")}
+    return back | ({"condition": old.condition} if cond == "dirty" else {})  # changed since by a person: that stays
+
+
 def route(c, hotel_id, payload):
     ev = c.execute(text("SELECT id, event_name, payload FROM events_outbox WHERE id = :e AND hotel_id = :h"),
                    {"e": payload["event_id"], "h": hotel_id}).one()  # fmt: skip
@@ -75,13 +91,15 @@ def route(c, hotel_id, payload):
     lifts = ev.event_name == "room_back_in_service"
     if (cond in BLOCKED) != lifts and ev.event_name not in BLOCKS or (ev.event_name == "inspection_passed" and cond != "clean"):
         changes = {k: v for k, v in changes.items() if k != "condition"}
+    if ev.event_name == "checkout_undone":
+        changes = undone(c, hotel_id, room_id, ev.payload["checkout_id"], cond)
     if changes:
         change_room(c, hotel_id, room_id, "orchestrator", "orchestrator", f"{ev.event_name} event", ev.id, **changes)
     if ev.event_name == "pms.checkout":  # the guest left: the next guest must not get their towels (api/guest.py)
         c.execute(text("UPDATE guest_requests SET status = 'cancelled', updated_at = now(), updated_by = 'orchestrator' "
                        "WHERE hotel_id = :h AND room_id = :r AND status = 'open'"), {"h": hotel_id, "r": room_id})  # fmt: skip
         # A repair stays open for the staff, but it is not the next guest's: they do not see it and can report their own.
-        c.execute(text("UPDATE repairs SET guest_now = false WHERE hotel_id = :h AND room_id = :r AND guest_now"), {"h": hotel_id, "r": room_id})
+        c.execute(text("UPDATE repairs SET guest_now = false, updated_at = now() WHERE hotel_id = :h AND room_id = :r AND guest_now"), {"h": hotel_id, "r": room_id})
     for name, fn in agents:
         started = datetime.now(timezone.utc)
         status, output = fn(c, hotel_id, ev)

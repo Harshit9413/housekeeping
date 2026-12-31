@@ -172,7 +172,7 @@ def test_an_open_repair_is_listed_and_a_repeat_makes_no_second_one(m):
     tok = token(m, "101")
     assert ask(tok, "something_broken").json()["open"] == [COLD]  # straight after sending
     assert seen(tok) == [COLD]  # and after a reload
-    assert ask(tok, "something_broken", details="Still cold").json()["code"] == "ALREADY_REPORTED"
+    assert ask(tok, "something_broken", details=" the SHOWER is cold ").json()["code"] == "ALREADY_REPORTED"
     assert repair_count(m) == 1 and seen(tok) == [COLD]
     assert ask(tok, qty=2).json()["open"] == [{"item": "towels", "qty": 2}, COLD]
     assert ask(tok).json()["code"] == "ALREADY_ASKED"  # towels keep their own answer
@@ -406,3 +406,15 @@ def test_the_guest_sees_the_hotels_phone(h):
         c.execute(text("""UPDATE hotels SET settings = settings || '{"contact": {"phone": "+91 141 555 0100", "messages_to": "private@example.test"}}' WHERE id = :h"""),
                   {"h": h["id"]})  # fmt: skip
     assert see() == "+91 141 555 0100"
+
+
+def test_a_second_different_problem_while_the_first_is_open(m):
+    tok = token(m, "101")
+    assert ask(tok, "something_broken").status_code == 201
+    assert [o["details"] for o in ask(tok, "something_broken", details="The lamp").json()["open"]] == ["The shower is cold", "The lamp"]
+    assert ask(tok, "something_broken", details="the lamp").json()["code"] == "ALREADY_REPORTED"
+    assert repair_count(m) == 2
+    for n in range(8):  # both kinds count for the limit per hour: a page full of reports is not possible
+        assert ask(tok, "something_broken", details=f"Problem {n}").status_code == 201
+    assert ask(tok, "something_broken", details="One more").json()["code"] == "TOO_MANY"
+    assert ask(tok).json()["code"] == "TOO_MANY"

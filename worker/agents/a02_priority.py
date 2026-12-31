@@ -42,6 +42,19 @@ def run(c, hotel_id, ev):
     return "ok", {"task_id": str(task_id), "priority": n, "reason": why}
 
 
+def undo(c, hotel_id, ev):
+    """A checkout was taken back: the room's task is as before it. No task before = nothing to clean (not_ready, nobody's: the next
+    checkout uses it again). A cleaner who started in the same moment keeps it."""
+    was = c.execute(text("SELECT payload->'before'->'task' FROM events_outbox WHERE hotel_id = :h AND id = CAST(:e AS uuid)"),
+                    {"h": hotel_id, "e": ev.payload["checkout_id"]}).scalar_one() or {}  # fmt: skip
+    task_id = c.execute(text("UPDATE tasks SET status = coalesce(:s, 'not_ready'), staff_id = CAST(:st AS uuid), priority = coalesce(:p, priority), "
+                             "priority_reason = coalesce(:pw, priority_reason), assign_reason = :aw, updated_at = now(), updated_by = 'agent:#2' "
+                             "WHERE hotel_id = :h AND room_id = :r AND status IN ('pending', 'assigned') RETURNING id"),
+                        {"h": hotel_id, "r": ev.payload["room_id"], "s": was.get("status"), "st": was.get("staff_id"), "p": was.get("priority"),
+                         "pw": was.get("priority_reason"), "aw": was.get("assign_reason") if was else "checkout taken back"}).scalar()  # fmt: skip
+    return "ok", {"task_id": task_id and str(task_id), "reason": "checkout taken back"}
+
+
 RUSH = 0  # before every flag rule (1 = early arrival / VIP)
 
 

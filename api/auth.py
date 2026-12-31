@@ -59,6 +59,11 @@ LOCK = "5 minutes"
 NO_NUL = r"^[^\x00]*$"  # PostgreSQL cannot store a zero byte
 EMAIL = r"^[^@\s\x00]+@[^@\s\x00]+\.[^@\s\x00]+$"
 MAX_WAITING = 20  # sign-ups waiting for the admin, per hotel
+# A sign-up nobody ever approved. Sign-ups from before 0032 have a saved role that nobody chose: it does not count.
+NEVER_ON = ("(u.created_by = 'signup' AND NOT u.is_active AND NOT EXISTS (SELECT 1 FROM audit_log al WHERE al.hotel_id = u.hotel_id "
+            "AND al.row_id = u.id AND al.action = 'user_changed' AND al.after->>'is_active' = 'true'))")
+# Declined: such a sign-up that an admin answered (updated_by, updated_at = who and when). Only Delete is left for it.
+DECLINED = f"(u.updated_by <> 'signup' AND {NEVER_ON})"
 # A sign-up nobody has answered yet. Approve, decline or any other change by an admin sets updated_by to that admin.
 WAITING = "(u.created_by = 'signup' AND u.updated_by = 'signup' AND NOT u.is_active)"
 PIN = r"^[0-9]{6}$"  # 6 digits: 1 in a million per guess, so a short lock is enough
@@ -267,10 +272,9 @@ def signup(body: SignupIn) -> dict:
             # ponytail: one limit per hotel, so a stranger can fill the list. Limit per visitor before real use.
             if c.execute(text(f"SELECT count(*) FROM users u WHERE u.hotel_id = :h AND {WAITING}"), {"h": hotel}).scalar_one() >= MAX_WAITING:
                 raise fail(429, "TOO_MANY", "Too many sign-ups are waiting. Ask your admin.")
-            user_id = c.execute(  # front_desk only fills the column; the admin picks the real role
-                text("""INSERT INTO users (hotel_id, role_id, display_name, email, password_hash, is_active, created_by, updated_by)
-                        SELECT :h, r.id, :n, :e, :p, false, 'signup', 'signup' FROM roles r
-                        WHERE r.hotel_id = :h AND r.name = 'front_desk' RETURNING id"""),
+            user_id = c.execute(  # no role: the admin picks it when they approve
+                text("""INSERT INTO users (hotel_id, display_name, email, password_hash, is_active, created_by, updated_by)
+                        VALUES (:h, :n, :e, :p, false, 'signup', 'signup') RETURNING id"""),
                 {"h": hotel, "n": body.display_name, "e": body.email, "p": hash_},
             ).scalar_one()
             audit(c, hotel, "signup", user_id, {})

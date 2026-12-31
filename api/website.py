@@ -206,6 +206,7 @@ class WebsiteRequest(BaseModel):
     currency: str | None
     cancelled_at: datetime | None
     checked_in_at: datetime | None
+    checked_out_at: datetime | None
     due_in: bool  # the guest can be checked in now
     not_ready: list[str] | None  # of its rooms: not cleaned and checked yet
 
@@ -558,14 +559,16 @@ def cancel_booking(body: TokenIn) -> Booking:
 
 
 @router.get("/website/requests")
-def open_requests(booked: bool = False, me: Me = Depends(desk)) -> list[WebsiteRequest]:
-    """What the front desk still has to answer, oldest first. booked: the stays already answered that still hold a room."""
-    which = ("w.status = 'done' AND w.room_ids IS NOT NULL AND w.cancelled_at IS NULL AND w.leave >= "
+def open_requests(booked: bool = False, past: bool = False, me: Me = Depends(desk)) -> list[WebsiteRequest]:
+    """What the front desk still has to answer, oldest first. booked: the stays already answered that still hold a room.
+    past: the guests who checked out in the last 30 days, newest first."""
+    which = ("w.status = 'done' AND w.checked_out_at > now() - interval '30 days' ORDER BY w.checked_out_at DESC, w.id" if past
+             else "w.status = 'done' AND w.room_ids IS NOT NULL AND w.cancelled_at IS NULL AND w.checked_out_at IS NULL AND w.leave >= "
              "(SELECT (now() AT TIME ZONE time_zone)::date FROM hotels WHERE id = :h) ORDER BY w.arrive, w.id" if booked
              else "w.status = 'open' ORDER BY w.created_at, w.id")  # fmt: skip
     with hotel_tx(me.hotel_id) as c:
         return [WebsiteRequest(**r) for r in c.execute(
-            text(f"SELECT id, created_at, {', '.join(FIELDS)}, mail, 'BK-' || booking_no AS booking_number, total, currency, cancelled_at, checked_in_at, {DUE_IN} AS due_in, "
+            text(f"SELECT id, created_at, {', '.join(FIELDS)}, mail, 'BK-' || booking_no AS booking_number, total, currency, cancelled_at, checked_in_at, checked_out_at, {DUE_IN} AS due_in, "
                  f"(SELECT array_agg(r.number ORDER BY r.number) FROM rooms r WHERE r.hotel_id = w.hotel_id AND r.id = ANY(w.room_ids) AND NOT {READY}) AS not_ready, "
                  "(SELECT array_agg(r.number ORDER BY r.number) FROM rooms r "
                  "WHERE r.hotel_id = w.hotel_id AND r.id = ANY(w.room_ids)) AS room_numbers FROM website_requests w "
@@ -601,6 +604,11 @@ def done(request_id: uuid.UUID, body: DoneIn = DoneIn(), me: Me = Depends(desk))
         trace(c, r, "website_request_done", {"status": "done"}, me)
 
 
+# A checkout was just taken back and the worker has not put the guest back yet: the newest of the two events says who is right.
+COMING_BACK = ("coalesce((SELECT e.event_name = 'checkout_undone' FROM events_outbox e WHERE e.hotel_id = r.hotel_id AND e.payload->>'room_id' = r.id::text "
+               "AND e.event_name IN ('pms.checkout', 'checkout_undone') ORDER BY e.id DESC LIMIT 1), false)")
+
+
 @router.post("/website/requests/{request_id}/checkin", status_code=204)
 def check_in(request_id: uuid.UUID, me: Me = Depends(desk)) -> None:
     """The guest is here: every room of the booking becomes Occupied, or none. The Orchestrator changes the rooms, as for a checkout.
@@ -609,12 +617,12 @@ def check_in(request_id: uuid.UUID, me: Me = Depends(desk)) -> None:
         r = desk_row(c, me, request_id)
         if not r["due_in"]:
             raise fail(409, "WRONG_STATE", "This booking has changed, or it is not for today.")
-        rooms = c.execute(text(f"SELECT r.id, r.occupancy, {OUT} AS closed "
+        rooms = c.execute(text(f"SELECT r.id, r.occupancy, {OUT} AS closed, {COMING_BACK} AS coming_back "
                                "FROM rooms r WHERE r.hotel_id = :h AND r.id = ANY(:ids) ORDER BY r.id FOR UPDATE"),
                           {"h": me.hotel_id, "ids": r["room_ids"]}).all()  # fmt: skip
         if any(x.closed for x in rooms):
             raise fail(409, "ROOM_CLOSED", "A room of this booking is out of service.")
-        if any(x.occupancy in ("occupied", "due_out") for x in rooms):
+        if any(x.occupancy in ("occupied", "due_out") or x.coming_back for x in rooms):
             raise fail(409, "ROOM_NOT_EMPTY", "The guest before is still in the room.")
         c.execute(text("UPDATE website_requests SET checked_in_at = now(), updated_at = now(), updated_by = :u "
                        "WHERE id = :i AND hotel_id = :h"), {"i": request_id, "h": me.hotel_id, "u": str(me.user_id)})  # fmt: skip

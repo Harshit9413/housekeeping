@@ -29,6 +29,7 @@ test('a leak goes cleaner → manager → maintenance → supervisor → report'
   await openSection(manager, 'All rooms')
   const card = manager.getByRole('listitem').filter({ has: manager.getByText(`Room ${n}`, { exact: true }) })
   await card.getByRole('button', { name: `Guest checked out, room ${n}` }).click()
+  await card.page().getByRole('button', { name: 'Check out', exact: true }).click()
   await expect(card).toContainText(/Given to a cleaner · Cleaner A\d+/, { timeout: 15_000 })
   const cleanerName = (await card.textContent())!.match(/Cleaner A\d+/)![0]
 

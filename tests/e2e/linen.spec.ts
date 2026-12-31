@@ -28,6 +28,7 @@ test('linen: cleaner collects dirty → washed, add new', async ({ browser }, in
   await openSection(manager, 'All rooms')
   const room = manager.getByRole('listitem').filter({ has: manager.getByText(`Room ${n}`, { exact: true }) })
   await room.getByRole('button', { name: `Guest checked out, room ${n}` }).click()
+  await room.page().getByRole('button', { name: 'Check out', exact: true }).click()
   await expect(room).toContainText(/Given to a cleaner · Cleaner A\d+/, { timeout: 15_000 })
   const cleanerName = (await room.textContent())!.match(/Cleaner A\d+/)![0]
 

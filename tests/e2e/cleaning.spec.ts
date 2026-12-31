@@ -102,7 +102,8 @@ test('checkout → clean → fail → clean again → pass → ready', async ({ 
   await expect(card).toContainText('Occupied · Clean')
   await shot(page, info, '1-manager-before')
   await card.getByRole('button', { name: `Guest checked out, room ${room.number}` }).click()
-  await expect(said(page)).toContainText(`Room ${room.number}: checkout sent`)
+  await card.page().getByRole('button', { name: 'Check out', exact: true }).click()
+  await expect(said(page)).toContainText(`Room ${room.number} checked out`)
   await expect(page.locator(':focus')).toHaveCount(1) // ISS-045: the keyboard's place is not lost
   // The worker runs agent #2 (priority) then agent #1 (gives it to a cleaner).
   await expect(card).toContainText(/Vacant · Dirty/, { timeout: 15_000 })
