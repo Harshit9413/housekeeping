@@ -1,10 +1,11 @@
 'use client'
 import { Gilda_Display, Sacramento } from 'next/font/google'
 import { useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type MouseEvent, type ReactNode, type SyntheticEvent } from 'react'
+import { clock, date } from './dates'
 import { useTranslation } from 'react-i18next'
 import { api } from './api'
 import './i18n'
-import { useAction, useLoad } from './ui'
+import { useAction, useLoad, tel } from './ui'
 import s from './Hotel.module.css'
 
 // What every page of the guest website shares: menu, top photo, footer and the box that sends a request to the front desk.
@@ -123,7 +124,6 @@ export const usePrices = () => useLoad<Prices>('/website/prices', 60_000).data
 export const getQuote = (q: { arrive: string; leave: string; rooms: string }) =>
   api<Quote>(`/website/free?${new URLSearchParams({ arrive: q.arrive, leave: q.leave, rooms: q.rooms })}`)
 export const money = (n: number, currency: string) => new Intl.NumberFormat('en', { style: 'currency', currency, maximumFractionDigits: 0 }).format(n)
-export const longDay = (d: string) => new Date(`${d}T12:00`).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' })
 
 type HotelInfo = { name: string; phone: string | null; address: string | null; email: string | null; check_in: string | null; check_out: string | null }
 /** The hotel's name and contact details, as the admin saved them; the emails use the same. */
@@ -135,10 +135,10 @@ export function ContactLines() {
   const h = useHotel()
   const lines = h && ([
     ['address', h.address],
-    ['phone', h.phone && <a href={`tel:${h.phone.replace(/[^+\d]/g, '')}`}>{h.phone}</a>],
+    ['phone', h.phone && <a href={tel(h.phone)}>{h.phone}</a>],
     ['email', h.email && <a href={`mailto:${h.email}`}>{h.email}</a>],
-    ['checkIn', h.check_in],
-    ['checkOut', h.check_out],
+    ['checkIn', h.check_in && clock(h.check_in)],
+    ['checkOut', h.check_out && clock(h.check_out)],
   ] as const).filter(([, v]) => v)
   return lines?.length ? <dl className={s.lines}>{lines.map(([k, v]) => <div key={k}><dt>{t(`hotel.info.${k}`)}</dt><dd>{v}</dd></div>)}</dl> : null
 }
@@ -150,7 +150,7 @@ export function PerNight({ room, prices }: { room: 'standard' | 'regular' | 'del
 
 export function CancelRule({ until }: { until: string | null }) {
   const { t } = useTranslation()
-  return <>{until ? t('hotel.price.cancelUntil', { date: longDay(until) }) : t('hotel.price.cancelLate')}</>
+  return <>{until ? t('hotel.price.cancelUntil', { date: date(until) }) : t('hotel.price.cancelLate')}</>
 }
 
 export function EmailField(p: { value: string; onChange: (e: { target: { value: string } }) => void }) {

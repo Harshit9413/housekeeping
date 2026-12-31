@@ -1,11 +1,12 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { useTranslation } from 'react-i18next'
-import { api, ApiError } from './api'
-import { Alert } from './ui'
+import { api, ApiError, type Me } from './api'
+import { slug } from './pages'
+import { Alert, tel } from './ui'
 
 /** qty: towels and the like. status and details: a repair ("Something is broken"). */
-type Open = { item: string; qty?: number; cleaner?: string | null; status?: 'new' | 'assigned' | 'fixing'; details?: string | null }
-type View = { room_number: string; accepting: boolean; open: Open[]; stayover: boolean; green_today: boolean; demo?: true }
+type Open = { item: string; qty?: number; status?: 'new' | 'assigned' | 'fixing'; details?: string | null }
+type View = { room_number: string; accepting: boolean; open: Open[]; stayover: boolean; green_today: boolean; phone: string | null }
 const ITEMS = ['towels', 'pillows', 'blanket', 'toiletries'] as const
 const ICON: Record<string, string> = { towels: '🧺', pillows: '🛏', blanket: '🧣', toiletries: '🧴', something_broken: '🔧' }
 // The guest's own words (staff `errors.*` talk about lists and screens). 400 and 404 both mean "this code is not valid".
@@ -25,11 +26,14 @@ export default function Guest() {
   const running = useRef(false) // `busy` changes only on the next redraw; two taps in the same moment would both pass it
   const [broken, setBroken] = useState(false) // the "What is broken?" form is open
   const [brokenErr, setBrokenErr] = useState('')
+  const [admin, setAdmin] = useState(false) // opened from Room QR codes by a logged-in admin
   const brokenButton = useRef<HTMLButtonElement>(null)
   const sentBox = useRef<HTMLDivElement>(null)
 
   useEffect(() => { api<View>('/guest/room', { token }).then(setView, (e) => setErr(say(e))) }, [token])
   useEffect(() => { if (msg) sentBox.current?.focus() }, [msg])
+  // The address only says "ask": the server says who is looking. A guest is not logged in, so typing ?from=qr shows nothing.
+  useEffect(() => { if (new URLSearchParams(location.search).get('from') === 'qr') api<Me>('/auth/me').then((me) => setAdmin(me.role === 'admin'), () => {}) }, [])
   useEffect(() => { document.title = view ? `${t('room', { number: view.room_number })} · ${t('guest.title')}` : t('guest.title') }, [view, t])
 
   async function send(path: string, body: object, ok: string, fail: (e: unknown) => void = (e) => setErr(say(e))) {
@@ -137,15 +141,14 @@ export default function Guest() {
                 {view.open.map((o) => <li key={o.item} className="break-words">{t(`guest.items.${o.item}`)}{o.qty !== undefined && ` × ${o.qty}`}
                   {o.status && <span className="block">{t(o.status === 'fixing' ? 'guest.repair.fixing' : 'guest.repair.told')}</span>}
                   {o.details && <span className="block whitespace-pre-line text-stone-700">{t('guest.repair.details', { details: o.details })}</span>}
-                  {/* sent only while logins are off (demo) */}
-                  {o.cleaner !== undefined && <strong className="block">{o.cleaner ? t('guestRequests.who', { name: o.cleaner }) : t('guestRequests.nobody')}</strong>}
                 </li>)}
               </ul>
             </section>
           )}
         </>
       )}
-      {view?.demo && <a href="/login/" className="btn btn-ghost min-h-12 w-full">{t('guest.door.back')}</a>}
+      {view?.phone && <a href={tel(view.phone)} className="btn btn-ghost min-h-12 w-full"><span aria-hidden>📞</span> {t('guest.call', { phone: view.phone })}</a>}
+      {admin && <a href={`/admin/${slug('qr')}`} className="btn btn-ghost min-h-12 w-full">← {t('guest.backToQr')}</a>}
     </main>
   )
 }

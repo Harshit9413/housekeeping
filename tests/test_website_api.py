@@ -420,7 +420,7 @@ def test_booking_mail_for_three_rooms_of_two_types(site, outbox):
     login(site["admin"]).post(ADMIN, json=PRICES | {"standard": 999})
     body = plain(outbox[0][0])
     for part in ("Room type: Standard Room x 2\nSuite Deluxe x 1", f"Room number: {', '.join(r['rooms'])}", "Rooms: 3", "Adults: 4", "Children: 1", "Nights: 2",
-                 "Price per night: Standard Room: USD 100 per room\nSuite Deluxe: USD 300 per room", "Total: USD 1,000", ", from 14:00", ", by 11:00",
+                 "Price per night: Standard Room: USD 100 per room\nSuite Deluxe: USD 300 per room", "Total: USD 1,000", ", from 2:00 PM", ", by 11:00 AM",
                  "Address: 1 Test Road", "Phone: +91 141 555 0100", "Email: desk@example.test"):  # fmt: skip
         assert part in body, body
     assert "requested" not in body and "sample" not in body

@@ -1,16 +1,17 @@
-import QRCode from 'qrcode'
-import { useEffect, useId, useState, type ReactNode } from 'react'
+import { useId, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { api } from './api'
+import LostPart from './AdminLost'
+import { setZone } from './dates'
 import Profile from './Profile'
+import QrPart from './QrCodes'
 import { usePage } from './usePage'
-import { Alert, big, Done, Skeleton, useAction, useLoad } from './ui'
+import { Alert, big, Done, useAction, useLoad } from './ui'
 import { money, type Prices } from './HotelShell'
 import RoomsPart from './Rooms'
 import RulesPart from './Rules'
 import Users from './Users'
 import ZonePick from './ZonePick'
-import { day, fold, type Item } from './LostFound'
 
 type Hotel = { name: string; time_zone: string; pms_connected: boolean; lost_days: number; valuable_days: number; photo_keep_days: number | null; lost_item_hold_days: number | null; pms_writeback_as: string
   phone: string | null; address: string | null; email: string | null; check_in: string | null; check_out: string | null; messages_to: string | null }
@@ -59,7 +60,7 @@ export default function Admin() {
       {part === 'rules' && <RulesPart />}
       {part === 'checklist' && <ChecklistPart />}
       {part === 'lost' && <LostPart />}
-      {part === 'qr' && <QrPart />}
+      {part === 'qr' && <QrPart toHotel={() => setPart('hotel')} />}
       {part === 'profile' && <Profile />}
     </div>
   )
@@ -86,7 +87,7 @@ function HotelForm({ saved }: { saved: Hotel }) {
   return (
     <form className={`${box} max-w-xl`} onChange={a.clear} onSubmit={(e) => {
       e.preventDefault()
-      a.run(async () => { await api('/admin/hotel', h); return t('admin.saved') })
+      a.run(async () => { await api('/admin/hotel', h); setZone(h.time_zone); return t('admin.saved') })
     }}>
       <label className="block">{t('admin.hotel.name')}
         <input className={field} required maxLength={120} placeholder={t('ph.hotel')} value={h.name} onChange={(e) => set('name', e.target.value)} /></label>
@@ -194,130 +195,10 @@ function ChecklistPart() {
       <h2 className="heading text-2xl font-extrabold">{t('admin.checklist.title')}</h2>
       <p className="text-stone-700">{t('admin.checklist.note')}</p>
       <Alert text={error} />
-      <ul className="stagger space-y-2">
+      <ul className="divide-y divide-stone-200 border-y border-stone-200">
         {data?.map((i) => (
-          <li key={i.id} className="card py-3">
+          <li key={i.id} className="py-3">
             {t(`checklist.${i.id}`)} · <span className="font-semibold">{t(i.must ? 'cleaner.must' : 'admin.checklist.optional')}</span>
-          </li>
-        ))}
-      </ul>
-    </section>
-  )
-}
-
-type Change = { id: string; action: string; at: string; description: string; who: string; after: Record<string, unknown> | null; before: Record<string, unknown> | null }
-
-/** Audit rows, loaded only when the fold is opened. Values are shown as plain text, never as HTML. */
-function History({ path, label, name }: { path: string; label: string; name?: string }) {
-  const [open, setOpen] = useState(false)
-  return (
-    <details onToggle={(e) => setOpen(e.currentTarget.open)}>
-      <summary className={fold} aria-label={name}>{label}</summary>
-      {open && <Changes path={path} all={!name} />}
-    </details>
-  )
-}
-
-function Changes({ path, all }: { path: string; all: boolean }) {
-  const { t } = useTranslation()
-  const { data, error } = useLoad<Change[]>(path, 60_000)
-  const show = (v: unknown) => (v === null || v === undefined ? '—' : String(v))
-  return (
-    <div className="pt-2">
-      <Alert text={error} />
-      {!data && !error && <Skeleton />}
-      {data?.length === 0 && <p>{t('admin.lost.noHistory')}</p>}
-      <ol className="space-y-2">
-        {data?.map((c) => (
-          <li key={c.id} className="wrap-anywhere">
-            <span className="font-semibold">{t(`admin.lost.actions.${c.action.replace('lost_item.', '')}`)}</span>
-            {all && ` · ${c.description}`} · {c.who} · {new Date(c.at).toLocaleString()}
-            {c.after && <span className="block text-sm text-stone-600">
-              {Object.entries(c.after).map(([k, v]) => (c.before && k in c.before ? `${k}: ${show(c.before[k])} → ${show(v)}` : `${k}: ${show(v)}`)).join(' · ')}
-            </span>}
-          </li>
-        ))}
-      </ol>
-    </div>
-  )
-}
-
-/** Records, return requests and who changed what. The admin decides only a return a manager asked for (one-manager hotels). */
-function LostPart() {
-  const { t } = useTranslation()
-  const [view, setView] = useState('held')
-  const { data, error, load } = useLoad<Item[]>(`/lost-items?status=${view}`, 60_000)
-  const act = useAction()
-  const send = (path: string, ok: string) => act.run(async () => { await api(path, undefined, 'POST'); load(); return t(ok) })
-  return (
-    <section className="space-y-3">
-      <h2 className="heading text-2xl font-extrabold">{t('admin.lost.title')}</h2>
-      <p className="text-stone-700">{t('admin.lost.note')}</p>
-      <Alert text={error} />
-      <Done text={act.msg} />
-      <Alert text={act.err} />
-      <History path="/lost-items/audit" label={t('admin.lost.all')} />
-      <div role="group" aria-label={t('lost.show')} className="flex flex-wrap gap-2">
-        {['held', 'returned', 'disposed'].map((v) => <button key={v} className="chip" aria-pressed={view === v} onClick={() => setView(v)}>{t(`lost.status.${v}`)}</button>)}
-      </div>
-      {!data && !error && <Skeleton />}
-      {data?.length === 0 && <p>{t('lost.none')}</p>}
-      <ul className="stagger grid gap-3 md:grid-cols-2">
-        {data?.map((i) => (
-          <li key={i.id} className={`${box} wrap-anywhere`}>
-            <p className="font-bold">{i.valuable && `💎 ${t('lost.valuableBadge')} · `}{i.description}</p>
-            <p>{t(`lost.categories.${i.category}`)} · {t('lost.where', { place: i.number ? t('room', { number: i.number }) : i.place })}</p>
-            {i.storage_place && <p>{t('lost.keptAt', { place: i.storage_place })}</p>}
-            {i.status === 'held' && <p>{t('lost.until', { date: day(i.hold_until) })}</p>}
-            {i.return_requested_at && <p className="font-semibold">{t('admin.lost.asked', { date: new Date(i.return_requested_at).toLocaleString() })}</p>}
-            {i.status === 'held' && i.return_requested_at && i.asked_by_manager && <div className="flex flex-wrap gap-2">
-              <button className="btn btn-go btn-sm" aria-disabled={act.busy} aria-label={t('lost.approveItem', { item: i.description })}
-                      onClick={() => send(`/lost-items/${i.id}/approve-return`, 'lost.approved')}>{t('lost.approve')}</button>
-              <button className="btn btn-stop btn-sm" aria-disabled={act.busy} aria-label={t('lost.rejectItem', { item: i.description })}
-                      onClick={() => send(`/lost-items/${i.id}/reject-return`, 'lost.rejected')}>{t('lost.reject')}</button>
-            </div>}
-            <History path={`/lost-items/audit?item_id=${i.id}`} label={t('admin.lost.history')} name={t('admin.lost.historyItem', { item: i.description })} />
-          </li>
-        ))}
-      </ul>
-    </section>
-  )
-}
-
-type Qr = { room_id: string; number: string; token: string; accepting: boolean }
-
-/** One QR sticker per room. The code is the page link with the room's secret after # (the browser never sends it). */
-function QrImg({ r }: { r: Qr }) {
-  const { t } = useTranslation()
-  const [src, setSrc] = useState('')
-  useEffect(() => { QRCode.toDataURL(`${location.origin}/guest/#${r.token}`, { width: 240, margin: 1 }).then(setSrc) }, [r.token])
-  return src ? <img src={src} width={160} height={160} alt={t('admin.qr.alt', { number: r.number })} className="mx-auto" /> : <div className="skeleton h-40" />
-}
-
-function QrPart() {
-  const { t } = useTranslation()
-  const { data, error, load } = useLoad<Qr[]>('/admin/guest-qr', 600_000)
-  const act = useAction()
-  return (
-    <section className="space-y-3">
-      <h2 className="heading text-2xl font-extrabold">{t('admin.qr.title')}</h2>
-      <p className="text-stone-700">{t('admin.qr.note')}</p>
-      <Alert text={error || act.err} />
-      <Done text={act.msg} />
-      <button className="btn btn-primary" onClick={() => window.print()}>{t('admin.qr.print')}</button>
-      {!data && !error && <Skeleton />}
-      <ul className="qr-sheet grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
-        {data?.map((r) => (
-          <li key={r.room_id} className={`${box} text-center`}>
-            <p className="text-xl font-extrabold">{t('room', { number: r.number })}</p>
-            <QrImg r={r} />
-            {!r.accepting && <p className="no-print text-sm font-semibold text-stone-700">{t('admin.qr.noGuest')}</p>}
-            <a className="btn btn-ghost btn-sm no-print" href={`/guest/#${r.token}`} target="_blank" rel="noopener"
-               aria-label={t('admin.qr.openLabel', { number: r.number })}>{t('admin.qr.open')}</a>
-            <button className="btn btn-ghost btn-sm no-print" aria-disabled={act.busy} aria-label={t('admin.qr.renewLabel', { number: r.number })}
-                    onClick={() => act.run(async () => { await api(`/admin/rooms/${r.room_id}/guest-token`, {}); load(); return t('admin.qr.renewed', { number: r.number }) })}>
-              {t('admin.qr.renew')}
-            </button>
           </li>
         ))}
       </ul>

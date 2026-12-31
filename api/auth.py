@@ -79,6 +79,7 @@ class Me(BaseModel):
     hotel_id: uuid.UUID
     hotel_name: str
     language: str
+    time_zone: str  # every date on the staff pages is shown in it
 
 
 class LoginIn(BaseModel):
@@ -136,7 +137,7 @@ class Person(PinUser):
 
 ME_SQL = """
     SELECT u.id AS user_id, u.display_name, r.name AS role, h.id AS hotel_id, h.name AS hotel_name,
-           coalesce(h.settings->>'language', 'en') AS language
+           coalesce(h.settings->>'language', 'en') AS language, h.time_zone
     FROM users u JOIN roles r ON r.id = u.role_id JOIN hotels h ON h.id = u.hotel_id
     WHERE u.id = :i AND u.is_active
 """

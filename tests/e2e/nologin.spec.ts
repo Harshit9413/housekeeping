@@ -58,24 +58,23 @@ test('names screen: choose a name, then log in with a PIN or a password', async 
   await expect(page.getByRole('heading', { name: 'Who are you?' })).toBeFocused()
 })
 
-test('names screen: open a guest page from the names screen and see who got the request', async ({ page }, info) => {
+test('names screen: open a guest page from the names screen; the guest sees no staff name and no way back to the names', async ({ page }, info) => {
   const token = 'a'.repeat(32)
-  const view = { room_number: '207', accepting: true, open: [] as object[], stayover: true, green_today: false, demo: true }
+  const view = { room_number: '207', accepting: true, open: [] as object[], stayover: true, green_today: false, phone: null }
   await page.route('**/api/v1/auth/people', (r) => r.fulfill({ json: [{ user_id: 'u1', display_name: 'Cleaner A1', role: 'staff' }] }))
   await page.route('**/api/v1/guest/rooms', (r) => r.fulfill({ json: [{ number: '207', token }] }))
   await page.route('**/api/v1/guest/room', (r) => r.fulfill({ json: view }))
   await page.route('**/api/v1/guest/requests', (r) => r.fulfill({ status: 201, json: { ...view, open: [
-    { item: 'towels', qty: 1, cleaner: 'Cleaner A1' }, { item: 'blanket', qty: 1, cleaner: null }] } }))
+    { item: 'towels', qty: 1 }, { item: 'blanket', qty: 1 }] } }))
 
   await page.goto('/login')
   await noSeriousAxe(page)
   await page.getByLabel('Open the guest page of a room').selectOption({ label: 'Room 207' })
   await expect(page.getByRole('heading', { name: 'Room 207' })).toBeVisible()
   await page.getByRole('button', { name: 'Towels' }).click()
-  await expect(page.getByText('Given to Cleaner A1')).toBeVisible()
-  await expect(page.getByText('Not given to anyone')).toBeVisible()
+  await expect(page.getByRole('listitem').filter({ hasText: 'Towels × 1' })).toBeVisible()
+  await expect(page.getByText(/Cleaner|Given to|Back to/)).toHaveCount(0)
+  await expect(page.getByRole('link')).toHaveCount(0)
   await noSeriousAxe(page)
   await page.screenshot({ path: info.outputPath('guest.png'), fullPage: true })
-  await page.getByRole('link', { name: 'Back to the names' }).click()
-  await expect(page.getByRole('heading', { name: 'Who are you?' })).toBeFocused()
 })

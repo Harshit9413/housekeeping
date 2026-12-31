@@ -1,16 +1,17 @@
 import { useState, type FormEvent } from 'react'
 import { useTranslation } from 'react-i18next'
-import { api, errorKey } from './api'
-import { Alert, Done, Empty, Hero, Photo, Skeleton, Stats, TINT, useAction, useLoad } from './ui'
+import { api, ApiError, errorKey } from './api'
+import { date, dateTime } from './dates'
+import { Alert, Done, Empty, Hero, Photo, Popup, Skeleton, Stats, TINT, useAction, useLoad } from './ui'
 
-const CATEGORIES = ['electronics', 'jewellery', 'money', 'documents', 'clothing', 'keys', 'other']
+export const CATEGORIES = ['electronics', 'jewellery', 'money', 'documents', 'clothing', 'keys', 'other']
 /** A fold's button; its ▸ turns when open (decoration only, not read out). */
 export const fold = 'btn btn-ghost btn-sm w-fit list-none [&::-webkit-details-marker]:hidden before:inline-block before:transition-transform before:content-["▸"/""] [details[open]>&]:before:rotate-90'
 type Role = 'manager' | 'front_desk' | 'supervisor'
 export type Item = {
   id: string; number: string | null; place: string | null; description: string; category: string; valuable: boolean
   storage_place: string | null; hold_until: string; status: string; guest_ref?: string | null; return_requested_at: string | null; has_photo: boolean
-  asked_by_me?: boolean; asked_by_manager?: boolean; returned_at?: string | null; return_requested_name?: string | null; return_approved_name?: string | null
+  asked_by_me?: boolean; asked_by_manager?: boolean; returned_at?: string | null; return_requested_name?: string | null; return_approved_name?: string | null; created_at: string
 }
 type Match = { id: string; number: string | null; place: string | null; description: string; storage_place: string | null; score: number; why: string[] }
 type Act = ReturnType<typeof useAction>
@@ -24,7 +25,6 @@ const wide = 'grid items-end gap-3 pt-3 sm:grid-cols-2 lg:grid-cols-3 [&>:is(p,d
 
 /** Form text, or undefined when empty (the server refuses empty strings). */
 const val = (f: FormData, k: string) => (f.get(k) as string) || undefined
-export const day = (iso: string) => new Date(iso).toLocaleDateString()
 
 function RoomPick({ onChange }: { onChange?: (id: string) => void }) {
   const { t } = useTranslation()
@@ -71,7 +71,7 @@ function ItemForm({ roomId, onSaved }: { roomId?: string; onSaved?: () => void }
       setRoom('')
       if (photo?.size) await api(`/lost-items/${r.id}/photos/item`, photo).catch((e) => setPhotoErr(errorKey(e) === 'errors.UNKNOWN' ? 'lost.photoFailed' : errorKey(e)))
       onSaved?.() // after the photo, so the list shows its Photo link at once
-      return t('lost.saved', { date: day(r.hold_until) })
+      return t('lost.saved', { date: date(r.hold_until) })
     })
   }
   return (
@@ -161,7 +161,7 @@ function GuestReports({ act, send }: { act: Act; send: Send }) {
         {data?.map((r) => (
           <li key={r.id} className="card space-y-2 wrap-anywhere">
             <p className="font-bold">{r.description}</p>
-            <p>{t(`lost.categories.${r.category}`)}{r.number && ` · ${t('room', { number: r.number })}`}{r.lost_on && ` · ${day(r.lost_on)}`}</p>
+            <p>{t(`lost.categories.${r.category}`)}{r.number && ` · ${t('room', { number: r.number })}`}{r.lost_on && ` · ${date(r.lost_on)}`}</p>
             {r.guest_ref && <p>{t('lost.guestRef', { guest: r.guest_ref })}</p>}
             <div className="flex flex-wrap gap-2">
               <button className="btn btn-dark btn-sm" aria-disabled={act.busy} aria-label={t('lost.findItem', { item: r.description })}
@@ -226,6 +226,19 @@ export default function LostFound({ role }: { role: Role }) {
   const reload = () => { load(); setSaved((n) => n + 1) }
   const send: Send = (path, body, ok, method) =>
     act.run(async () => { await api(path, body, method); reload(); return t(ok) })
+  const [leaving, setLeaving] = useState<{ item: Item; body: object } | null>(null) // a valuable item that leaves the safe: asked first
+  const move = (item: Item, body: object) => act.run(async () => {
+    try {
+      await api(`/lost-items/${item.id}/storage`, body, 'PATCH')
+    } catch (e) {
+      if (!(e instanceof ApiError && e.code === 'LEAVES_SAFE')) throw e
+      setLeaving({ item, body })
+      return ''
+    }
+    setLeaving(null)
+    reload()
+    return t('lost.moved')
+  })
   const views = manager ? ['held', 'past', 'returned', 'disposed'] : ['held', 'returned', 'disposed']
   const action = 'card p-4 open:col-span-full'
   return (
@@ -234,7 +247,16 @@ export default function LostFound({ role }: { role: Role }) {
       <LostStats key={saved} />
       <Done text={act.msg} />
       <Alert text={error} />
-      <Alert text={act.err} />
+      <Alert text={leaving ? '' : act.err} />
+      {leaving && (
+        <Popup alert title={t('lost.leavesTitle')} text={t('lost.leavesText', { item: leaving.item.description, place: leaving.item.storage_place })} onClose={() => setLeaving(null)}>
+          <Alert text={act.err} />
+          <div className="flex flex-wrap gap-2">
+            <button className="btn btn-ghost" onClick={() => setLeaving(null)}>{t('lost.leavesStay')}</button>
+            <button className="btn btn-stop" aria-disabled={act.busy} onClick={() => move(leaving.item, { ...leaving.body, leaves_safe: true })}>{t('lost.leavesGo')}</button>
+          </div>
+        </Popup>
+      )}
       <div className="grid gap-3 md:grid-cols-3">
       <details className={action}>
         <summary className={fold}>{t('lost.log')}</summary>
@@ -263,11 +285,11 @@ export default function LostFound({ role }: { role: Role }) {
               <p className="font-bold">{i.valuable && <span className="mr-2 rounded-full bg-amber-100 px-2.5 text-sm text-amber-900">💎 {t('lost.valuableBadge')}</span>}{item}</p>
               <p>{t(`lost.categories.${i.category}`)} · {t('lost.where', { place: i.number ? t('room', { number: i.number }) : i.place })}</p>
               {i.storage_place && <p>{t('lost.keptAt', { place: i.storage_place })}</p>}
-              {held && <p>{t('lost.until', { date: day(i.hold_until) })}</p>}
+              {held && <p>{t('lost.until', { date: date(i.hold_until) })}</p>}
               {held && i.return_requested_at && <p className="font-semibold">{t('lost.asked', { guest: i.guest_ref ?? '—' })}</p>}
               {i.status === 'returned' && <dl className="space-y-1 text-sm">
                 {/* the booking reference is for the guest side only: the server does not send it to a supervisor */}
-                {([...(desk ? [['guest', i.guest_ref]] : []), ['backOn', i.returned_at && new Date(i.returned_at).toLocaleString()],
+                {([...(desk ? [['guest', i.guest_ref]] : []), ['backOn', i.returned_at && dateTime(i.returned_at)],
                   ['askedBy', i.return_requested_name], ['approvedBy', i.return_approved_name]] as [string, string | null | undefined][]).map(([k, v]) => (
                   <div key={k}><dt className="inline font-semibold">{t(`lost.${k}`)}:</dt> <dd className="inline">{v || t('lost.notRecorded')}</dd></div>
                 ))}
@@ -276,12 +298,18 @@ export default function LostFound({ role }: { role: Role }) {
                                               label={t('lost.openPhoto', { item })}>{t('lost.photoLink')}</Photo>}
               {held && <details>
                 <summary className={fold} aria-label={t('lost.moveGo', { item })}>{t('lost.move')}</summary>
-                <form className="flex items-end gap-2 pt-2" onSubmit={(e) => {
+                <form className={i.valuable ? 'space-y-2 pt-2' : 'flex items-end gap-2 pt-2'} onSubmit={(e) => {
                   e.preventDefault()
-                  send(`/lost-items/${i.id}/storage`, { storage_place: val(new FormData(e.currentTarget), 'storage_place') }, 'lost.moved', 'PATCH')
+                  const f = new FormData(e.currentTarget)
+                  move(i, { storage_place: val(f, 'storage_place'), reason: val(f, 'reason') })
                 }}>
-                  <label className="min-w-0 flex-1">{t('lost.newPlace')}
+                  <label className="block min-w-0 flex-1">{t('lost.newPlace')}
                     <input name="storage_place" className="field" placeholder={t('ph.storage')} required maxLength={100} pattern=".*\S.*" title={t('lost.needText')} aria-label={t('lost.moveItem', { item })} /></label>
+                  {i.valuable && <>
+                    <label className="block">{t('lost.moveReason')}
+                      <input name="reason" className="field" placeholder={t('ph.reason')} required maxLength={200} pattern=".*\S.*" title={t('lost.needText')} aria-label={t('lost.moveReasonItem', { item })} /></label>
+                    <p className="text-sm text-stone-700">{t('lost.safeHint')}</p>
+                  </>}
                   <button className="btn btn-dark btn-sm shrink-0" aria-disabled={act.busy} aria-label={t('lost.savePlaceItem', { item })}>{t('lost.savePlace')}</button>
                 </form>
               </details>}

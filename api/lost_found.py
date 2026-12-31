@@ -53,6 +53,8 @@ class ItemIn(Strict):
 
 class StorageIn(Strict):
     storage_place: Text(100)
+    reason: Text(200) | None = None  # needed for a valuable item; kept in the history
+    leaves_safe: bool = False  # the person was told that a valuable item leaves the safe
 
 
 class ReportIn(Strict):
@@ -71,6 +73,12 @@ class ReturnIn(Strict):
 
 class DisposeIn(Strict):
     reason: Literal["donated", "destroyed"]
+
+
+def is_safe(place: str | None) -> bool:
+    """ponytail: storage places are free text, so a safe is a place with the word "safe" in its name ("Desk safe", "Safe 2").
+    A list of storage places with an "is a safe" switch needs a new table (a migration)."""
+    return bool(re.search(r"\bsafe\b", place or "", re.I))
 
 
 def room_exists(c, room_id) -> None:
@@ -122,7 +130,7 @@ def log_item(body: ItemIn, me: Me = Depends(require(*LOGGERS))) -> dict:
 def list_items(status: Literal["held", "returned", "disposed"] | None = None, past_hold: bool = False,
                me: Me = Depends(require(*VIEWERS, "admin"))) -> list[dict]:  # fmt: skip
     """Newest first (the admin only views). past_hold: only items whose holding time is over (ready to dispose). No photo ids are sent:
-    the photo is fetched by item id, by the front desk or the manager only."""
+    the photo is fetched by item id, never by a supervisor."""
     with hotel_tx(me.hotel_id) as c:
         rows = c.execute(text(
             "SELECT i.id, i.room_id, r.number, i.place, i.description, i.category, i.valuable, i.storage_place, i.hold_until, "
@@ -145,13 +153,13 @@ def list_items(status: Literal["held", "returned", "disposed"] | None = None, pa
 @router.get("/lost-items/audit")
 def audit_history(item_id: uuid.UUID | None = None, me: Me = Depends(require("admin"))) -> list[dict]:
     """Admin view of the audit rows, newest first: one item's history, or the latest 200 for all items. Never the
-    booking reference, never a user id (the person's name is shown instead)."""
+    booking reference, never an id (the person's name and the room's number are sent instead)."""
     with hotel_tx(me.hotel_id) as c:
         if item_id and not c.execute(text("SELECT 1 FROM lost_items WHERE id = :i"), {"i": item_id}).first():
             raise fail(404, "NOT_FOUND", "Item not found.")
         rows = c.execute(text(
-            "SELECT a.id, a.action, a.at, a.row_id AS item_id, i.description, coalesce(u.display_name, a.actor_type) AS who, "
-            "a.after, a.before FROM audit_log a JOIN lost_items i ON i.id = a.row_id "
+            "SELECT a.id, a.action, a.at, a.row_id AS item_id, i.description, u.display_name AS who, r.number, "
+            "a.after, a.before FROM audit_log a JOIN lost_items i ON i.id = a.row_id LEFT JOIN rooms r ON r.id = i.room_id "
             "LEFT JOIN users u ON a.actor_type = 'user' AND u.id::text = a.actor_id "
             "WHERE a.table_name = 'lost_items' AND (CAST(:i AS uuid) IS NULL OR a.row_id = :i) "
             "ORDER BY a.at DESC, a.id DESC LIMIT 200"), {"i": item_id}).mappings()  # fmt: skip
@@ -159,14 +167,20 @@ def audit_history(item_id: uuid.UUID | None = None, me: Me = Depends(require("ad
 
 
 def hide(d: dict | None) -> dict | None:
-    return d and {k: v for k, v in d.items() if k != "guest_ref" and not k.endswith("_by")}
+    return d and {k: v for k, v in d.items() if k != "guest_ref" and not k.endswith(("_by", "_id"))}
 
 
 @router.patch("/lost-items/{item_id}/storage", status_code=204)
 def move_item(item_id: uuid.UUID, body: StorageIn, me: Me = Depends(require(*VIEWERS))) -> None:
+    """A valuable item: only with a reason, and out of the safe only after the person was asked (LEAVES_SAFE)."""
     with hotel_tx(me.hotel_id) as c:
         i = held_item(c, me, item_id)
-        change(c, me, item_id, "storage_place = :storage_place", {"storage_place": body.storage_place}, "item_moved", {},
+        if i["valuable"] and not body.reason:
+            raise fail(400, "MOVE_REASON", "Say why this valuable item moves.")
+        if i["valuable"] and is_safe(i["storage_place"]) and not is_safe(body.storage_place) and not body.leaves_safe:
+            raise fail(409, "LEAVES_SAFE", "This valuable item leaves the safe.")
+        change(c, me, item_id, "storage_place = :storage_place", {"storage_place": body.storage_place}, "item_moved",
+               {"reason": body.reason} if body.reason else {},
                before={"storage_place": i["storage_place"]}, key=f"item_moved:{item_id}:{uuid.uuid4()}")  # fmt: skip
 
 
@@ -201,7 +215,7 @@ def upload_item_photo(item_id: uuid.UUID, raw: bytes = Body(media_type="image/jp
 
 
 @router.get("/lost-items/{item_id}/photos/item")
-def item_photo(item_id: uuid.UUID, me: Me = Depends(require(*DESK))) -> FileResponse:
+def item_photo(item_id: uuid.UUID, me: Me = Depends(require(*DESK, "admin"))) -> FileResponse:
     with hotel_tx(me.hotel_id) as c:
         pid = c.execute(text("SELECT id FROM photos WHERE lost_item_id = :i ORDER BY created_at DESC, id DESC LIMIT 1"),
                         {"i": item_id}).scalar()  # fmt: skip

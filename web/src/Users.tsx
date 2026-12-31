@@ -120,6 +120,7 @@ export default function Users({ toProfile }: { toProfile: () => void }) {
         <h2 ref={title} tabIndex={-1} className="heading text-2xl font-extrabold">{t('admin.users.title')}</h2>
         <button className="btn btn-primary" onClick={() => { setNewRole(''); open({ kind: 'add' }) }}>{t('admin.users.addButton')}</button>
       </div>
+      <p className="text-stone-700">{t('admin.users.oneAdmin')}</p>
       <div role="group" aria-label={t('admin.users.tabs')} className="flex flex-wrap gap-2">
         {([['approved', false], ['unapproved', true]] as const).map(([key, on]) => (
           <button key={key} className="chip" aria-pressed={unapproved === on} onClick={() => show('tab', on ? key : '')}>

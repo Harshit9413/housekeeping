@@ -2,6 +2,7 @@
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { api } from './api'
+import { date } from './dates'
 import { EXTRAS, money } from './HotelShell'
 import { Alert, Done, Empty, Hero, Skeleton, useAction, useLoad } from './ui'
 
@@ -12,8 +13,6 @@ type Request = { id: string; name: string; email: string; mail: 'sent' | 'failed
       extras: (typeof EXTRAS)[number][] | null; total: number | null; currency: string | null; cancelled_at: string | null
       checked_in_at: string | null; due_in: boolean; not_ready: string[] | null }
 )
-
-const date = (d: string) => new Date(`${d}T00:00`).toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' })
 
 // What the guest booked, the same before and after Done. Only what was saved then: an old booking has no total or extras.
 function Stay({ r }: { r: Extract<Request, { kind: 'room' }> }) {

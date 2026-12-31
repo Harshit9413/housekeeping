@@ -16,6 +16,7 @@
     "searchBoard": "Search by room or cleaner name",
     "searchDesk": "Search by room number",
     "searchUsers": "Search by name or email",
+    "searchLost": "Search by item or room",
     "room": "Example: 101",
     "problem": "Describe the problem. Example: AC is not cooling",
     "reason": "Write a short reason",
@@ -173,7 +174,9 @@
     "NOT_ENOUGH_DIRTY": "There is not that much dirty linen to wash.",
     "CANNOT_MOVE": "One of these rooms was already started, or must not be cleaned now. Nothing was changed.",
     "NOT_ON_SHIFT": "This person is not at work now. Nothing was changed.",
-    "CLEANER_FULL": "That is too many rooms for this person. Nothing was changed."
+    "CLEANER_FULL": "That is too many rooms for this person. Nothing was changed.",
+    "MOVE_REASON": "Write why this valuable item moves.",
+    "LEAVES_SAFE": "This valuable item leaves the safe. Confirm it first."
   },
   "room": "Room {{number}}",
   "flags": {
@@ -437,7 +440,8 @@
       "approvedDone": "{{name}} approved. They can log in now.",
       "decline": "Decline",
       "declineUser": "Decline {{name}}",
-      "declined": "{{name}} declined"
+      "declined": "{{name}} declined",
+      "oneAdmin": "A hotel has one Admin, on purpose: only one person can change users, rules and QR codes. So the Admin role cannot be given to someone else here."
     },
     "rooms": {
       "title": "Rooms",
@@ -541,6 +545,31 @@
         "item_returned": "Given back",
         "item_disposed": "Disposed",
         "photo_added": "Photo added"
+      },
+      "givenBack": "Given back on {{date}}. Approved by {{name}}.",
+      "system": "The system",
+      "search": "Search by item or room",
+      "allTypes": "All types",
+      "allItems": "All items",
+      "notValuable": "Not valuable",
+      "from": "Found from",
+      "to": "Found until",
+      "noMatch": "No item matches your search and filters.",
+      "over": "Overdue",
+      "dueIn_one": "Due within {{count}} day",
+      "dueIn_other": "Due within {{count}} days",
+      "photoOf": "Photo of {{item}}",
+      "words": {
+        "found": "Found in {{place}}.",
+        "keptAt": "Kept at {{place}}.",
+        "until": "Keep until {{date}}.",
+        "valuable": "Valuable.",
+        "notValuable": "Not valuable.",
+        "moved": "Moved from {{from}} to {{to}}.",
+        "movedTo": "Moved to {{to}}.",
+        "reason": "Reason: {{reason}}",
+        "asked": "The guest's ID was checked. A manager must approve.",
+        "rejected": "The item is still kept."
       }
     },
     "qr": {
@@ -548,12 +577,24 @@
       "note": "Print these and put one in each room. A guest scans it to ask for towels, pillows and more, or to report something broken. Requests work only while a guest is in the room.",
       "print": "Print",
       "renew": "New QR code",
-      "renewLabel": "New QR code for room {{number}}. The old one stops working.",
-      "renewed": "Room {{number}} has a new QR code. Print it and replace the old one.",
+      "renewLabel": "New QR code for room {{number}}",
       "alt": "QR code for room {{number}}",
       "open": "Open guest page",
       "noGuest": "No guest in this room now. The guest page opens, but requests are off.",
-      "openLabel": "Open guest page for room {{number}}"
+      "openLabel": "Open guest page for room {{number}}",
+      "printAll": "Print all",
+      "printShown_one": "Print the {{count}} room shown",
+      "printShown_other": "Print the {{count}} rooms shown",
+      "printLabel": "Print room {{number}}",
+      "scan": "Scan to ask for towels, pillows or to report a problem",
+      "noPhone": "The hotel has no phone number yet, so guests cannot call from their page.",
+      "addPhone": "Add it in Hotel",
+      "askTitle": "Make a new QR code for room {{number}}?",
+      "askText": "The old printed code stops working at once. You must print the new one and put it in the room.",
+      "askGo": "Make new code",
+      "doneTitle": "Room {{number}} has a new QR code",
+      "doneText": "The old printed code no longer works. Print the new one and replace it in the room.",
+      "later": "Later"
     }
   },
   "change": {
@@ -704,7 +745,14 @@
     "statValuable": "Valuable",
     "statWaiting": "Return to approve",
     "statPast": "Past the keep date",
-    "noneText": "Found items show here, with their place and the date to keep them until."
+    "noneText": "Found items show here, with their place and the date to keep them until.",
+    "moveReason": "Why does it move?",
+    "moveReasonItem": "Why does it move: {{item}}",
+    "safeHint": "Valuable item: a place with the word \"safe\" in its name counts as a safe.",
+    "leavesTitle": "This valuable item leaves the safe",
+    "leavesText": "{{item}} is now in: {{place}}. The new place is not a safe. Move it anyway?",
+    "leavesStay": "Keep it in the safe",
+    "leavesGo": "Move it anyway"
   },
   "report": {
     "title": "Daily report",
@@ -772,8 +820,7 @@
     "title": "Room service requests",
     "door": {
       "title": "Guest",
-      "pick": "Open the guest page of a room",
-      "back": "Back to the names"
+      "pick": "Open the guest page of a room"
     },
     "intro": "Tap what you need. We bring it to your room.",
     "howMany": "How many?",
@@ -820,7 +867,9 @@
       "isOn": "🌿 Cleaning skipped today. Thank you!",
       "sentOn": "Thank you! We will not clean your room today.",
       "sentOff": "OK. Your room will be cleaned today."
-    }
+    },
+    "call": "Call the front desk: {{phone}}",
+    "backToQr": "Back to QR codes"
   },
   "guestRequests": {
     "title": "Guest requests",
@@ -1099,8 +1148,16 @@
     "searchForm": "Find a room",
     "askDates": "Select your dates to see available rooms",
     "addRoom": "Add a room for more guests",
-    "more": { "rooms": "Add one room", "adults": "Add one adult", "children": "Add one child" },
-    "less": { "rooms": "Remove one room", "adults": "Remove one adult", "children": "Remove one child" },
+    "more": {
+      "rooms": "Add one room",
+      "adults": "Add one adult",
+      "children": "Add one child"
+    },
+    "less": {
+      "rooms": "Remove one room",
+      "adults": "Remove one adult",
+      "children": "Remove one child"
+    },
     "checkIn": "Check-in date",
     "checkOut": "Check-out date",
     "guests": "Guests",
@@ -1334,7 +1391,11 @@
       "nameShort": "Name must be at least 2 characters",
       "nameLong": "Name cannot be more than 50 characters",
       "nameHint": "Please enter a valid name",
-      "done": { "booked": "Your room is booked", "noRoom": "We have your request", "message": "Your message is sent" },
+      "done": {
+        "booked": "Your room is booked",
+        "noRoom": "We have your request",
+        "message": "Your message is sent"
+      },
       "emailHint": "One email address, like name@example.com",
       "messageMore": "Please add a few more details to your message.",
       "tableMore": "Please add the day, the time and the number of people.",

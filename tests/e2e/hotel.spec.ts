@@ -1149,6 +1149,7 @@ test('the guest website shows the hotel name and only the contact details that a
     await expect(place.getByRole('link', { name: '+91 141 555 0100' })).toHaveAttribute('href', 'tel:+911415550100')
     await expect(place.getByRole('link', { name: 'desk@example.test' })).toHaveAttribute('href', 'mailto:desk@example.test')
     await expect(place.locator('dt')).toHaveText(['Phone', 'Front desk email', 'Check-in from'])
+    await expect(place.locator('dd').last()).toHaveText('2:00 PM')
   }
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
   if (process.env.HK_E2E_EVIDENCE) await page.screenshot({ path: `test-results/evidence/contact-${test.info().project.name}.png`, fullPage: true })

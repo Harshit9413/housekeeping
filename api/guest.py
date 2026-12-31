@@ -20,7 +20,7 @@ from sqlalchemy import text
 
 from api.auth import Me, fail, hotel_of, open_hotel, require
 from api.repairs import GUEST_OPEN, STATUS, request_repair
-from api.website import words
+from api.website import contact_of, words
 from db import engine, hotel_tx, set_hotel
 from db.events import add_event
 from db.models import GUEST_AMENITIES
@@ -68,12 +68,11 @@ def guest_room(c, token: str, lock: str = ""):
     return r
 
 
-def open_asks(c, r, demo=False) -> list[dict]:
+def open_asks(c, r) -> list[dict]:
     """Everything this guest asked for that is still open. The only place that says what "open" means: a guest sees exactly
     what stops them from asking again. Never an earlier guest's: checkout closes requests and lets go of repairs."""
-    who = ", s.display_name AS cleaner" if demo else ""
     h = {"h": r.hotel_id, "r": r.id}
-    rows = c.execute(text(f"SELECT g.item, g.qty{who} FROM guest_requests g LEFT JOIN staff s ON s.hotel_id = g.hotel_id AND s.id = g.staff_id "
+    rows = c.execute(text("SELECT g.item, g.qty FROM guest_requests g "
                           "WHERE g.hotel_id = :h AND g.room_id = :r AND g.status = 'open' ORDER BY g.created_at"), h).mappings()  # fmt: skip
     repairs = c.execute(text(f"SELECT 'something_broken' AS item, {STATUS}, p.details FROM repairs p "
                              f"WHERE p.hotel_id = :h AND p.room_id = :r AND {GUEST_OPEN}"), h).mappings()  # fmt: skip
@@ -81,10 +80,9 @@ def open_asks(c, r, demo=False) -> list[dict]:
 
 
 def room_view(c, r) -> dict:
-    # Who got it: only while logins are off (demo). A real guest never sees a staff name.
-    demo = open_hotel(c) == r.hotel_id
-    return {"room_number": r.number, "accepting": r.accepting, "open": open_asks(c, r, demo),
-            "stayover": r.stayover, "green_today": r.green_today} | ({"demo": True} if demo else {})
+    """Public: never a staff name and nothing about the staff pages, also while the names screen is on (HK_NO_LOGIN)."""
+    return {"room_number": r.number, "accepting": r.accepting, "open": open_asks(c, r),
+            "stayover": r.stayover, "green_today": r.green_today, "phone": contact_of(c, r.hotel_id).phone}
 
 
 @router.get("/guest/rooms")
@@ -101,7 +99,7 @@ def guest_rooms() -> list[dict]:
 
 @router.post("/guest/room")
 def guest_room_info(body: TokenIn) -> dict:
-    """Public. The room number, whether requests are taken now, and this room's open requests. No guest data."""
+    """Public. The room number, whether requests are taken now, this room's open requests and the hotel's phone. No guest data."""
     with engine().begin() as c:
         return room_view(c, guest_room(c, body.token))
 

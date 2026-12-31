@@ -28,7 +28,7 @@ test('guest QR: towels go to a cleaner who closes them; something broken shows o
   const link = page.getByRole('link', { name: `Open guest page for room ${n}`, exact: true })
   await expect(page.getByRole('img', { name: `QR code for room ${n}`, exact: true })).toBeVisible({ timeout: 15_000 })
   const href = (await link.getAttribute('href'))!
-  expect(href).toMatch(/^\/guest\/#[0-9a-f]{32}$/)
+  expect(href).toMatch(/^\/guest\/\?from=qr#[0-9a-f]{32}$/)
   await shot(page, info, '1-admin-qr')
   await logOut(page)
 
@@ -202,10 +202,11 @@ test('Open guest page: a click opens the page, for a room with a guest and for a
   await form.getByLabel('Floor').fill('9')
   await form.getByLabel('Room type').selectOption('standard')
   await form.getByRole('button', { name: 'Add room' }).click()
-  await expect(said(page)).toContainText('saved.')
+  await expect(form).toHaveCount(0)
   await part('Room QR codes').click()
   const cards = page.locator('.qr-sheet').getByRole('listitem')
   const off = page.getByText('No guest in this room now.')
+  await expect(cards.first().getByText('Scan to ask for towels, pillows or to report a problem')).toBeVisible({ timeout: 15_000 })
   await expect(cards.first().getByRole('img')).toBeVisible({ timeout: 15_000 })
   for (const [name, card] of [['guest', cards.filter({ hasNot: off }).first()], ['empty', cards.filter({ has: off }).first()]] as const) {
     const room = (await card.getByText(/^Room \d+$/).textContent())!

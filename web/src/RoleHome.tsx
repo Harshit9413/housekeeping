@@ -1,8 +1,9 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { api, ApiError, errorKey, saveTabToken, type Me } from './api'
 import Admin from './Admin'
 import Cleaner from './Cleaner'
+import { date, setZone } from './dates'
 import FrontDesk from './FrontDesk'
 import Maintenance from './Maintenance'
 import Manager from './Manager'
@@ -18,6 +19,7 @@ const SCREENS: Partial<Record<Me['role'], () => React.JSX.Element>> =
 /** Hello + the role's screen. */
 export default function RoleHome({ me, onLogout }: { me: Me; onLogout: () => void }) {
   const { t } = useTranslation()
+  useMemo(() => setZone(me.time_zone), [me]) // before the screens below draw their dates
   const [error, setError] = useState('')
   const Screen = SCREENS[me.role]
   const h1 = useRef<HTMLHeadingElement>(null)
@@ -59,7 +61,7 @@ export default function RoleHome({ me, onLogout }: { me: Me; onLogout: () => voi
             {me.role === 'manager' && <p className="intro text-white">{t('dash.intro')}</p>}
           </div>
           <div className="flex shrink-0 flex-col items-end gap-2">
-            {['manager', 'supervisor', 'front_desk'].includes(me.role) && <span className="hidden text-sm font-semibold text-white lg:block">{new Intl.DateTimeFormat(undefined, { dateStyle: 'full' }).format(new Date())}</span>}
+            {['manager', 'supervisor', 'front_desk'].includes(me.role) && <span className="hidden text-sm font-semibold text-white lg:block">{date(new Date())}</span>}
             {/* management logs out in Profile; cleaners and maintenance have no Profile page */}
             {['staff', 'maintenance'].includes(me.role) && <button className="btn btn-ghost btn-sm" onClick={logout}><Icon name="change" className="size-5" /> {t('home.logout')}</button>}
           </div>

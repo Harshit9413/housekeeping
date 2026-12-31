@@ -318,7 +318,7 @@ def rooms(me: Me = ADMIN) -> list[dict]:
             f"{IN_USE}, room_has_history(r.id) AS history, p.item AS problem, p.since, coalesce(p.waiting, false) AS waiting, coalesce(p.n - 1, 0) AS more "
             "FROM rooms r JOIN hotels h ON h.id = r.hotel_id LEFT JOIN LATERAL (SELECT * FROM tasks t WHERE t.hotel_id = r.hotel_id AND t.room_id = r.id "
             "ORDER BY t.id DESC LIMIT 1) t ON true "
-            "LEFT JOIN LATERAL (SELECT p.item, to_char(p.created_at AT TIME ZONE h.time_zone, 'FMDD Mon') AS since, p.fixed_at IS NOT NULL AS waiting, "
+            "LEFT JOIN LATERAL (SELECT p.item, to_char(p.created_at AT TIME ZONE h.time_zone, 'FMDD Mon YYYY') AS since, p.fixed_at IS NOT NULL AS waiting, "
             "count(*) OVER (PARTITION BY p.blocks_room) AS n "
             "FROM repairs p WHERE p.hotel_id = r.hotel_id AND p.room_id = r.id AND p.checked_at IS NULL "
             "ORDER BY p.blocks_room DESC, p.fixed_at IS NOT NULL, p.created_at, p.id LIMIT 1) p ON true WHERE r.hotel_id = :h "
@@ -419,7 +419,7 @@ def guest_qr(me: Me = Depends(require("admin", "manager"))) -> list[dict]:
     """Each room's QR token, to print the stickers (api/guest.py). Plain text so it can be printed again."""
     with hotel_tx(me.hotel_id) as c:
         return [dict(r) for r in c.execute(text(
-            "SELECT id AS room_id, number, guest_token AS token, occupancy IN ('occupied', 'due_out') AS accepting FROM rooms WHERE hotel_id = :h "
+            "SELECT id AS room_id, number, floor, guest_token AS token, occupancy IN ('occupied', 'due_out') AS accepting FROM rooms WHERE hotel_id = :h "
             "ORDER BY floor, length(number), number"), {"h": me.hotel_id}).mappings()]  # fmt: skip
 
 

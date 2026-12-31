@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import { date as day, weekday } from './dates'
 import { Alert, Skeleton, useLoad } from './ui'
 
 type Report = {
@@ -101,7 +102,6 @@ const TREND: [string, boolean][] = [['cleanings_finished', false], ['pass_rate',
 function Week({ date }: { date: string }) {
   const { t } = useTranslation()
   const { data: days, error } = useLoad<Report[]>(`/reports/week${date ? `?date=${date}` : ''}`, 60_000)
-  const day = (d: string) => new Date(`${d}T00:00`).toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short' })
   const n = (v: number | null) => v ?? t('report.empty')
   return (
     <div className="space-y-3 pt-2">
@@ -126,7 +126,7 @@ function Week({ date }: { date: string }) {
                   ))}
                 </div>
                 <div className="flex gap-0.5 text-center text-xs text-stone-600" aria-hidden>
-                  {days.map((d) => <span key={d.date} className="flex-1">{day(d.date).split(' ')[0]}</span>)}
+                  {days.map((d) => <span key={d.date} className="flex-1">{weekday(d.date)}</span>)}
                 </div>
                 <p className="text-sm text-stone-700">{new Set(known).size > 1
                   ? t('report.bestWorst', { best: pick(low ? Math.min : Math.max), worst: pick(low ? Math.max : Math.min) })

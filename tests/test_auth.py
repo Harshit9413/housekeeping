@@ -82,7 +82,7 @@ def test_password_login_sets_safe_cookie_and_me_works(hotel):
     me = cl.get("/api/v1/auth/me").json()
     assert me == {
         "user_id": str(hotel["manager"]), "display_name": "Fake manager", "role": "manager",
-        "hotel_id": str(hotel["id"]), "hotel_name": "Fake Hotel", "language": "en",
+        "hotel_id": str(hotel["id"]), "hotel_name": "Fake Hotel", "language": "en", "time_zone": "Asia/Kolkata",
     }  # fmt: skip
 
 

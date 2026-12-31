@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { api } from './api'
+import { dateTime } from './dates'
 import { Alert, Done, Popup, Skeleton, useAction, useLoad } from './ui'
 
 const RULES = ['R2', 'R3'] as const // the names in the code and the database; the page shows words only
@@ -71,7 +72,7 @@ export default function RulesPart() {
               {v.changes.length ? v.changes.map((c) => (
                 <p key={c.rule}><b>{t(`admin.rules.${c.rule}`)}</b>: {t(c.on ? 'admin.rules.offToOn' : 'admin.rules.onToOff')}</p>
               )) : <p>{t('admin.rules.notRecorded')}</p>}
-              <p className="text-sm text-stone-700">{new Date(v.at).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })} · {v.who ?? t('admin.rules.whoNotRecorded')}</p>
+              <p className="text-sm text-stone-700">{dateTime(v.at)} · {v.who ?? t('admin.rules.whoNotRecorded')}</p>
             </li>
           ))}
         </ol>

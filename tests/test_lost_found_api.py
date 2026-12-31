@@ -281,6 +281,7 @@ def test_item_photo_has_no_exif_and_only_the_desk_sees_it(h):
     with Image.open(photo_path(pid)) as im:
         assert not im.getexif() and "exif" not in im.info
     assert b"SECRETNOTE" not in got.content
+    assert as_(h, "admin").get(f"{API}/lost-items/{mine}/photos/item").status_code == 200  # the cards on Admin > Lost and found
     for role in ("supervisor", "staff"):
         assert as_(h, role).get(f"{API}/lost-items/{mine}/photos/item").status_code == 403
     assert as_(h, "supervisor").get(f"{API}/photos/{pid}").status_code == 404  # not by the cleaning-photo route either
@@ -301,7 +302,27 @@ def test_admin_audit_history(h):
                                            "lost_item.item_moved", "lost_item.item_found"]  # fmt: skip
     assert rows[2]["before"] == {"storage_place": None} and rows[2]["after"] == {"storage_place": "Safe 2"}
     assert "BK-7" not in str(rows) and str(h["front_desk"]) not in str(rows)  # no booking reference, no user id
+    assert {r["number"] for r in rows} == {"101"} and not any(k.endswith("_id") for r in rows for k in r["after"])  # the room's number, no ids
     assert rows[1]["who"] and rows[0]["description"] == ITEM["description"]
     assert len(adm.get(url).json()) >= 4
     other = other_admin()  # hotel wall
     assert other.get(f"{url}?item_id={iid}").status_code == 404 and other.get(url).json() == []
+
+
+def test_a_valuable_item_moves_with_a_reason_and_leaves_the_safe_after_a_question(h):
+    iid, sup = new_item(h, valuable=True, storage_place="Desk SAFE"), as_(h, "supervisor")
+    move = lambda i, place, **k: sup.patch(f"{API}/lost-items/{i}/storage", json={"storage_place": place} | k)  # noqa: E731
+    code = lambda r: (r.status_code, r.json()["code"])  # noqa: E731
+    assert code(move(iid, "Safe 2")) == (400, "MOVE_REASON")
+    assert move(iid, "Safe 2", reason="   ").status_code == 400
+    assert move(iid, "Safe 2", reason="Desk safe is full").status_code == 204  # safe to safe: no question
+    assert code(move(iid, "Shelf 1", reason="Police visit")) == (409, "LEAVES_SAFE")
+    assert code(move(iid, "Unsafe shelf", reason="Police visit")) == (409, "LEAVES_SAFE")  # the word safe, not the letters
+    assert code(move(iid, "Shelf 1", leaves_safe=True)) == (400, "MOVE_REASON")
+    assert len(audits(iid)) == 2  # refused moves change nothing
+    assert move(iid, "Shelf 1", reason="Police visit", leaves_safe=True).status_code == 204
+    assert move(iid, "Shelf 2", reason="Tidy up").status_code == 204  # it was not in a safe
+    rows = as_(h, "admin").get(f"{API}/lost-items/audit?item_id={iid}").json()
+    assert [(r["before"]["storage_place"], r["after"]["storage_place"], r["after"]["reason"]) for r in rows[:3]] == [
+        ("Shelf 1", "Shelf 2", "Tidy up"), ("Safe 2", "Shelf 1", "Police visit"), ("Desk SAFE", "Safe 2", "Desk safe is full")]  # fmt: skip
+    assert move(new_item(h, storage_place="Safe 1"), "Shelf 1").status_code == 204  # not valuable: as before

@@ -259,7 +259,12 @@ GUEST_ROW = "SELECT w.*, (now() AT TIME ZONE h.time_zone)::date AS today, w.crea
 
 
 def day(d: date) -> str:
-    return f"{d.day} {d:%B %Y}"
+    return f"{d.day} {d:%b %Y}"
+
+
+def clock(t: str) -> str:
+    """15:34 -> 3:34 PM. The same format as the pages (web/src/dates.ts)."""
+    return f"{datetime.strptime(t[:5], '%H:%M'):%-I:%M %p}"
 
 
 def button(r, token: str) -> tuple[str, str]:
@@ -287,8 +292,8 @@ def booking_letter(hotel: Contact, r, rooms, token: str, sample: bool) -> tuple[
         ("Room type", "\n".join(kinds) if rooms else TYPES.get(r["room_type"], "Any room")),
         ("Room number", ", ".join(x.number for x in rooms)),
         ("Rooms", r["rooms"]), ("Adults", r["adults"]), ("Children", r["children"]),
-        ("Check-in", day(r["arrive"]) + (f", from {hotel.check_in}" if hotel.check_in else "")),
-        ("Check-out", day(r["leave"]) + (f", by {hotel.check_out}" if hotel.check_out else "")),
+        ("Check-in", day(r["arrive"]) + (f", from {clock(hotel.check_in)}" if hotel.check_in else "")),
+        ("Check-out", day(r["leave"]) + (f", by {clock(hotel.check_out)}" if hotel.check_out else "")),
         ("Nights", (r["leave"] - r["arrive"]).days),
         ("Price per night", "\n".join(nightly)),
         *((f"{EXTRAS[e].capitalize()} (requested)", f"{cur} {rates[e]:,}" if e in rates else "The front desk will confirm it") for e in r["extras"] or ()),
@@ -313,7 +318,7 @@ def message_letters(hotel: Contact, r) -> list[tuple[str, tuple[str, str]]]:
         (f"{hotel.name}: we have received your message", letter(hotel, "Thank you, we have received your message", hello, [
             "Our front desk will read it and answer you.", *booked], [("Request type", what)])),
         (f"{what} from the website", letter(hotel, f"New {what[0].lower()}{what[1:]} from the website", "Hello,", ["Press Reply to answer the guest."], [
-            ("Request type", what), ("Name", r["name"]), ("Email", r["email"]), ("Message", r["message"]), ("Sent", f"{day(r['sent_at'])}, {r['sent_at']:%H:%M}")])),
+            ("Request type", what), ("Name", r["name"]), ("Email", r["email"]), ("Message", r["message"]), ("Sent", f"{day(r['sent_at'])}, {r['sent_at']:%-I:%M %p}")])),
     ]  # fmt: skip
 
 

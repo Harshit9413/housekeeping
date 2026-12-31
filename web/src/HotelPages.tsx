@@ -1,8 +1,9 @@
 'use client'
 import { useEffect, useRef, useState } from 'react'
+import { clock, date } from './dates'
 import { useTranslation } from 'react-i18next'
 import { api, errorKey } from './api'
-import HotelShell, { Backdrop, CancelRule, ContactLines, EmailField, focus, longDay, money, PerNight, Photo, RequestForm, rich, savedStay, Title, usePrices } from './HotelShell'
+import HotelShell, { Backdrop, CancelRule, ContactLines, EmailField, focus, money, PerNight, Photo, RequestForm, rich, savedStay, Title, usePrices } from './HotelShell'
 import { useAction } from './ui'
 import s from './Hotel.module.css'
 
@@ -106,7 +107,7 @@ export function AmenitiesPage() {
             <ol data-r="line">
               {['07:30', '10:00', '13:00', '16:00', '20:00'].map((time, i) => (
                 <li key={time} data-r={i % 2 ? 'right' : 'left'}>
-                  <time>{time}</time><h3>{t(`hotel.amenitiesPage.d${i + 1}`)}</h3><p>{t(`hotel.amenitiesPage.d${i + 1}Text`)}</p>
+                  <time dateTime={time}>{clock(time)}</time><h3>{t(`hotel.amenitiesPage.d${i + 1}`)}</h3><p>{t(`hotel.amenitiesPage.d${i + 1}Text`)}</p>
                 </li>
               ))}
             </ol>
@@ -309,7 +310,7 @@ export function BookingPage() {
     ['code', b.booking_number],
     ['room', b.room_type ? t(`hotel.${b.room_type}`) : t('hotel.ask.any')],
     ['number', b.status === 'booked' && b.room_numbers?.join(', ')],
-    ['dates', t('hotel.mine.stay', { arrive: longDay(b.arrive), leave: longDay(b.leave) })],
+    ['dates', t('hotel.mine.stay', { arrive: date(b.arrive), leave: date(b.leave) })],
     ['guests', t('websiteRequests.counts', b)],
     ['extras', b.extras.map((k) => t(`hotel.extras.${k}`)).join(', ')],
     ['total', b.total !== null && money(b.total, b.currency!)],

@@ -156,9 +156,9 @@ def test_why_a_room_is_out_of_service(h):  # noqa: F811
     assert reason()[:2] == ("clean", "light")  # it does not close the room, so the screen shows no reason
     damage(h["manager"], h, "101", "broken_furniture")
     rows("UPDATE repairs SET created_at = '2026-12-28 20:00+00' WHERE hotel_id = :h AND item = 'broken_furniture'", h=h["id"])  # 29 Dec in Kolkata
-    assert reason() == ("out_of_service", "broken_furniture", "29 Dec", False, 0)
+    assert reason() == ("out_of_service", "broken_furniture", "29 Dec 2026", False, 0)
     damage(h["manager"], h, "101", "leak")
-    assert reason() == ("out_of_service", "broken_furniture", "29 Dec", False, 1)  # the oldest and "+1 more"
+    assert reason() == ("out_of_service", "broken_furniture", "29 Dec 2026", False, 1)  # the oldest and "+1 more"
     assert change(h["manager"], h, "102", "out_of_service").status_code == 204
     work()
     assert (one(ad, "102")["condition"], one(ad, "102")["problem"]) == ("out_of_service", None)  # closed by hand: no reason saved
@@ -173,7 +173,7 @@ def test_a_repair_that_waits_for_the_check_is_a_reason_too(h):  # noqa: F811
     assert why()[0] == "clean"  # fixed: this repair does not close the room any more
     assert change(h["manager"], h, "101", "out_of_service").status_code == 204
     work()
-    assert why() == ("out_of_service", "light", "24 Dec", True, 0)
+    assert why() == ("out_of_service", "light", "24 Dec 2026", True, 0)
     damage(h["manager"], h, "101", "leak")
     assert (why()[1], why()[3], why()[4]) == ("leak", False, 1)  # what closes the room now comes first
     rows("UPDATE repairs SET fixed_at = now(), checked_at = now(), outcome = 'good' WHERE hotel_id = :h", h=h["id"])

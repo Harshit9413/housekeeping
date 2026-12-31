@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { usePage, useShow } from './usePage'
+import { clock } from './dates'
 import { useTranslation } from 'react-i18next'
 import { api, ApiError, errorKey } from './api'
 import Scene, { Skyline, type SceneName } from './Scene'
@@ -72,6 +73,9 @@ export function RushOff({ room, done }: { room: { id: string; number: string; ru
   )
 }
 
+/** A phone number as a link that calls. */
+export const tel = (phone: string) => `tel:${phone.replace(/[^+\d]/g, '')}`
+
 /** Which day the server says it is, in hotel time: the ending of the words that name it. */
 const DAY: Record<number, string> = { [-1]: 'yesterday', 1: 'tomorrow' }
 
@@ -88,7 +92,7 @@ export function Arrival({ room, done, small = false }: { small?: boolean; room: 
     setBusy(true)
     try {
       await api(`/rooms/${room.id}/arrival`, { at: v, tomorrow })
-      done(t(v ? 'arrival.sent' : 'arrival.cleared', { number: room.number, time: v, context: tomorrow ? 'tomorrow' : undefined }), '')
+      done(t(v ? 'arrival.sent' : 'arrival.cleared', { number: room.number, time: v && clock(v), context: tomorrow ? 'tomorrow' : undefined }), '')
       setAt('')
       setPassed(false)
     } catch (e) {
@@ -102,7 +106,7 @@ export function Arrival({ room, done, small = false }: { small?: boolean; room: 
     <div className="space-y-1.5">
       {room.arrival_time && (
         <p className="flex flex-wrap items-center gap-1.5 text-sm font-semibold text-stone-800">
-          <span aria-hidden>🛎</span> {t('arrival.at', { time: room.arrival_time, context: DAY[room.arrival_day ?? 0] })}
+          <span aria-hidden>🛎</span> {t('arrival.at', { time: clock(room.arrival_time), context: DAY[room.arrival_day ?? 0] })}
           {room.late && <span className="animate-pop rounded-full bg-red-100 px-2.5 font-bold text-red-800 ring-1 ring-red-400">⚠ {t('arrival.late')}</span>}
         </p>
       )}

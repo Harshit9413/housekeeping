@@ -14,6 +14,9 @@ async function shot(page: Page, info: TestInfo, name: string) {
   await page.screenshot({ path, fullPage: true })
 }
 
+/** What the page shows for 15:34: 3:34 PM (web/src/dates.ts). */
+const shows = (hm: string) => `${Number(hm.slice(0, 2)) % 12 || 12}${hm.slice(2)} ${Number(hm.slice(0, 2)) < 12 ? 'AM' : 'PM'}`
+
 test('front desk sets a guest arrival time and sees the room is late', async ({ page }, info) => {
   test.setTimeout(120_000)
   const n = ROOM[info.project.name as keyof typeof ROOM]
@@ -25,10 +28,10 @@ test('front desk sets a guest arrival time and sees the room is late', async ({ 
   await card.locator('summary').click()  // the time box is folded away
   await card.getByLabel(`Guest arrives at, room ${n}`).fill(time)
   await card.getByRole('button', { name: `Save time, guest arrival for room ${n}` }).click()
-  await expect(said(page)).toHaveText(`✓ Room ${n}: guest at ${time} saved. The board updates in a few seconds.`)
+  await expect(said(page)).toHaveText(`✓ Room ${n}: guest at ${shows(time)} saved. The board updates in a few seconds.`)
 
   // Not ready and the guest comes in 10 minutes: "Late", and the room moves up to "Arrivals waiting" (one card, not two).
-  await expect(card).toContainText(`Guest at ${time}`, { timeout: 15_000 })
+  await expect(card).toContainText(`Guest at ${shows(time)}`, { timeout: 15_000 })
   await expect(card).toHaveCount(1)
   await expect(card).toContainText("Late: won't be ready in time")
   await shot(page, info, '1-late')
@@ -63,15 +66,15 @@ test('a time that has passed today: a warning first, then it can be saved for to
   await expect(card).not.toContainText('Guest at') // nothing saved yet
   await box.fill(later)
   await save.click()
-  await expect(said(page)).toHaveText(`✓ Room ${n}: guest at ${later} saved. The board updates in a few seconds.`)
-  await expect(card).toContainText(`Guest at ${later}`, { timeout: 15_000 })
+  await expect(said(page)).toHaveText(`✓ Room ${n}: guest at ${shows(later)} saved. The board updates in a few seconds.`)
+  await expect(card).toContainText(`Guest at ${shows(later)}`, { timeout: 15_000 })
 
   await card.locator('summary').click()
   await box.fill(passed)
   await save.click()
   await warning.getByRole('button', { name: 'Save for tomorrow' }).click()
-  await expect(said(page)).toHaveText(`✓ Room ${n}: guest tomorrow at ${passed} saved. The board updates in a few seconds.`)
-  await expect(card).toContainText(`Guest tomorrow at ${passed}`, { timeout: 15_000 })
+  await expect(said(page)).toHaveText(`✓ Room ${n}: guest tomorrow at ${shows(passed)} saved. The board updates in a few seconds.`)
+  await expect(card).toContainText(`Guest tomorrow at ${shows(passed)}`, { timeout: 15_000 })
   await expect(card).not.toContainText('Late')
   await shot(page, info, '3-tomorrow')
 

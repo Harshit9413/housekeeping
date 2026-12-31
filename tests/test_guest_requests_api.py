@@ -58,7 +58,7 @@ def back_in(h, n):
 def test_public_page_refusals(h):
     tok = token(h, "101")
     assert client().post(f"{API}/guest/room", json={"token": tok}).json() == {"room_number": "101", "accepting": True, "open": [],
-                                                                         "stayover": True, "green_today": False}
+                                                                         "stayover": True, "green_today": False, "phone": None}
     assert client().post(f"{API}/guest/room", json={"token": "0" * 32}).status_code == 404  # well formed, unknown
     for bad in ("../101", tok.upper(), tok[:-1], 101):  # not 32 lower-case hex: 400, never echoed back
         r = client().post(f"{API}/guest/room", json={"token": bad})
@@ -380,8 +380,8 @@ def test_green_counts_only_today_and_checkout_clears_it(h):
     assert last_task(h, "102")[0] in ("assigned", "pending") and board(h, "supervisor")["102"]["green"] is False
 
 
-def test_guest_rooms_and_cleaner_name_only_without_logins(h, monkeypatch):
-    """The demo door: the room codes and the cleaner's name show only while logins are off, for that one hotel."""
+def test_guest_rooms_only_without_logins_and_never_a_staff_name(h, monkeypatch):
+    """The demo door: the room codes show only while logins are off, for that one hotel. A guest never sees who works here (bug 79)."""
     tok, rooms = token(h, "101"), f"{API}/guest/rooms"
     assert client().get(rooms).json() == []
     assert ask(tok).json()["open"] == [{"item": "towels", "qty": 1}]
@@ -390,12 +390,19 @@ def test_guest_rooms_and_cleaner_name_only_without_logins(h, monkeypatch):
         ours, theirs = (c.execute(text(email), {"u": u}).scalar_one() for u in (h["manager"], other_hotel()["manager"]))
     monkeypatch.setattr(auth, "NO_LOGIN", theirs)  # another hotel is open: ours stays closed
     assert client().get(rooms).json() == []
-    assert "demo" not in client().post(f"{API}/guest/room", json={"token": tok}).json()
     monkeypatch.setattr(auth, "NO_LOGIN", ours)
     checkout(h, "102")
     got = {r["number"]: r["token"] for r in client().get(rooms).json()}
     assert got["101"] == tok and "102" not in got  # an empty room takes no requests
-    view = client().post(f"{API}/guest/room", json={"token": tok}).json()
-    with owner().connect() as c:
-        name = c.execute(text("SELECT display_name FROM staff WHERE id = :s"), {"s": holder(h, "101")}).scalar_one()
-    assert view["demo"] is True and view["open"] == [{"item": "towels", "qty": 1, "cleaner": name}]
+    r = client().post(f"{API}/guest/room", json={"token": tok})
+    assert set(r.json()) == {"room_number", "accepting", "open", "stayover", "green_today", "phone"}
+    assert r.json()["open"] == [{"item": "towels", "qty": 1}]
+
+
+def test_the_guest_sees_the_hotels_phone(h):
+    see = lambda: client().post(f"{API}/guest/room", json={"token": token(h, "101")}).json()["phone"]  # noqa: E731
+    assert see() is None  # not filled in: the page hides it
+    with owner().begin() as c:
+        c.execute(text("""UPDATE hotels SET settings = settings || '{"contact": {"phone": "+91 141 555 0100", "messages_to": "private@example.test"}}' WHERE id = :h"""),
+                  {"h": h["id"]})  # fmt: skip
+    assert see() == "+91 141 555 0100"

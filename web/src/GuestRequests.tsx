@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import { dateTime } from './dates'
 import { api } from './api'
 import { Alert, DAMAGE_ITEMS, Done, Empty, Hero, OutNote, Photo, Skeleton, stage, Stats, TINT, useAction, useLoad, type Out } from './ui'
 
@@ -69,7 +70,7 @@ export function RepairFacts({ r }: { r: Repair }) {
       {r.blocks_room && <p className="font-bold text-red-800">⚠ {t('repairs.blocks')}</p>}
       {r.redo && <p className="font-bold text-red-800">↩ {t('repairs.redo')}</p>}
       <p className="text-stone-700">
-        {t('repairs.reported', { name: r.reported_by ?? t('repairs.guest'), when: new Date(r.reported_at).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' }) })}
+        {t('repairs.reported', { name: r.reported_by ?? t('repairs.guest'), when: dateTime(r.reported_at) })}
       </p>
     </>
   )

@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import { clock } from './dates'
 import { api } from './api'
 import { Avatar, Bar, type Worker } from './Overview'
 import { Alert, Done, Flags, initials, Skeleton, stage, STAGE_BG, STAGE_ICON, STAGES, statusKey, useAction, useLoad, type Out, type RoomFlags } from './ui'
@@ -226,7 +227,7 @@ export function AssignBoard() {
                     <Avatar name={p.name} />
                     <span className="min-w-0 flex-1 space-y-1">
                       <span className="flex flex-wrap items-center justify-between gap-x-2"><b className="text-slate-900">{p.name}</b><span className="text-sm font-semibold text-slate-700">{t('dash.rooms', { n: p.rooms, count: p.max_rooms })}</span></span>
-                      <span className="flex flex-wrap items-center justify-between gap-x-2 text-sm text-slate-600"><span>{t('assign.shift', { from: p.starts, to: p.ends })}</span>
+                      <span className="flex flex-wrap items-center justify-between gap-x-2 text-sm text-slate-600"><span>{t('assign.shift', { from: clock(p.starts), to: clock(p.ends) })}</span>
                         <span className="flex items-center gap-1.5"><span className={`size-2.5 rounded-full ${full ? 'bg-rose-700' : 'bg-emerald-600'}`} aria-hidden />{t(full ? 'assign.full' : 'assign.free')}</span></span>
                       <Bar part={p.rooms} all={p.max_rooms} className={full ? 'bg-rose-700' : undefined} />
                       {over === p.id && <span className="block text-sm font-semibold text-brand-800">{t('assign.drop')}</span>}
