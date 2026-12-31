@@ -4,7 +4,7 @@ import { logOut, noSeriousAxe } from './helpers'
 // The names screen (HK_NO_LOGIN). The test stack has it off, so the answers are faked here; tests/test_auth.py checks the real ones.
 test('names screen: choose a name, then log in with a PIN or a password', async ({ page }, info) => {
   const me = { user_id: 'u2', display_name: 'Admin A', role: 'admin', hotel_id: 'h', hotel_name: 'Demo Hotel A', language: 'en' }
-  const user = { id: 'u1', display_name: 'Cleaner A1', role: 'staff', email: null, is_active: true, has_pin: true, locked: false }
+  const user = { id: 'u1', display_name: 'Cleaner A1', role: 'staff', email: null, is_active: true, has_pin: true, locked: false, waiting: false, you: false, has_work: false }
   await page.route('**/api/v1/auth/people', (r) => r.fulfill({ json: [
     { user_id: 'u2', display_name: 'Admin A', role: 'admin' }, { user_id: 'u1', display_name: 'Cleaner A1', role: 'staff' },
     { user_id: 'u3', display_name: 'Maintenance A1', role: 'maintenance' }] }))

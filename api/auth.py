@@ -404,6 +404,7 @@ def pin_reset(body: PinResetIn, me: Me = Depends(require("manager", "supervisor"
             text("""UPDATE users u SET pin_hash = :p, failed_pin_count = 0, locked_until = NULL,
                         session_version = session_version + 1, updated_at = now(), updated_by = :by
                     FROM roles r WHERE r.id = u.role_id AND u.id = :i AND u.hotel_id = :h AND r.name = ANY(:roles)
+                        AND (u.is_active OR u.pin_hash IS NOT NULL) -- a deleted user has neither
                     RETURNING u.id"""),
             {"p": ph.hash(body.new_pin), "by": str(me.user_id), "i": body.user_id, "h": me.hotel_id,
              "roles": list(PHONE_ROLES)},

@@ -6,18 +6,15 @@ import Profile from './Profile'
 import { usePage } from './usePage'
 import { Alert, big, Done, Skeleton, useAction, useLoad } from './ui'
 import { money, type Prices } from './HotelShell'
+import Users from './Users'
 import ZonePick from './ZonePick'
 import { day, fold, type Item } from './LostFound'
 
 type Hotel = { name: string; time_zone: string; pms_connected: boolean; lost_days: number; valuable_days: number; photo_keep_days: number | null; lost_item_hold_days: number | null; pms_writeback_as: string
   phone: string | null; address: string | null; email: string | null; check_in: string | null; check_out: string | null; messages_to: string | null }
-type User = { id: string; display_name: string; role: string; email: string | null; is_active: boolean; has_pin: boolean; locked: boolean; waiting: boolean }
 type Room = { id: string; number: string; floor: number; room_type: string; occupancy: string; condition: string }
 type Rules = { version: number; rules: Record<string, boolean> | null }
 
-const WEB = ['manager', 'supervisor', 'front_desk', 'admin']
-const NEW_WEB = WEB.filter((r) => r !== 'admin') // one admin per hotel; the server checks it again (api/admin.py)
-const PHONE = ['staff', 'maintenance']
 const ROOM_TYPES = ['standard', 'regular', 'deluxe'] // the names are the hotel website's: hotel.<type>
 const field = 'field'
 const box = 'card space-y-3'
@@ -58,7 +55,7 @@ export default function Admin() {
       </nav>
       {part === 'hotel' && <HotelPart />}
       {part === 'website' && <WebsitePart />}
-      {part === 'users' && <UsersPart />}
+      {part === 'users' && <Users toProfile={() => setPart('profile')} />}
       {part === 'rooms' && <RoomsPart />}
       {part === 'rules' && <RulesPart />}
       {part === 'checklist' && <ChecklistPart />}
@@ -187,157 +184,6 @@ function WebsiteForm({ saved }: { saved: AdminPrices }) {
       <Alert text={a.err} />
       <button className={`${big} btn-primary`} aria-disabled={a.busy}>{t('admin.save')}</button>
     </form>
-  )
-}
-
-function UsersPart() {
-  const { t } = useTranslation()
-  const { data, error, load } = useLoad<User[]>('/admin/users')
-  const [name, setName] = useState('')
-  const [role, setRole] = useState('staff')
-  const [email, setEmail] = useState('')
-  // The new login secret: shown once, only in this box, never saved in the browser.
-  const [secret, setSecret] = useState<{ who: string; login: string; secret: string } | null>(null)
-  const a = useAction()
-  const web = WEB.includes(role)
-
-  const add = () => a.run(async () => {
-    const r = await api<{ login: string; secret: string }>('/admin/users', { display_name: name, role, email: web ? email : null })
-    setSecret({ who: name, login: r.login, secret: r.secret })
-    setName('')
-    setEmail('')
-    load()
-    return t('admin.users.added', { name })
-  })
-  const change = (u: User, body: object, text: string, path = '') => a.run(async () => {
-    setSecret(null)
-    await api(`/admin/users/${u.id}${path}`, body)
-    load()
-    return text
-  })
-  const remove = (u: User) => {
-    if (confirm(t('admin.users.deleteSure', { name: u.display_name }))) change(u, {}, t('admin.users.deleted', { name: u.display_name }), '/delete')
-  }
-  const resetPin = (u: User) => a.run(async () => {
-    const pin = String(crypto.getRandomValues(new Uint32Array(1))[0] % 1_000_000).padStart(6, '0')
-    await api('/auth/pin-reset', { user_id: u.id, new_pin: pin })
-    setSecret({ who: u.display_name, login: 'pin', secret: pin })
-    load()
-    return t('admin.users.pinReset', { name: u.display_name })
-  })
-  const resetPassword = (u: User) => a.run(async () => {
-    const r = await api<{ login: string; secret: string }>(`/admin/users/${u.id}/password`, {})
-    setSecret({ who: u.display_name, ...r })
-    return t('admin.users.passwordReset', { name: u.display_name })
-  })
-
-  return (
-    <section className="space-y-3">
-      <h2 className="heading text-2xl font-extrabold">{t('admin.users.title')}</h2>
-      {data?.some((u) => u.waiting) && (
-        <section className={`${box} max-w-xl border-l-4 border-l-amber-500`}>
-          <h3 className="text-lg font-bold">{t('admin.users.waiting')}</h3>
-          <p>{t('admin.users.waitingNote')}</p>
-          <ul className="space-y-4">
-            {data.filter((u) => u.waiting).map((u) => (
-              <li key={u.id}>
-                <form className="space-y-2" onSubmit={(e) => {
-                  e.preventDefault()
-                  change(u, { role: new FormData(e.currentTarget).get('role'), is_active: true }, t('admin.users.approved', { name: u.display_name }))
-                }}>
-                  <p className="break-words"><b>{u.display_name}</b> · {u.email}</p>
-                  <label className="block">{t('admin.users.roleOf', { name: u.display_name })}
-                    <select className={field} name="role" required defaultValue="">
-                      <option value="" disabled>{t('select')}</option>
-                      {NEW_WEB.map((r) => <option key={r} value={r}>{t(`roles.${r}`)}</option>)}
-                    </select></label>
-                  <div className="flex flex-wrap gap-2">
-                    <button className={`${big} btn-primary`} aria-disabled={a.busy}>{t('admin.users.approve', { name: u.display_name })}</button>
-                    <button type="button" className={`${big} btn-ghost`} aria-disabled={a.busy}
-                            onClick={() => change(u, { is_active: false }, t('admin.users.declined', { name: u.display_name }))}>
-                      {t('admin.users.decline', { name: u.display_name })}</button>
-                  </div>
-                </form>
-              </li>
-            ))}
-          </ul>
-        </section>
-      )}
-      <form className={`${box} max-w-xl`} onSubmit={(e) => { e.preventDefault(); add() }}>
-        <h3 className="text-lg font-bold">{t('admin.users.add')}</h3>
-        <label className="block">{t('admin.users.name')}
-          <input className={field} required maxLength={80} placeholder={t('ph.name')} value={name} onChange={(e) => setName(e.target.value)} /></label>
-        <label className="block">{t('admin.users.role')}
-          <select className={field} value={role} onChange={(e) => setRole(e.target.value)}>
-            {[...PHONE, ...NEW_WEB].map((r) => <option key={r} value={r}>{t(`roles.${r}`)}</option>)}
-          </select></label>
-        {web
-          ? <label className="block">{t('login.email')}
-              <input className={field} type="email" required placeholder={t('ph.email')} value={email} onChange={(e) => setEmail(e.target.value)} /></label>
-          : <p className="text-stone-700">{t('admin.users.phoneNote')}</p>}
-        <button className={`${big} btn-primary`} aria-disabled={a.busy}>{t('admin.users.addButton')}</button>
-      </form>
-      <Done text={a.msg} />
-      {secret && (
-        <div className="max-w-xl animate-pop space-y-1 rounded-2xl border-2 border-amber-500 bg-amber-50 p-4 shadow-md" data-testid="secret">
-          <p className="font-semibold">{t('admin.users.once', { name: secret.who })}</p>
-          <p>{secret.login === 'pin' ? t('admin.users.pin') : t('admin.users.password', { email: secret.login })}</p>
-          <p className="font-mono text-2xl font-bold">{secret.secret}</p>
-          <button className={`${big} btn-ghost`} onClick={() => setSecret(null)}>{t('admin.users.hide')}</button>
-        </div>
-      )}
-      <Alert text={error || a.err} />
-      <ul className="stagger grid gap-3 md:grid-cols-2">
-        {data?.filter((u) => !u.waiting).map((u) => {
-          const group = WEB.includes(u.role) ? NEW_WEB : PHONE
-          return (
-            <li key={u.id} className={`${box} ${u.is_active ? 'border-l-4 border-l-emerald-500' : 'border-l-4 border-l-stone-400 bg-stone-100'}`}>
-              <p className="text-lg font-bold">{u.display_name}</p>
-              <p>{`${u.email ?? t('admin.users.phoneLogin')} · `}{t(u.is_active ? 'admin.users.on' : 'admin.users.off')}{u.locked && ` · ${t('admin.users.locked')}`}</p>
-              {u.role === 'admin' ? <p>{t('admin.users.role')}: <b>{t('roles.admin')}</b></p> : (
-                <label className="block">{t('admin.users.roleOf', { name: u.display_name })}
-                  <select className={field} value={u.role} aria-disabled={a.busy}
-                          onChange={(e) => change(u, { role: e.target.value }, t('admin.saved'))}>
-                    {group.map((r) => <option key={r} value={r}>{t(`roles.${r}`)}</option>)}
-                  </select></label>
-              )}
-              <div className="flex flex-wrap gap-2">
-                <button className={`${big} btn-ghost`} aria-disabled={a.busy}
-                        onClick={() => change(u, { is_active: !u.is_active }, t('admin.saved'))}>
-                  {t(u.is_active ? 'admin.users.turnOff' : 'admin.users.turnOn', { name: u.display_name })}
-                </button>
-                {u.is_active && WEB.includes(u.role) && (
-                  <button className={`${big} btn-ghost`} aria-disabled={a.busy} onClick={() => resetPassword(u)}>
-                    {t('admin.users.resetPassword', { name: u.display_name })}
-                  </button>
-                )}
-                {NEW_WEB.includes(u.role) && (
-                  <button className={`${big} btn-stop`} aria-disabled={a.busy} onClick={() => remove(u)}>
-                    {t('admin.users.delete', { name: u.display_name })}
-                  </button>
-                )}
-                {PHONE.includes(u.role) && (
-                  <button className={`${big} btn-ghost`} aria-disabled={a.busy} onClick={() => resetPin(u)}>
-                    {t('admin.users.resetPin', { name: u.display_name })}
-                  </button>
-                )}
-              </div>
-              <details>
-                <summary className="min-h-12 cursor-pointer content-center font-semibold">{t('admin.users.rename', { name: u.display_name })}</summary>
-                <form className="space-y-2" onSubmit={(e) => {
-                  e.preventDefault()
-                  change(u, { display_name: new FormData(e.currentTarget).get('display_name') }, t('admin.saved'))
-                }}>
-                  <label className="block">{t('admin.users.newName', { name: u.display_name })}
-                    <input className={field} name="display_name" required maxLength={80} placeholder={t('ph.name')} defaultValue={u.display_name} /></label>
-                  <button className={`${big} btn-ghost`} aria-disabled={a.busy}>{t('admin.save')}</button>
-                </form>
-              </details>
-            </li>
-          )
-        })}
-      </ul>
-    </section>
   )
 }
 

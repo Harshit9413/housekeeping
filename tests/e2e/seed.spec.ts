@@ -9,7 +9,7 @@ const ROLES = [
   { role: 'supervisor', person: 'Supervisor A', label: 'Supervisor', reset: true },
   { role: 'front_desk', person: 'Front Desk A', label: 'Front desk', reset: false },
   { role: 'admin', person: 'Admin A', label: 'Admin', reset: true },
-  { role: 'staff', person: 'Cleaner A1', label: 'Room attendant', reset: false },
+  { role: 'staff', person: 'Cleaner A1', label: 'Cleaner', reset: false },
   { role: 'maintenance', person: 'Maintenance A1', label: 'Maintenance', reset: false },
 ]
 

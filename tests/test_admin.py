@@ -1,5 +1,7 @@
 """P3-T23 / P3-T24: the admin's setup screen. Fake data only. Never print a secret."""
 
+import threading
+import time
 import uuid
 
 import pytest
@@ -8,7 +10,8 @@ from sqlalchemy import text
 from api import auth
 from tests.conftest import owner
 from tests.test_auth import PASSWORD, add, client, email, hotel, login, pin_login  # noqa: F401 (fixture)
-from tests.test_tasks_api import other_hotel
+from tests.test_orchestrator import empty_queue  # noqa: F401 (fixture)
+from tests.test_tasks_api import checkout, h, other_hotel, work  # noqa: F401 (fixture)
 
 A = "/api/v1/admin"
 HOTEL = {"name": "Fake Hotel 2", "time_zone": "Europe/London", "photo_keep_days": 30,
@@ -136,12 +139,98 @@ def test_only_one_admin(hotel):  # noqa: F811
     assert ad.post(u, json={"role": "manager"}).json()["code"] == "ADMIN_ROLE"
 
 
+def listed(ad, who):
+    return next(x for x in ad.get(f"{A}/users").json() if x["id"] == str(who))
+
+
+def test_your_own_account(hotel):  # noqa: F811
+    ad, me = login(hotel["admin"]), hotel["admin"]
+    was = listed(ad, me)
+    for path, body in (("", {"is_active": False}), ("", {"is_active": True}), ("", {"role": "manager"}), ("", {"role": "admin"}),
+                       ("", {"display_name": "X", "is_active": False}), ("/delete", {})):  # fmt: skip
+        r = ad.post(f"{A}/users/{me}{path}", json=body)
+        assert (r.status_code, r.json()["code"]) == (409, "NOT_YOURSELF"), (path, body)
+    assert listed(ad, me) == was and was["you"] and [x["you"] for x in ad.get(f"{A}/users").json()].count(True) == 1
+    assert ad.post(f"{A}/users/{me}", json={"display_name": "New Name"}).status_code == 200  # only the name
+    assert listed(ad, me) | {"has_work": False} == was | {"display_name": "New Name"}
+
+
+@pytest.mark.parametrize("path,body", [("", {"is_active": False}), ("/delete", {})])
+def test_two_admins_at_the_same_moment_leave_one(hotel, path, body):  # noqa: F811
+    with owner().begin() as c:  # an extra admin from before "one admin per hotel"
+        c.execute(text("UPDATE users SET role_id = (SELECT id FROM roles WHERE hotel_id = :h AND name = 'admin') WHERE id = :u"),
+                  {"h": hotel["id"], "u": hotel["manager"]})  # fmt: skip
+    pair = [(login(hotel[a]), hotel[b]) for a, b in (("admin", "manager"), ("manager", "admin"))]
+    said = []
+    ask = lambda cl, other: said.append(cl.post(f"{A}/users/{other}{path}", json=body).status_code)  # noqa: E731
+    both = [threading.Thread(target=ask, args=p) for p in pair]
+    with owner().begin() as c:  # hold both at the lock, after their login was checked
+        c.execute(text("SELECT pg_advisory_xact_lock(hashtext(:k))"), {"k": f"agent:#1:{hotel['id']}"})
+        for t in both:
+            t.start()
+        for _ in range(100):
+            if c.execute(text("SELECT count(*) FROM pg_locks WHERE locktype = 'advisory' AND NOT granted")).scalar() == 2:
+                break
+            time.sleep(0.05)
+        else:
+            raise AssertionError("both requests should wait")
+    for t in both:
+        t.join()
+    assert sorted(said) in ([200, 401], [204, 401])
+    with owner().connect() as c:
+        assert c.execute(text("SELECT count(*) FROM users u JOIN roles r ON r.id = u.role_id WHERE u.hotel_id = :h AND r.name = 'admin' "
+                              "AND u.is_active"), {"h": hotel["id"]}).scalar() == 1  # fmt: skip
+
+
+def test_someone_with_work_cannot_be_deleted(h):  # noqa: F811
+    ad = login(h["admin"])
+    gone = lambda who: ad.post(f"{A}/users/{who}/delete", json={})  # noqa: E731
+    assert [listed(ad, h[r])["has_work"] for r in ("staff", "maintenance", "supervisor", "front_desk")] == [False] * 4
+    checkout(h, "102")  # the manager sends it, the cleaner gets the room, the front desk rushes it, the supervisor passes nothing yet
+    login(h["front_desk"]).post(f"/api/v1/rooms/{h['102']}/rush", json={"reason": "vip_arrival"})
+    ad.post(f"{A}/users/{h['maintenance']}", json={"display_name": "Fixer"})  # gives the fixture's user a worker row
+    login(h["supervisor"]).post(f"/api/v1/rooms/{h['101']}/damage", json={"item": "leak"})
+    work()  # the repair goes to maintenance
+    for role in ("staff", "manager", "front_desk", "supervisor", "maintenance"):
+        assert listed(ad, h[role])["has_work"] is True, role
+        assert (gone(h[role]).status_code, gone(h[role]).json()["code"]) == (409, "HAS_WORK"), role
+        assert ad.post(f"{A}/users/{h[role]}", json={"is_active": False}).status_code == 200  # turned off instead
+
+
+@pytest.mark.parametrize("role", ["manager", "supervisor", "front_desk", "staff", "maintenance"])
+def test_a_new_unused_user_can_be_deleted(hotel, role):  # noqa: F811
+    ad = login(hotel["admin"])
+    web = role in auth.WEB_ROLES
+    new = ad.post(f"{A}/users", json={"display_name": "Mistake", "role": role, "email": f"m-{uuid.uuid4().hex[:8]}@example.test" if web else None}).json()
+    enter = lambda cl: (cl.post("/api/v1/auth/login", json={"email": new["login"], "password": new["secret"]}) if web  # noqa: E731
+                        else pin_login(cl, new["user_id"], new["secret"])).status_code  # fmt: skip
+    phone = client()
+    assert enter(phone) == 200  # logging in is not work
+    assert listed(ad, new["user_id"])["has_work"] is False
+    assert ad.post(f"{A}/users/{new['user_id']}/delete", json={}).status_code == 204
+    assert phone.get("/api/v1/auth/me").status_code == 401 and enter(client()) == 401
+    assert new["user_id"] not in [x["id"] for x in ad.get(f"{A}/users").json()]
+    assert ad.post("/api/v1/auth/pin-reset", json={"user_id": new["user_id"], "new_pin": "135790"}).status_code == 404  # a new PIN does not bring them back
+
+
+@pytest.mark.parametrize("role", ["manager", "staff"])
+def test_turned_off_is_logged_out_on_every_device(hotel, role):  # noqa: F811
+    ad, u = login(hotel["admin"]), hotel[role]
+    enter = lambda: login(u) if role == "manager" else (cl := client(), pin_login(cl, u))[0]  # noqa: E731
+    devices = [enter(), enter()]
+    me = lambda: [cl.get("/api/v1/auth/me").status_code for cl in devices]  # noqa: E731
+    assert me() == [200, 200]
+    assert ad.post(f"{A}/users/{u}", json={"is_active": False}).status_code == 200
+    assert me() == [401, 401]
+    assert ad.post(f"{A}/users/{u}", json={"is_active": True}).status_code == 200
+    assert me() == [401, 401]  # on again: a new login is needed
+
+
 def test_delete_management(hotel):  # noqa: F811
     ad, sup, u = login(hotel["admin"]), login(hotel["supervisor"]), hotel["supervisor"]
     mail = email(u)
     gone = lambda who, cl=ad: cl.post(f"{A}/users/{who}/delete", json={}).status_code  # noqa: E731
     assert gone(u, login(hotel["manager"])) == 403 and gone(u, other_admin()) == 404
-    assert [gone(hotel[r]) for r in ("admin", "staff", "maintenance")] == [404] * 3  # management only, never the admin
     assert gone(u) == 204
     assert sup.get("/api/v1/auth/me").status_code == 401  # logged out at once
     assert client().post("/api/v1/auth/login", json={"email": mail, "password": PASSWORD}).status_code == 401
@@ -250,6 +339,12 @@ def test_signup_waits_for_the_admin(hotel, monkeypatch):  # noqa: F811
     assert login(hotel["manager"]).post(u, json={"is_active": True}).status_code == 403
     assert other_admin().post(u, json={"is_active": True}).status_code == 404
     assert ad.post(f"{u}/password").status_code == 404  # not before it is approved
+    for no_role in ({"is_active": True}, {"role": "manager"}, {"display_name": "Other"}, {}):
+        r = ad.post(u, json=no_role)
+        assert (r.status_code, r.json()["code"]) == (400, "ROLE_NEEDED"), no_role
+    assert ad.post(u, json={"role": "boss", "is_active": True}).status_code == 400
+    assert ad.post(u, json={"role": "staff", "is_active": True}).json()["code"] == "ROLE_GROUP"
+    assert [x["display_name"] for x in ad.get(f"{A}/users").json() if x["waiting"]] == ["New Person"]  # still waiting
     assert ad.post(u, json={"role": "admin", "is_active": True}).json()["code"] == "ONE_ADMIN" and enter().status_code == 401
     assert ad.post(u, json={"role": "supervisor", "is_active": True}).status_code == 200
     assert enter().json()["role"] == "supervisor"  # the second try did not change the password
@@ -260,6 +355,14 @@ def test_signup_waits_for_the_admin(hotel, monkeypatch):  # noqa: F811
     ad.post(f"{A}/users/{no['id']}", json={"is_active": False})
     assert not any(x["waiting"] for x in ad.get(f"{A}/users").json())
     assert client().post("/api/v1/auth/login", json={"email": "x" + mail, "password": pw}).status_code == 401
+
+    assert up(email="z" + mail).status_code == 202  # Decline on the page: gone from both lists, and the email is free again
+    no = next(x for x in ad.get(f"{A}/users").json() if x["waiting"])
+    assert ad.post(f"{A}/users/{no['id']}/delete").status_code == 204
+    assert no["id"] not in [x["id"] for x in ad.get(f"{A}/users").json()]
+    assert client().post("/api/v1/auth/login", json={"email": "z" + mail, "password": pw}).status_code == 401
+    assert up(email="z" + mail).status_code == 202
+    assert [x["email"] for x in ad.get(f"{A}/users").json() if x["waiting"]] == ["z" + mail]
 
     monkeypatch.setattr(auth, "MAX_WAITING", 0)
     assert up(email="y" + mail).json()["code"] == "TOO_MANY"

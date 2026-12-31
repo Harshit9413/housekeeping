@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { usePage, useShow } from './usePage'
 import { useTranslation } from 'react-i18next'
@@ -238,6 +238,43 @@ export function Done({ text }: { text: string }) {
     <div ref={ref} role="status" tabIndex={-1}>
       {text && <p key={text} className="animate-pop rounded-xl border-l-4 border-emerald-600 bg-emerald-50 p-3 font-semibold text-emerald-900 shadow-sm">✓ {text}</p>}
     </div>
+  )
+}
+
+/** The result of an action, at the bottom of the screen: also seen far down a long page. The boxes are always there, so screen readers read a new text. */
+export function Toast({ msg, err, onClose }: { msg: string; err: string; onClose: () => void }) {
+  const { t } = useTranslation()
+  const line = (text: string, cls: string) => text && (
+    <p key={text} className={`pointer-events-auto flex animate-pop items-center gap-3 rounded-xl border-l-4 py-2 pr-2 pl-4 font-semibold shadow-xl ${cls}`}>
+      <span className="wrap-anywhere">{text}</span>
+      <button className="grid size-11 shrink-0 cursor-pointer place-items-center rounded-lg text-2xl hover:bg-black/5" aria-label={t('close')} onClick={onClose}><span aria-hidden>×</span></button>
+    </p>
+  )
+  // into <body>: main is animated, and "fixed" does not work inside it
+  return createPortal(
+    <div className="pointer-events-none fixed inset-x-0 bottom-0 z-30 flex flex-col items-center gap-2 p-4">
+      <div role="status">{line(msg && `✓ ${msg}`, 'border-emerald-600 bg-emerald-50 text-emerald-900')}</div>
+      <div role="alert">{line(err && `⚠ ${t(err)}`, 'border-red-600 bg-red-50 text-red-800')}</div>
+    </div>, document.body)
+}
+
+/** The website's own popup. It opens with the focus on its first control; Escape closes it. `alert`: a question before something that cannot be undone. */
+export function Popup({ title, text, alert = false, onClose, children }: { title: string; text?: string; alert?: boolean; onClose: () => void; children: ReactNode }) {
+  const ref = useRef<HTMLDialogElement>(null)
+  const id = useId()
+  useLayoutEffect(() => {
+    const d = ref.current!
+    d.showModal()
+    return () => d.close() // gives the focus back to the button that opened it
+  }, [])
+  return (
+    <dialog ref={ref} role={alert ? 'alertdialog' : undefined} aria-labelledby={id} aria-describedby={text ? `${id}-text` : undefined}
+            className="m-auto w-[min(28rem,calc(100%-2rem))] space-y-4 rounded-2xl bg-white p-5 text-stone-900 shadow-2xl backdrop:bg-stone-900/60 sm:p-6"
+            onCancel={(e) => { e.preventDefault(); onClose() }}>
+      <h2 id={id} className="heading text-xl font-bold wrap-anywhere">{title}</h2>
+      {text && <p id={`${id}-text`}>{text}</p>}
+      {children}
+    </dialog>
   )
 }
 

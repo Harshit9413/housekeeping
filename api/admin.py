@@ -33,6 +33,13 @@ ZONES = available_timezones() - {"Factory", "localtime"}  # these two are no pla
 LOST_DAYS, VALUABLE_DAYS = 30, 90  # the hotel policy for lost items: used when the admin sets no days; a valuable item never gets less
 Text = lambda n: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=n, pattern=r"^[^\x00-\x1f\x7f]*$")]  # noqa: E731
 DELETED = "(u.email IS NULL AND u.pin_hash IS NULL)"  # no way left to log in: see delete_user
+# Has done something in the hotel, or has a room, a request or a repair now. Such a user can be turned off, not deleted (owner's rule, every role).
+# Their own password does not count. ponytail: reads the whole tables; an index on created_by if the Users page gets slow.
+BY = ("events_outbox", "photos", "minibar_uses", "guest_requests", "repairs", "lost_items", "loss_reports", "linens", "laundry_movements", "website_requests")
+HAS_WORK = ("coalesce(u.id::text IN (" + " UNION ".join(f"SELECT created_by FROM {t} UNION SELECT updated_by FROM {t}" for t in BY)
+            + " UNION SELECT actor_id FROM audit_log WHERE actor_type = 'user' AND action <> 'password_changed') "
+            "OR u.id IN (SELECT s.user_id FROM staff s WHERE s.id IN (SELECT staff_id FROM tasks UNION SELECT staff_id FROM guest_requests "
+            "UNION SELECT staff_id FROM repairs)), false)")
 Days = Annotated[int, Field(ge=1, le=3650, strict=True)]
 
 
@@ -143,12 +150,12 @@ def set_website(body: Prices, me: Me = ADMIN) -> dict:
 # ---- Users -------------------------------------------------------------------------------------------------
 @router.get("/users")
 def users(me: Me = ADMIN) -> list[dict]:
-    """No hashes, ever. has_pin only says if a phone user can log in."""
+    """No hashes, ever. has_pin only says if a phone user can log in. you = the admin who asks. has_work = cannot be deleted."""
     with hotel_tx(me.hotel_id) as c:
         return [dict(r) for r in c.execute(text(
             "SELECT u.id, u.display_name, r.name AS role, u.email, u.is_active, u.pin_hash IS NOT NULL AS has_pin, "
-            f"u.locked_until > now() AS locked, {WAITING} AS waiting FROM users u JOIN roles r ON r.id = u.role_id "
-            f"WHERE u.hotel_id = :h AND NOT {DELETED} ORDER BY r.name, u.display_name"), {"h": me.hotel_id}).mappings()]  # fmt: skip
+            f"u.locked_until > now() AS locked, {WAITING} AS waiting, u.id = :me AS you, {HAS_WORK} AS has_work FROM users u JOIN roles r ON r.id = u.role_id "
+            f"WHERE u.hotel_id = :h AND NOT {DELETED} ORDER BY r.name, u.display_name"), {"h": me.hotel_id, "me": me.user_id}).mappings()]  # fmt: skip
 
 
 def set_staff(c, me: Me, user_id, name, role, active):
@@ -172,6 +179,16 @@ def set_staff(c, me: Me, user_id, name, role, active):
             "LATERAL (SELECT (today + i) AS d FROM generate_series(0, :days - 1) i) g "
             "WHERE NOT EXISTS (SELECT 1 FROM shifts WHERE hotel_id = :h AND staff_id = :s AND shift_date = d)"),
             p | {"s": staff_id, "days": SHIFT_DAYS})  # fmt: skip
+
+
+def lock_users(c, me: Me) -> None:
+    """One change of a user at a time, and only by someone who is still an active admin: two admins who turn each other off at the
+    same moment cannot both succeed. Nobody changes their own role or on/off, so one active admin always stays.
+    It is agent #1's lock too: nobody gets a room while the rooms they must hand back are listed."""
+    c.execute(text("SELECT pg_advisory_xact_lock(hashtext(:k))"), {"k": f"agent:#1:{me.hotel_id}"})
+    if not c.execute(text("SELECT 1 FROM users u JOIN roles r ON r.id = u.role_id WHERE u.hotel_id = :h AND u.id = :u AND u.is_active "
+                          "AND r.name = 'admin'"), {"h": me.hotel_id, "u": me.user_id}).first():  # fmt: skip
+        raise fail(401, "NOT_LOGGED_IN", "Please log in.")
 
 
 def one_admin():
@@ -204,15 +221,16 @@ def add_user(body: NewUser, me: Me = ADMIN) -> dict:
 
 @router.post("/users/{user_id}")
 def change_user(user_id: uuid.UUID, body: UserChange, me: Me = ADMIN) -> dict:
-    if user_id == me.user_id:
-        raise fail(409, "NOT_YOURSELF", "You cannot change your own account.")
+    if user_id == me.user_id and (body.role is not None or body.is_active is not None):  # your own name is fine
+        raise fail(409, "NOT_YOURSELF", "You cannot turn off your own account or change its role.")
     with hotel_tx(me.hotel_id) as c:
-        # Agent #1's lock: nobody gives this person a room while we list the rooms they must hand back.
-        c.execute(text("SELECT pg_advisory_xact_lock(hashtext(:k))"), {"k": f"agent:#1:{me.hotel_id}"})
-        u = c.execute(text("SELECT u.display_name, r.name AS role, u.is_active FROM users u JOIN roles r ON r.id = u.role_id "
+        lock_users(c, me)
+        u = c.execute(text(f"SELECT u.display_name, r.name AS role, u.is_active, {WAITING} AS waiting FROM users u JOIN roles r ON r.id = u.role_id "
                            f"WHERE u.hotel_id = :h AND u.id = :u AND NOT {DELETED} FOR UPDATE OF u"), {"h": me.hotel_id, "u": user_id}).first()  # fmt: skip
         if u is None:
             raise fail(404, "NOT_FOUND", "User not found.")
+        if u.waiting and body.is_active is not False and not (body.role and body.is_active):  # the saved role only fills the column (signup)
+            raise fail(400, "ROLE_NEEDED", "Select a role, then approve or decline.")
         name, role = body.display_name or u.display_name, body.role or u.role
         active = u.is_active if body.is_active is None else body.is_active
         if (role in WEB_ROLES) != (u.role in WEB_ROLES):  # a web user logs in with a password, a phone user with a PIN
@@ -243,14 +261,18 @@ def change_user(user_id: uuid.UUID, body: UserChange, me: Me = ADMIN) -> dict:
 
 @router.post("/users/{user_id}/delete", status_code=204)
 def delete_user(user_id: uuid.UUID, me: Me = ADMIN) -> None:
-    """Management only, never an admin. Gone from every list and login, and the email is free again. The row and its name stay:
-    lost and found, reports and the audit log still say who did what."""
+    """Only someone who never did anything here (HAS_WORK), the same for every role; never yourself, so never the last admin.
+    Gone from every list and login, and the email is free again. The row stays: the audit log still says who was deleted."""
+    if user_id == me.user_id:
+        raise fail(409, "NOT_YOURSELF", "You cannot delete your own account.")
     with hotel_tx(me.hotel_id) as c:
-        u = c.execute(text("SELECT u.display_name, r.name AS role FROM users u JOIN roles r ON r.id = u.role_id WHERE u.hotel_id = :h "
-                           f"AND u.id = :u AND r.name = ANY(:roles) AND NOT {DELETED} FOR UPDATE OF u"),
-                      {"h": me.hotel_id, "u": user_id, "roles": [r for r in WEB_ROLES if r != "admin"]}).first()  # fmt: skip
+        lock_users(c, me)
+        u = c.execute(text(f"SELECT u.display_name, r.name AS role, {HAS_WORK} AS has_work FROM users u JOIN roles r ON r.id = u.role_id "
+                           f"WHERE u.hotel_id = :h AND u.id = :u AND NOT {DELETED} FOR UPDATE OF u"), {"h": me.hotel_id, "u": user_id}).first()  # fmt: skip
         if u is None:
             raise fail(404, "NOT_FOUND", "User not found.")
+        if u.has_work:
+            raise fail(409, "HAS_WORK", "This user has work history. Turn them off instead.")
         c.execute(text("UPDATE users SET email = NULL, password_hash = NULL, pin_hash = NULL, is_active = false, "
                        "session_version = session_version + 1, updated_at = now(), updated_by = :by WHERE hotel_id = :h AND id = :u"),
                   {"h": me.hotel_id, "u": user_id, "by": str(me.user_id)})  # fmt: skip

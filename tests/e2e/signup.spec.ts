@@ -32,12 +32,13 @@ test('management signs up, the admin approves, then they log in and change their
 
   await logIn(page, 'Admin A')
   await page.getByRole('navigation', { name: 'Setup parts' }).getByRole('button', { name: 'Users' }).click()
+  await page.getByRole('button', { name: /^Unapproved [1-9]/ }).click()
   await expect(page.getByLabel(`Role of ${name}`).locator('option', { hasText: 'Admin' })).toHaveCount(0) // one admin per hotel
   await page.getByLabel(`Role of ${name}`).selectOption('front_desk')
   await noSeriousAxe(page)
   await page.screenshot({ path: info.outputPath('approve.png'), fullPage: true })
   await page.getByRole('button', { name: `Approve ${name}` }).click()
-  await expect(page.getByText(`${name} can log in now.`)).toBeVisible()
+  await expect(page.getByRole('status').filter({ hasText: `${name} approved. They can log in now.` })).toBeVisible()
   await expect(page.getByRole('button', { name: `Approve ${name}` })).toHaveCount(0)
   await logOut(page)
 
