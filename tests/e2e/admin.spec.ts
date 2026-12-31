@@ -55,7 +55,10 @@ test('admin sets up the hotel, users, rooms, and sees rules and checklist', asyn
   const addUser = page.getByRole('main').getByRole('button', { name: 'Add user' }).first()
   await addUser.click()
   await expect(popup.getByLabel('Name', { exact: true })).toBeFocused()
-  await expect(popup.getByLabel('Role').locator('option')).toHaveText(['Cleaner', 'Maintenance', 'Manager', 'Supervisor', 'Front desk']) // one admin per hotel
+  await expect(popup.getByLabel('Role').locator('option')).toHaveText(['Select role', 'Cleaner', 'Maintenance', 'Manager', 'Supervisor', 'Front desk']) // one admin per hotel
+  await popup.getByLabel('Name', { exact: true }).fill(helper)
+  await popup.getByRole('button', { name: 'Add user' }).click()
+  expect(await popup.getByLabel('Role').evaluate((e: HTMLSelectElement) => e.value === '' && e.validity.valueMissing)).toBe(true) // nothing is chosen for you
   await popup.getByLabel('Name', { exact: true }).fill(helper)
   await popup.getByLabel('Role').selectOption('maintenance')
   await expect(popup.getByText('No email needed.', { exact: false })).toBeVisible()
@@ -137,7 +140,7 @@ test('admin sets up the hotel, users, rooms, and sees rules and checklist', asyn
   await roomBox.getByLabel('Floor').fill('9')
   await roomBox.getByLabel('Room type').selectOption('standard')
   await roomBox.getByRole('button', { name: 'Add room' }).click()
-  await expect(said(page)).toContainText(`✓ Room ${number} saved.`)
+  await expect(said(page)).toContainText(`✓ Room ${number} added`)
   const room = page.getByRole('listitem').filter({ has: page.getByText(`Room ${number}`, { exact: true }) })
   await expect(room).toContainText('Standard Room · Vacant')
   await expect(room).toContainText('Dirty')

@@ -309,17 +309,19 @@ IN_USE = (f"{GUEST_IN} AS guest, (SELECT count(*) FROM website_requests w WHERE 
 @router.get("/rooms")
 def rooms(me: Me = ADMIN) -> list[dict]:
     """Every room, also turned off. task_status and to_inspect are for the same status words as the Room board (api/tasks.py).
-    problem, since, more: the oldest open repair that closes the room, its day, and how many more there are."""
+    problem, since, waiting, more: why a room is closed. The oldest open repair that closes it, then one that is fixed but not checked yet
+    (somebody closed the room by hand as well), then a repair that does not close a room by itself; more = others of the same kind."""
     with hotel_tx(me.hotel_id) as c:
         return [dict(r) for r in c.execute(text(
             f"SELECT r.id, r.number, r.floor, r.room_type, r.turned_off, {OCCUPANCY} AS occupancy, {STATUS} AS condition, "
             f"CASE WHEN NOT {STAY_DONE} THEN t.status END AS task_status, coalesce({TO_INSPECT}, false) AS to_inspect, "
-            f"{IN_USE}, room_has_history(r.id) AS history, p.item AS problem, p.since, coalesce(p.n - 1, 0) AS more "
+            f"{IN_USE}, room_has_history(r.id) AS history, p.item AS problem, p.since, coalesce(p.waiting, false) AS waiting, coalesce(p.n - 1, 0) AS more "
             "FROM rooms r JOIN hotels h ON h.id = r.hotel_id LEFT JOIN LATERAL (SELECT * FROM tasks t WHERE t.hotel_id = r.hotel_id AND t.room_id = r.id "
             "ORDER BY t.id DESC LIMIT 1) t ON true "
-            "LEFT JOIN LATERAL (SELECT p.item, to_char(p.created_at AT TIME ZONE h.time_zone, 'FMDD Mon') AS since, count(*) OVER () AS n "
-            "FROM repairs p WHERE p.hotel_id = r.hotel_id AND p.room_id = r.id AND p.blocks_room AND p.fixed_at IS NULL "
-            "ORDER BY p.created_at, p.id LIMIT 1) p ON true WHERE r.hotel_id = :h "
+            "LEFT JOIN LATERAL (SELECT p.item, to_char(p.created_at AT TIME ZONE h.time_zone, 'FMDD Mon') AS since, p.fixed_at IS NOT NULL AS waiting, "
+            "count(*) OVER (PARTITION BY p.blocks_room) AS n "
+            "FROM repairs p WHERE p.hotel_id = r.hotel_id AND p.room_id = r.id AND p.checked_at IS NULL "
+            "ORDER BY p.blocks_room DESC, p.fixed_at IS NOT NULL, p.created_at, p.id LIMIT 1) p ON true WHERE r.hotel_id = :h "
             "ORDER BY r.floor, length(r.number), r.number"), {"h": me.hotel_id}).mappings()]  # fmt: skip
 
 

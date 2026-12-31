@@ -241,20 +241,47 @@ export function Done({ text }: { text: string }) {
   )
 }
 
-/** The result of an action, at the bottom of the screen: also seen far down a long page. The boxes are always there, so screen readers read a new text. */
-export function Toast({ msg, err, onClose }: { msg: string; err: string; onClose: () => void }) {
+let hideOld = () => {} // the success message now on the screen, if any: a new one, or a new action, takes it away
+/** The result of an action, top right, over the page: also seen far down a long page, for every staff page.
+ *  Success goes away after 5 seconds, not while the mouse or the keyboard focus is on it. An error stays until it is closed or the next action.
+ *  The boxes are always there, so screen readers read a new text. */
+export function Toast({ msg, err = '', onClose }: { msg: string; err?: string; onClose?: () => void }) {
   const { t } = useTranslation()
-  const line = (text: string, cls: string) => text && (
-    <p key={text} className={`pointer-events-auto flex animate-pop items-center gap-3 rounded-xl border-l-4 py-2 pr-2 pl-4 font-semibold shadow-xl ${cls}`}>
+  const [shown, setShown] = useState('')
+  const [mouse, setMouse] = useState(false)
+  const [focus, setFocus] = useState(false)
+  useEffect(() => {
+    setShown(msg)
+    setMouse(false)
+    setFocus(false)
+    if (!msg) return
+    hideOld()
+    const hide = hideOld = () => setShown('')
+    return () => { if (hideOld === hide) hideOld = () => {} }
+  }, [msg])
+  useEffect(() => {
+    if (!shown || mouse || focus) return
+    const id = setTimeout(() => setShown(''), 5000)
+    return () => clearTimeout(id)
+  }, [shown, mouse, focus])
+  // ISS-045: when the pressed button (or this box's X) is gone, the keyboard goes on from the page's title, not from the top.
+  useEffect(() => {
+    if (!msg || document.activeElement !== document.body) return
+    const title = document.querySelector<HTMLElement>('main h2, main h1')
+    if (title) { title.tabIndex = -1; title.focus({ preventScroll: true }) }
+  }, [msg, shown])
+  const line = (text: string, cls: string, close: () => void) => text && (
+    <p key={text} className={`pointer-events-auto flex animate-pop items-center gap-3 rounded-xl border-l-4 py-1 pr-1 pl-4 font-semibold shadow-xl ${cls}`}>
       <span className="wrap-anywhere">{text}</span>
-      <button className="grid size-11 shrink-0 cursor-pointer place-items-center rounded-lg text-2xl hover:bg-black/5" aria-label={t('close')} onClick={onClose}><span aria-hidden>×</span></button>
+      <button className="grid size-11 shrink-0 cursor-pointer place-items-center rounded-lg text-2xl before:content-['×'] hover:bg-black/5" aria-label={t('close')} onClick={close} />
     </p>
   )
   // into <body>: main is animated, and "fixed" does not work inside it
   return createPortal(
-    <div className="pointer-events-none fixed inset-x-0 bottom-0 z-30 flex flex-col items-center gap-2 p-4">
-      <div role="status">{line(msg && `✓ ${msg}`, 'border-emerald-600 bg-emerald-50 text-emerald-900')}</div>
-      <div role="alert">{line(err && `⚠ ${t(err)}`, 'border-red-600 bg-red-50 text-red-800')}</div>
+    <div className="pointer-events-none fixed top-14 right-0 z-30 flex max-w-md flex-col items-end gap-2 p-3 print:hidden"
+         onMouseEnter={() => setMouse(true)} onMouseLeave={() => setMouse(false)} onFocus={() => setFocus(true)} onBlur={() => setFocus(false)}>
+      <div role="status">{line(shown && `✓ ${shown}`, 'border-emerald-600 bg-emerald-50 text-emerald-900', () => setShown(''))}</div>
+      <div role="alert">{line(err && `⚠ ${t(err)}`, 'border-red-600 bg-red-50 text-red-800', () => onClose?.())}</div>
     </div>, document.body)
 }
 
@@ -339,6 +366,7 @@ export function useAction() {
     setBusy(true)
     setErr('')
     setMsg('')
+    hideOld()
     try {
       setMsg(await fn())
       return true

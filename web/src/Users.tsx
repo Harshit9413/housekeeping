@@ -44,7 +44,7 @@ export default function Users({ toProfile }: { toProfile: () => void }) {
   const [q, setQ] = useState('')
   const [page, setPage] = useState(1)
   const [popup, setPopup] = useState<{ kind: 'add' } | { kind: 'edit' | 'delete'; u: User } | null>(null)
-  const [newRole, setNewRole] = useState('staff') // in the Add user form
+  const [newRole, setNewRole] = useState('') // in the Add user form; empty = not selected yet
   // The new login secret: shown once, only in this box, never saved in the browser.
   const [secret, setSecret] = useState<{ who: string; login: string; secret: string } | null>(null)
   const title = useRef<HTMLHeadingElement>(null)
@@ -118,7 +118,7 @@ export default function Users({ toProfile }: { toProfile: () => void }) {
     <section className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h2 ref={title} tabIndex={-1} className="heading text-2xl font-extrabold">{t('admin.users.title')}</h2>
-        <button className="btn btn-primary" onClick={() => { setNewRole('staff'); open({ kind: 'add' }) }}>{t('admin.users.addButton')}</button>
+        <button className="btn btn-primary" onClick={() => { setNewRole(''); open({ kind: 'add' }) }}>{t('admin.users.addButton')}</button>
       </div>
       <div role="group" aria-label={t('admin.users.tabs')} className="flex flex-wrap gap-2">
         {([['approved', false], ['unapproved', true]] as const).map(([key, on]) => (
@@ -193,13 +193,14 @@ export default function Users({ toProfile }: { toProfile: () => void }) {
             <label className="block">{t('admin.users.name')}
               <input className="field" name="name" required maxLength={80} placeholder={t('ph.name')} /></label>
             <label className="block">{t('admin.users.role')}
-              <select className="field" value={newRole} onChange={(e) => setNewRole(e.target.value)}>
+              <select className="field" required value={newRole} onChange={(e) => setNewRole(e.target.value)}>
+                <option value="" disabled>{t('admin.users.selectRole')}</option>
                 {[...PHONE, ...NEW_WEB].map((r) => <option key={r} value={r}>{t(`roles.${r}`)}</option>)}
               </select></label>
-            {PHONE.includes(newRole)
+            {newRole && (PHONE.includes(newRole)
               ? <p className="text-stone-700">{t('admin.users.phoneNote')}</p>
               : <label className="block">{t('login.email')}
-                  <input className="field" name="email" type="email" required placeholder={t('ph.email')} /></label>}
+                  <input className="field" name="email" type="email" required placeholder={t('ph.email')} /></label>)}
             <Alert text={a.err} />
             <div className="flex flex-wrap gap-2">
               <button className="btn btn-primary" aria-disabled={a.busy}>{t('admin.users.addButton')}</button>

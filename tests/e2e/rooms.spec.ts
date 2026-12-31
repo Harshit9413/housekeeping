@@ -2,6 +2,7 @@ import { expect, test, type Page, type TestInfo } from '@playwright/test'
 import { logIn, noSeriousAxe } from './helpers'
 
 // Bugs 55 to 63, Admin > Rooms, on the real app. Each screen size uses its own room numbers and deletes the rooms it made.
+test.describe.configure({ timeout: 90_000 }) // long tests: several pages, and messages watched for 5 seconds and more
 const said = (page: Page) => page.getByRole('status').filter({ hasText: /\S/ })
 const card = (page: Page, number: string) => page.locator(`[data-room="${number}"]`)
 const popup = (page: Page) => page.getByRole('dialog').or(page.getByRole('alertdialog')) // a form, or a question
@@ -79,17 +80,38 @@ test('add: nothing is chosen for you, a wrong floor is asked about, and an unuse
   await form.getByRole('button', { name: 'Add room' }).click()
   await expect(form.getByRole('alert')).toContainText(`Room ${odd} is usually on Floor 7. Save on Floor 0?`)
   await expect(card(page, odd)).toHaveCount(0) // not saved yet
+  await form.getByRole('button', { name: 'Change', exact: true }).click()
+  await expect(form.getByRole('alert')).toHaveCount(0)
+  await form.getByRole('button', { name: 'Add room' }).click()
   await shot(page, info, 'floor-question')
-  await form.getByRole('button', { name: 'Save on Floor 0' }).click()
-  await expect(said(page)).toContainText(`✓ Room ${odd} saved.`)
+  await form.getByRole('button', { name: 'Save anyway' }).click()
+  await expect(said(page)).toContainText(`✓ Room ${odd} added`)
   await expect(page.getByRole('heading', { name: 'Ground floor' })).toBeVisible()
   await add(page, big, '10') // fits: no question
-  await expect(said(page)).toContainText(`✓ Room ${big} saved.`)
+  await expect(said(page)).toContainText(`✓ Room ${big} added`)
 
   await card(page, odd).getByRole('button', { name: `Edit room ${odd}` }).click()
   await expect(form.getByLabel('Room number')).toHaveValue(odd)
   await expect(form.getByText('A new room starts', { exact: false })).toHaveCount(0)
   await expect(form.getByRole('button', { name: 'Update room' })).toBeVisible()
+  await form.getByRole('button', { name: 'Update room' }).click() // still on the odd floor: asks again
+  await form.getByRole('button', { name: 'Save anyway' }).click()
+  // The message: top right, also far down the page, read by screen readers, with an X, gone after 5 seconds
+  const message = said(page).filter({ hasText: `✓ Room ${odd} updated` })
+  await page.evaluate(() => scrollTo(0, document.body.scrollHeight))
+  await expect(message).toBeInViewport()
+  const at = (await message.boundingBox())!
+  expect(at.y).toBeLessThan(120)
+  expect(at.x + at.width).toBeGreaterThan(page.viewportSize()!.width - 30)
+  await shot(page, info, 'message')
+  await page.mouse.move(1, 400)
+  await expect(message).toHaveCount(0, { timeout: 7_000 })
+  await card(page, big).getByRole('button', { name: `Edit room ${big}` }).click()
+  await form.getByRole('button', { name: 'Update room' }).click() // 1001 on Floor 10: no question
+  await expect(said(page)).toContainText(`✓ Room ${big} updated`)
+  await said(page).getByRole('button', { name: 'Close' }).click()
+  await expect(said(page)).toHaveCount(0)
+  await card(page, odd).getByRole('button', { name: `Edit room ${odd}` }).click()
   await page.keyboard.press('Escape')
   await expect(form).toHaveCount(0)
   await expect(card(page, odd).getByRole('button', { name: `Edit room ${odd}` })).toBeFocused()
@@ -100,11 +122,31 @@ test('add: nothing is chosen for you, a wrong floor is asked about, and an unuse
   await remove(page, big)
 })
 
+test('why a room is out of service: open, waiting for the check, or not recorded', async ({ page }, info) => {
+  await logIn(page, 'Admin A')
+  await page.route('**/api/v1/admin/rooms', async (q) => { // the server's part is in tests/test_admin_rooms.py
+    const res = await q.fetch()
+    const list = await res.json()
+    const out = { condition: 'out_of_service', since: '24 Dec', waiting: false, more: 0 }
+    Object.assign(list[0], out, { problem: 'light', waiting: true })
+    Object.assign(list[1], out, { problem: 'broken_furniture', more: 1 })
+    Object.assign(list[2], out, { problem: null, since: null })
+    return q.fulfill({ json: list })
+  })
+  await page.goto('/admin/rooms')
+  const cards = page.locator('[data-room]')
+  await expect(cards.nth(0)).toContainText('Out of service: Light not working, since 24 Dec, waiting for check')
+  await expect(cards.nth(1)).toContainText('Out of service: Broken furniture, since 24 Dec +1 more')
+  await expect(cards.nth(2)).toContainText('Out of service: Reason not recorded')
+  await cards.nth(0).scrollIntoViewIfNeeded()
+  await shot(page, info, 'reasons')
+})
+
 test('turn off hides a room from the website and the staff; a room in use says why not', async ({ page, browser }, info) => {
   const number = info.project.name === 'desktop' ? '1101' : '1102'
   await open(page)
   await add(page, number, '11')
-  await expect(said(page)).toContainText(`✓ Room ${number} saved.`)
+  await expect(said(page)).toContainText(`✓ Room ${number} added`)
   const sup = await (await browser.newContext()).newPage()
   await logIn(sup, 'Supervisor A')
   await sup.goto('/supervisor/board')
@@ -120,6 +162,15 @@ test('turn off hides a room from the website and the staff; a room in use says w
     await expect(sup.locator('.skeleton')).toHaveCount(0)
     await expect(sup.getByText(new RegExp(`\\b${number}\\b`))).toHaveCount(0)
   }
+  // An error stays until it is closed
+  await page.route('**/switch', (q) => q.fulfill({ status: 409, json: { code: 'TRY_AGAIN' } }), { times: 1 })
+  await card(page, number).getByRole('button', { name: `Turn on room ${number}` }).click()
+  const error = page.getByRole('alert').filter({ hasText: '⚠' })
+  await expect(error).toBeVisible()
+  await page.waitForTimeout(6_000)
+  await expect(error).toBeVisible()
+  await error.getByRole('button', { name: 'Close' }).click()
+  await expect(error).toHaveCount(0)
   await card(page, number).getByRole('button', { name: `Turn on room ${number}` }).click()
   await expect(said(page)).toContainText(`✓ Room ${number} is on again.`)
   await sup.goto('/supervisor/board')

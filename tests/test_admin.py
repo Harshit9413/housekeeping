@@ -182,6 +182,25 @@ def test_two_admins_at_the_same_moment_leave_one(hotel, path, body):  # noqa: F8
                               "AND u.is_active"), {"h": hotel["id"]}).scalar() == 1  # fmt: skip
 
 
+def test_two_admins_at_once_cannot_change_each_others_role(hotel):  # noqa: F811
+    with owner().begin() as c:
+        c.execute(text("UPDATE users SET role_id = (SELECT id FROM roles WHERE hotel_id = :h AND name = 'admin') WHERE id = :u"),
+                  {"h": hotel["id"], "u": hotel["manager"]})  # fmt: skip
+    said, gate = [], threading.Barrier(2)
+
+    def ask(cl, other):
+        gate.wait()
+        said.append(cl.post(f"{A}/users/{other}", json={"role": "supervisor"}).json()["code"])
+
+    both = [threading.Thread(target=ask, args=(login(hotel[a]), hotel[b])) for a, b in (("admin", "manager"), ("manager", "admin"))]
+    for t in both:
+        t.start()
+    for t in both:
+        t.join()
+    assert said == ["ADMIN_ROLE", "ADMIN_ROLE"]
+    assert [x["role"] for x in login(hotel["admin"]).get(f"{A}/users").json()].count("admin") == 2
+
+
 def test_someone_with_work_cannot_be_deleted(h):  # noqa: F811
     ad = login(h["admin"])
     gone = lambda who: ad.post(f"{A}/users/{who}/delete", json={})  # noqa: E731

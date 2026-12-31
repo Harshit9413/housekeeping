@@ -5,7 +5,7 @@ import { Alert, Popup, Skeleton, stage, STAGE_BG, STAGE_ICON, Toast, useAction, 
 
 type Room = {
   id: string; number: string; floor: number; room_type: string; turned_off: boolean; occupancy: string; condition: string; task_status: string | null; to_inspect: boolean
-  guest: boolean; booked: number; expected: boolean; history: boolean; problem: string | null; since: string | null; more: number
+  guest: boolean; booked: number; expected: boolean; history: boolean; problem: string | null; since: string | null; waiting: boolean; more: number
 }
 type Open = { kind: 'add' } | { kind: 'edit' | 'off' | 'delete'; room: Room }
 
@@ -45,7 +45,7 @@ function RoomForm({ room, busy, err, save, cancel, clear }: { room?: Room; busy:
           <p>{t('admin.rooms.mismatch', { number: r.number, usual: usualFloor(r.number), floor: Number(r.floor) })}</p>
           <div className="flex flex-wrap gap-2">
             <button type="button" className="btn btn-ghost btn-sm" onClick={() => setAsk(false)}>{t('admin.rooms.change')}</button>
-            <button type="button" className="btn btn-primary btn-sm" aria-disabled={busy} onClick={send}>{t('admin.rooms.saveFloor', { floor: Number(r.floor) })}</button>
+            <button type="button" className="btn btn-primary btn-sm" aria-disabled={busy} onClick={send}>{t('admin.rooms.saveAnyway')}</button>
           </div>
         </div>
       )}
@@ -103,7 +103,7 @@ export default function RoomsPart() {
         <p>{t(`hotel.${r.room_type}`, { defaultValue: r.room_type })} · {t(`occupancy.${r.occupancy}`)}</p>
         {closed && (
           <p className="text-sm font-semibold text-stone-800">
-            {r.problem ? t('admin.rooms.problem', { status: word, problem: t(`repairs.items.${r.problem}`), since: r.since }) : t('admin.rooms.noReason', { status: word })}
+            {r.problem ? t('admin.rooms.problem', { status: word, problem: t(`repairs.items.${r.problem}`), since: r.since }) + (r.waiting ? t('admin.rooms.waiting') : '') : t('admin.rooms.noReason', { status: word })}
             {r.more > 0 && ` ${t('admin.rooms.more', { n: r.more })}`}
           </p>
         )}
@@ -157,7 +157,7 @@ export default function RoomsPart() {
       {open && (open.kind === 'add' || open.kind === 'edit') && (
         <Popup key={open.kind} title={picked ? t('admin.rooms.edit', { number: picked.number }) : t('admin.rooms.addTitle')} onClose={close}>
           <RoomForm room={open.kind === 'edit' ? open.room : undefined} busy={a.busy} err={a.err} cancel={close} clear={a.clear}
-                    save={(r) => run(() => api(open.kind === 'edit' ? `/admin/rooms/${open.room.id}` : '/admin/rooms', r), t('admin.rooms.saved', { number: r.number }))} />
+                    save={(r) => run(() => api(open.kind === 'edit' ? `/admin/rooms/${open.room.id}` : '/admin/rooms', r), t(open.kind === 'edit' ? 'admin.rooms.updated' : 'admin.rooms.added', { number: r.number }))} />
         </Popup>
       )}
       {picked && open?.kind === 'off' && (
