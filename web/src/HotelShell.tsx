@@ -125,6 +125,24 @@ export const getQuote = (q: { arrive: string; leave: string; rooms: string }) =>
 export const money = (n: number, currency: string) => new Intl.NumberFormat('en', { style: 'currency', currency, maximumFractionDigits: 0 }).format(n)
 export const longDay = (d: string) => new Date(`${d}T12:00`).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' })
 
+type HotelInfo = { name: string; phone: string | null; address: string | null; email: string | null; check_in: string | null; check_out: string | null }
+/** The hotel's name and contact details, as the admin saved them; the emails use the same. */
+export const useHotel = () => useLoad<HotelInfo>('/website/hotel', 600_000).data
+
+/** Phone, email, address and times. What the hotel has not filled in is left out. */
+export function ContactLines() {
+  const { t } = useTranslation()
+  const h = useHotel()
+  const lines = h && ([
+    ['address', h.address],
+    ['phone', h.phone && <a href={`tel:${h.phone.replace(/[^+\d]/g, '')}`}>{h.phone}</a>],
+    ['email', h.email && <a href={`mailto:${h.email}`}>{h.email}</a>],
+    ['checkIn', h.check_in],
+    ['checkOut', h.check_out],
+  ] as const).filter(([, v]) => v)
+  return lines?.length ? <dl className={s.lines}>{lines.map(([k, v]) => <div key={k}><dt>{t(`hotel.info.${k}`)}</dt><dd>{v}</dd></div>)}</dl> : null
+}
+
 export function PerNight({ room, prices }: { room: 'standard' | 'regular' | 'deluxe'; prices: Prices | null }) {
   const { t } = useTranslation()
   return prices && <p className={s.price}>{t('hotel.price.night', { price: money(prices[room], prices.currency) })}</p>
@@ -170,7 +188,7 @@ export function RequestForm({ ask, label, onSent, onState }: { ask: Ask; label?:
   const [got, setGot] = useState<{ key: string; quote: Quote } | null>(null)
   const [failed, setFailed] = useState('') // the key whose price could not be loaded
   const [again, setAgain] = useState(0)
-  const [token, setToken] = useState<string | null>(null)
+  const [mine, setMine] = useState<{ token: string; can_cancel: boolean } | null>(null)
   const [vague, setVague] = useState('') // the text key of what is missing in the message
   const box = useRef<HTMLTextAreaElement>(null)
   const vagueId = useId()
@@ -208,24 +226,24 @@ export function RequestForm({ ask, label, onSent, onState }: { ask: Ask; label?:
     value: f[k], onChange: (e: { target: { value: string } }) => { setF(change(f, k, e.target.value, picked)); act.clear(); setVague(''); setBadName('') },
   })
   const send = (another = false) => act.run(async () => {
-    const r = await api<{ rooms: string[]; mail: boolean; total: number | null; currency: string | null; token: string | null }>('/website/requests', ask.kind === 'message' ? f : {
+    const r = await api<{ rooms: string[]; mail: boolean; total: number | null; currency: string | null; token: string | null; booking_number: string | null; can_cancel: boolean }>('/website/requests', ask.kind === 'message' ? f : {
       ...f, room_type: f.room_type || null, rooms: +f.rooms, adults: +f.adults, children: +f.children, extras: chosen, another,
       shown_total: total, shown_currency: total === null ? null : quote!.currency,
     }).catch((e) => {
       if (e.code === 'PRICE_CHANGED') setAgain(again + 1)
       throw e
     })
-    setToken(r.token)
+    setMine(r.token ? { token: r.token, can_cancel: r.can_cancel } : null)
     onSent?.(ask.kind === 'message' ? 'message' : r.rooms.length ? 'booked' : 'noRoom')
     if (ask.kind === 'message') return t('hotel.ask.sent')
-    if (!r.rooms.length) return t('hotel.ask.noRoom')
-    return t('hotel.ask.booked', { count: r.rooms.length, rooms: r.rooms.join(', ') }) + ` ${t('hotel.ask.total', { price: money(r.total!, r.currency!) })}` + (r.mail ? ` ${t('hotel.ask.mail')}` : '')
+    if (!r.rooms.length) return t('hotel.ask.noRoom') + (r.booking_number ? ` ${t('hotel.ask.requestNumber', { number: r.booking_number })}` : '')
+    return t('hotel.ask.booked', { count: r.rooms.length, rooms: r.rooms.join(', ') }) + (r.booking_number ? ` ${t('hotel.ask.number', { number: r.booking_number })}` : '') + ` ${t('hotel.ask.total', { price: money(r.total!, r.currency!) })}` + (r.mail ? ` ${t('hotel.ask.mail')}` : '')
   })
 
   if (act.msg) return (
     <>
       <p role="status" tabIndex={-1} className={s.sent} ref={focus}>{act.msg}</p>
-      {token && <a className={s.mine} href={`/hotel/booking/#${token}`}>{t('hotel.mine.open')}</a>}
+      {mine && <a className={s.mine} href={`/hotel/booking/#${mine.token}`}>{t(mine.can_cancel ? 'hotel.mine.open' : 'hotel.mine.see')}</a>}
     </>
   )
   const submit = () => {
@@ -334,6 +352,14 @@ export default function HotelShell({ here, photo, title, text, action, children 
   action?: ReactNode; children: (ask: (a: Ask) => void) => ReactNode
 }) {
   const { t } = useTranslation()
+  const hotel = useHotel()?.name
+  // The page's own title comes from page.tsx; the hotel's name is known only now.
+  useEffect(() => {
+    if (!hotel) return
+    const own = document.title
+    document.title = here === 'home' ? hotel : `${own} | ${hotel}`
+    return () => { document.title = own }
+  }, [hotel, here])
   const page = useRef<HTMLDivElement>(null)
   const dialog = useRef<HTMLDialogElement>(null)
   const sure = useRef<HTMLDialogElement>(null)
@@ -376,7 +402,7 @@ export default function HotelShell({ here, photo, title, text, action, children 
       <header className={here === 'home' ? s.hero : `${s.hero} ${here ? s.short : s.alone}`}>
         <div className={s.heroPhoto}><img src={`/hotel/${photo}.jpg`} alt="" fetchPriority="high" /></div>
         <div className={s.bar}>
-          <a className={s.logo} href={PAGES.home}>{t('hotel.name')}</a>
+          <a className={s.logo} href={PAGES.home}>{hotel ?? t('hotel.home')}</a>
           <nav aria-label={t('hotel.menu')}>
             {Object.entries(PAGES).map(([k, href]) => (
               <a key={k} href={href} aria-current={k === here ? 'page' : undefined}>{t(`hotel.${k}`)}</a>
@@ -392,7 +418,7 @@ export default function HotelShell({ here, photo, title, text, action, children 
 
       <main onClickCapture={(e) => { opener.current = (e.target as Element).closest('button') }}>{children(setAsk)}</main>
 
-      <footer className={s.foot}>{t('hotel.foot')}</footer>
+      <footer className={s.foot}><ContactLines /><p>{hotel && `${hotel}. `}{t('hotel.foot')}</p></footer>
 
       <dialog ref={dialog} className={s.dialog} aria-labelledby="ask-title" onClose={closed} {...wayOut(close)}>
         {ask && (

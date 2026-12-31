@@ -5,10 +5,10 @@ import { api } from './api'
 import { EXTRAS, money } from './HotelShell'
 import { Alert, Done, Empty, Hero, Skeleton, useAction, useLoad } from './ui'
 
-type Request = { id: string; name: string; email: string } & (
+type Request = { id: string; name: string; email: string; mail: 'sent' | 'failed' | 'guest_only' | 'hotel_only' | null } & (
   | { kind: 'message'; message: string; topic: 'table' | 'spa' | null }
   | { kind: 'room'; room_type: string | null; arrive: string; leave: string; rooms: number; adults: number; children: number
-      room_numbers: string[] | null; mail: 'sent' | 'failed' | null
+      room_numbers: string[] | null; booking_number: string | null
       extras: (typeof EXTRAS)[number][] | null; total: number | null; currency: string | null; cancelled_at: string | null
       checked_in_at: string | null; due_in: boolean; not_ready: string[] | null }
 )
@@ -21,6 +21,7 @@ function Stay({ r }: { r: Extract<Request, { kind: 'room' }> }) {
   const old = t('websiteRequests.notRecorded')
   return (
     <>
+      {r.booking_number && <p>{t('websiteRequests.number', { number: r.booking_number })}</p>}
       <p className="font-bold">{t('websiteRequests.room', { room: r.room_type ? t(`hotel.${r.room_type}`) : t('websiteRequests.any') })}</p>
       <p>{t('websiteRequests.dates', { arrive: date(r.arrive), leave: date(r.leave) })}</p>
       <p>{t('websiteRequests.counts', r)}</p>
@@ -82,6 +83,7 @@ export function WebsiteRequests() {
               <>
                 <p className="font-bold">{t(`websiteRequests.${r.topic ?? 'message'}`)}</p>
                 <p className="whitespace-pre-wrap">{r.message}</p>
+                <p>{t(`websiteRequests.message_${r.mail ?? 'none'}`)}</p>
               </>
             ) : <Stay r={r} />}
             <a href={`mailto:${r.email}`} className="flex min-h-12 items-center break-all underline">{r.email}</a>

@@ -13,6 +13,7 @@ from sqlalchemy import text
 from sqlalchemy.exc import IntegrityError
 
 from api import auth, website
+from api.mails import letter
 from db.models import REPAIR_ITEMS
 from tests.conftest import owner
 from tests.test_auth import add, client, email, hotel, login  # noqa: F401 (fixture)
@@ -198,7 +199,7 @@ def test_no_login_mode_uses_the_open_hotel(h, monkeypatch):  # noqa: F811
 
 @pytest.mark.parametrize("cols", [
     {"kind": "message"}, {"kind": "room", "message": "Do you have parking?"}, {"kind": "message", "message": "Do you have parking?", "rooms": 1},
-    {"kind": "message", "message": "Do you have parking?", "status": "done"}, {"kind": "message", "message": "Do you have parking?", "mail": "sent"},
+    {"kind": "message", "message": "Do you have parking?", "status": "done"}, {"kind": "message", "message": "Do you have parking?", "booking_no": 1001},
     {"kind": "message", "message": "Do you have parking?", "topic": "castle"},
     {"kind": "room", "arrive": DAY, "leave": DAY + timedelta(days=1), "rooms": 1, "adults": 1, "children": 0, "topic": "spa"},
     {"kind": "room", "arrive": DAY, "leave": DAY, "rooms": 1, "adults": 1, "children": 0},
@@ -325,19 +326,134 @@ def outbox(monkeypatch):
     return FakeSMTP.out
 
 
+def plain(mail):
+    return mail.get_body(("plain",)).get_content()
+
+
+def page(mail):
+    return mail.get_body(("html",)).get_content()
+
+
 def test_booking_mail(site, outbox):
     rooms_of(site, ("901", {}))
     r = client().post(URL, json=ROOM | {"extras": ["pickup"]}).json()
     assert (r["rooms"], r["mail"]) == (["901"], True)
     assert client().post(URL, json=ROOM | {"another": True, "name": "Win at evil.com"}).json()["rooms"] == []
-    assert client().post(URL, json=MESSAGE).json() == {"rooms": [], "mail": False, "total": None, "currency": None, "token": None}  # no mail for a message
     (booked, to), (none, _) = outbox
-    assert to == [GUEST["email"]] and "Dear Fake Guest," in booked.get_content() and "room 901" in booked.get_content()
-    assert f"http://localhost:5173/hotel/booking/#{r['token']}" in booked.get_content()
-    assert "INR 25,500 (sample price" in booked.get_content() and "airport pickup" in booked.get_content()
-    assert f"Free cancellation until {DAY - timedelta(days=2):%d %B %Y}" in booked.get_content()
-    assert "No room is booked yet" in none.get_content() and "evil" not in none.as_string()
-    assert [r["mail"] for r in login(site["front_desk"]).get(URL).json()] == ["sent", "sent", None]
+    assert to == [GUEST["email"]] and "Dear Fake Guest," in plain(booked) and "Room number: 901" in plain(booked)
+    for body in (plain(booked), page(booked)):
+        assert f"http://localhost:5173/hotel/booking/#{r['token']}" in body and "See or cancel your booking" in body
+        for part in ("BK-1001", "INR 25,500 (sample price", "INR 12,000", "Airport pickup (requested)", "INR 1,500", f"Free cancellation until {website.day(DAY - timedelta(days=2))}."):
+            assert part in body
+        for empty in ("None", "Phone", "Address", "from 1", "by 1"):  # nothing is filled in, so no line
+            assert empty not in body
+    assert r["booking_number"] == "BK-1001" and r["can_cancel"] is True
+    assert "No room is booked yet" in plain(none) and "BK-1002" in plain(none) and "evil" not in none.as_string()
+    assert [r["mail"] for r in login(site["front_desk"]).get(URL).json()] == ["sent", "sent"]
+
+
+CONTACT = {"phone": "+91 141 555 0100", "address": "1 Test Road", "email": "desk@example.test", "check_in": "14:00", "check_out": "11:00",
+           "messages_to": "inbox@example.test"}  # fmt: skip
+
+
+def set_contact(site, **change):
+    ad = login(site["admin"])
+    return ad.post(f"{API}/admin/hotel", json=ad.get(f"{API}/admin/hotel").json() | CONTACT | change)
+
+
+def test_contact_details_come_from_one_setting(site):
+    empty = client().get(f"{API}/website/hotel").json()
+    assert empty == {"name": empty["name"]} | dict.fromkeys(["phone", "address", "email", "check_in", "check_out"])
+    for bad in ({"phone": "call me"}, {"email": "a@b.test,c@d.test"}, {"check_in": "25:00"}, {"address": "a\nb"}, {"messages_to": "x"}):
+        assert set_contact(site, **bad).status_code == 400
+    assert set_contact(site, name="Test Palace", address="  ").status_code == 200
+    seen = client().get(f"{API}/website/hotel").json()
+    assert seen == {k: v for k, v in CONTACT.items() if k != "messages_to"} | {"name": "Test Palace", "address": None}  # who gets the messages is not public
+    login(site["admin"]).post(ADMIN, json=PRICES)  # the other settings stay
+    assert client().get(f"{API}/website/hotel").json() == seen
+    with owner().begin() as c:
+        c.execute(text("UPDATE hotels SET settings = settings || '{\"contact\": {\"phone\": 5}}' WHERE id = :h"), {"h": site["id"]})
+    assert client().get(f"{API}/website/hotel").json()["phone"] is None  # damaged by hand: the site stays up
+
+
+@pytest.mark.parametrize("topic, what", [(None, "Message"), ("table", "Table booking request"), ("spa", "Spa booking request")])
+def test_a_message_sends_one_email_to_the_guest_and_one_to_the_hotel(site, outbox, topic, what):
+    set_contact(site, name="Test Palace")
+    words = "Friday 7 pm <b>four</b> people"
+    assert client().post(URL, json=MESSAGE | {"topic": topic, "message": words}).status_code == 200
+    (thanks, guest), (told, inbox) = outbox
+    assert (guest, inbox) == ([GUEST["email"]], ["inbox@example.test"])
+    assert thanks["From"].addresses[0].display_name == "Test Palace" and thanks["Reply-To"] == "desk@example.test" and told["Reply-To"] == GUEST["email"]
+    for body in (plain(thanks), page(thanks)):
+        assert "Thank you, we have received your message" in body and what in body and "Friday" not in body
+    assert words in plain(told) and "Friday 7 pm &lt;b&gt;four&lt;/b&gt; people" in page(told) and "<b>" not in page(told)
+    for part in (what, GUEST["name"], GUEST["email"], "Sent"):
+        assert part in plain(told) and part in page(told)
+    assert login(site["front_desk"]).get(URL).json()[0]["mail"] == "sent"
+
+
+def test_a_message_without_a_hotel_address_or_with_broken_mail_is_saved(site, outbox, monkeypatch, capfd):
+    assert client().post(URL, json=MESSAGE).status_code == 200  # no address is set
+    set_contact(site, messages_to=None)
+    assert client().post(URL, json=MESSAGE).status_code == 200
+    assert [to for _, to in outbox] == [[GUEST["email"]], [GUEST["email"]], ["desk@example.test"]]
+    monkeypatch.setattr(FakeSMTP, "broken", True)
+    assert client().post(URL, json=MESSAGE).status_code == 200
+    assert [r["mail"] for r in login(site["front_desk"]).get(URL).json()] == ["guest_only", "sent", "failed"]
+    out = "".join(capfd.readouterr())
+    assert "website_mail_failed" in out and not [w for w in (GUEST["email"], GUEST["name"], MESSAGE["message"]) if w in out]
+
+
+def test_one_person_sends_three_messages_an_hour(site):
+    assert [client().post(URL, json=MESSAGE | {"email": e}).status_code for e in (GUEST["email"], GUEST["email"].upper(), GUEST["email"])] == [200] * 3
+    r = client().post(URL, json=MESSAGE)
+    assert (r.status_code, r.json()["code"]) == (429, "TOO_MANY_MESSAGES")
+    assert client().post(URL, json=MESSAGE | {"email": "other@example.test"}).status_code == 200
+    assert client().post(URL, json=ROOM).status_code == 200  # a booking is no message
+
+
+def test_booking_mail_for_three_rooms_of_two_types(site, outbox):
+    rooms_of(site, ("901", {}))
+    login(site["admin"]).post(ADMIN, json=PRICES)
+    set_contact(site)
+    r = client().post(URL, json=ROOM | {"room_type": None, "rooms": 3, "adults": 4, "children": 1}).json()
+    login(site["admin"]).post(ADMIN, json=PRICES | {"standard": 999})
+    body = plain(outbox[0][0])
+    for part in ("Room type: Standard Room x 2\nSuite Deluxe x 1", f"Room number: {', '.join(r['rooms'])}", "Rooms: 3", "Adults: 4", "Children: 1", "Nights: 2",
+                 "Price per night: Standard Room: USD 100 per room\nSuite Deluxe: USD 300 per room", "Total: USD 1,000", ", from 14:00", ", by 11:00",
+                 "Address: 1 Test Road", "Phone: +91 141 555 0100", "Email: desk@example.test"):  # fmt: skip
+        assert part in body, body
+    assert "requested" not in body and "sample" not in body
+    with owner().begin() as c:
+        saved = c.execute(text("SELECT rates FROM website_requests WHERE hotel_id = :h"), {"h": site["id"]}).scalar_one()
+    assert saved == {"standard": 100, "deluxe": 300}  # as when booked
+
+
+@pytest.mark.parametrize("days, can", [(1, False), (10, True)])
+def test_cancel_words_only_when_it_is_still_possible(site, outbox, days, can):
+    rooms_of(site, ("901", {}))
+    set_contact(site)
+    today = date.fromisoformat(client().get(f"{API}/website/prices").json()["today"])
+    r = client().post(URL, json=ROOM | {"arrive": str(today + timedelta(days=days)), "leave": str(today + timedelta(days=days + 1))}).json()
+    assert r["rooms"] == ["901"] and r["can_cancel"] is can
+    client().post(f"{MINE}/find", json={"email": GUEST["email"]})
+    for mail, _ in outbox:
+        assert (">See or cancel your booking</a>" in page(mail), ">See your booking</a>" in page(mail)) == (can, not can)
+    late = "Your stay is too close to cancel online. Please contact the front desk: phone +91 141 555 0100 or email desk@example.test."
+    assert (late in plain(outbox[0][0]), "Free cancellation until" in plain(outbox[0][0])) == (not can, can)
+    assert client().post(f"{MINE}/cancel", json={"token": r["token"]}).status_code == (200 if can else 409)
+
+
+def test_html_in_a_name_is_shown_as_text():
+    hotel = website.Contact(name="A & <i>B</i>")
+    text_, html = letter(hotel, "Title", "Dear <b>Test</b>,", ["x"], [("Name", "<b>Test</b>")], (), [("Go", 'http://x/"><script>')])
+    assert "<b>Test</b>" in text_ and "&lt;b&gt;Test&lt;/b&gt;" in html and "A &amp; &lt;i&gt;B" in html
+    assert not [t for t in ("<b>", "<i>", "<script>") if t in html]
+
+
+def test_room_names_are_the_websites():
+    en = json.loads((Path(__file__).parents[1] / "web/src/locales/en.json").read_text())["hotel"]
+    assert website.TYPES == {k: en[k] for k in website.TYPES}
 
 
 def test_broken_mail_keeps_the_booking_and_logs_no_guest(site, outbox, monkeypatch, capfd):
@@ -381,7 +497,7 @@ def test_staff_see_if_it_is_a_table_or_a_spa_booking(site):
     for topic in ("table", "spa", None):
         assert client().post(URL, json=MESSAGE | {"topic": topic}).status_code == 200
         assert client().post(URL, json=MESSAGE | {"topic": topic, "message": ""}).status_code == 400
-    assert client().post(URL, json=MESSAGE).status_code == 200  # a page from before
+    assert client().post(URL, json=MESSAGE | {"email": "other@example.test"}).status_code == 200  # a page from before
     assert client().post(URL, json=MESSAGE | {"topic": "castle"}).status_code == 400
     got = login(site["front_desk"]).get(URL).json()
     assert [(r["topic"], r["message"]) for r in got] == [(k, MESSAGE["message"]) for k in ("table", "spa", None, None)]
@@ -548,7 +664,7 @@ def test_damaged_prices_do_not_close_the_site_or_the_repair(site):
 
 
 def codes(mail):
-    return re.findall(r"/hotel/booking/#([0-9a-f]{32})", mail.get_content())
+    return re.findall(r"/hotel/booking/#([0-9a-f]{32})", plain(mail))
 
 
 def test_a_lost_link_is_sent_again_only_to_the_same_address(site, outbox):

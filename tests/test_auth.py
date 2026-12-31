@@ -258,7 +258,7 @@ PUBLIC = {
     "/api/v1/auth/people", "/api/v1/guest/rooms",  # only answer when HK_NO_LOGIN is set
     "/api/v1/guest/room", "/api/v1/guest/requests", "/api/v1/guest/green",  # the room's QR token is the key
     "/api/v1/website/requests",  # POST is for visitors; the GET check is in test_website_api.py
-    "/api/v1/website/prices", "/api/v1/website/booking", "/api/v1/website/booking/cancel", "/api/v1/website/booking/find",  # price list; the guest's private code is the key
+    "/api/v1/website/hotel", "/api/v1/website/prices", "/api/v1/website/booking", "/api/v1/website/booking/cancel", "/api/v1/website/booking/find",  # name and contact details; price list; the guest's private code is the key
     "/api/v1/website/free",  # for visitors: says which room types are free, never how many or which rooms
 }  # fmt: skip
 

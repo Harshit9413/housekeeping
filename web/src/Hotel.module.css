@@ -118,6 +118,11 @@ a.gold { display: inline-grid; place-items: center; text-decoration: none; }
 .reviews i { display: inline-block; margin-right: 3px; font-style: normal; font-size: 1.4rem; line-height: 1.2; color: #ffd23c; -webkit-text-stroke: 0.6px #6b4a00; }
 .reviews blockquote { padding: 0.8rem 1rem 1.1rem; }
 .foot { padding: 1.4rem 1.25rem; background: var(--card); color: #fff; text-align: center; }
+.lines { display: flex; flex-wrap: wrap; gap: 0.4rem 2rem; overflow-wrap: anywhere; }
+.lines dt { font-weight: 700; }
+.lines a { display: inline-grid; align-items: center; min-height: 48px; text-decoration: underline; }
+.foot .lines { justify-content: center; margin-bottom: 1rem; }
+.contact .lines { margin-top: 1.5rem; }
 
 .dialog { margin: auto; max-width: min(26rem, calc(100% - 2rem)); padding: 2rem; border-radius: 20px; background: #fff; color: var(--ink); text-align: center; }
 .dialog[open] { animation: pop 0.45s var(--out) both; }

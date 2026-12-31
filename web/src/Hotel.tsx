@@ -1,7 +1,7 @@
 'use client'
 import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import HotelShell, { Backdrop, CancelRule, change, Counts, day, fixCounts, focus, getQuote, guestError, money, PerNight, Photo, rich, savedStay, saveStay, STAY, Title, usePrices, type Quote } from './HotelShell'
+import HotelShell, { Backdrop, CancelRule, change, Counts, day, fixCounts, focus, getQuote, guestError, money, PerNight, Photo, rich, savedStay, saveStay, STAY, Title, useHotel, usePrices, type Quote } from './HotelShell'
 import { useAction } from './ui'
 import s from './Hotel.module.css'
 
@@ -60,7 +60,7 @@ export default function Hotel() {
   }
 
   return (
-    <HotelShell here="home" photo="hero" title={[t('hotel.hero1'), t('hotel.hero2')]} text={t('hotel.heroText')}
+    <HotelShell here="home" photo="hero" title={[t('hotel.hero1'), t('hotel.hero2')]} text={t('hotel.heroText', { hotel: useHotel()?.name ?? t('hotel.ours') })}
       action={<button type="button" className={s.gold} onClick={toDates}>{t('hotel.bookRoom')}</button>}>
       {(ask) => (
         <>

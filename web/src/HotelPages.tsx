@@ -2,7 +2,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { api, errorKey } from './api'
-import HotelShell, { Backdrop, CancelRule, EmailField, focus, longDay, money, PerNight, Photo, RequestForm, rich, savedStay, Title, usePrices } from './HotelShell'
+import HotelShell, { Backdrop, CancelRule, ContactLines, EmailField, focus, longDay, money, PerNight, Photo, RequestForm, rich, savedStay, Title, usePrices } from './HotelShell'
 import { useAction } from './ui'
 import s from './Hotel.module.css'
 
@@ -211,6 +211,7 @@ export function ContactPage() {
           <div data-r="left">
             <Title>{t('hotel.contactPage.write')}</Title>
             <RequestForm ask={{ kind: 'message', message: '' }} label={t('hotel.contactPage.write')} />
+            <ContactLines />
           </div>
           <div data-r="right">
             <Title>{t('hotel.contactPage.faq')}</Title>
@@ -233,7 +234,7 @@ export function ContactPage() {
 
 type Booking = {
   status: 'booked' | 'waiting' | 'answered' | 'cancelled'; name: string; room_type: string | null; arrive: string; leave: string; rooms: number; adults: number; children: number
-  room_numbers: string[] | null; extras: string[]; total: number | null; currency: string | null; cancel_until: string | null; can_cancel: boolean
+  room_numbers: string[] | null; extras: string[]; total: number | null; currency: string | null; cancel_until: string | null; can_cancel: boolean; booking_number: string | null
 }
 
 /** For a guest who lost the link. The answer is the same whether or not there is a booking, so it tells a stranger nothing. */
@@ -305,6 +306,7 @@ export function BookingPage() {
   })
 
   const rows = b && ([
+    ['code', b.booking_number],
     ['room', b.room_type ? t(`hotel.${b.room_type}`) : t('hotel.ask.any')],
     ['number', b.status === 'booked' && b.room_numbers?.join(', ')],
     ['dates', t('hotel.mine.stay', { arrive: longDay(b.arrive), leave: longDay(b.leave) })],

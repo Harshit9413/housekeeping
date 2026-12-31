@@ -255,7 +255,7 @@ test('hotel website: the logo opens the home page', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' })
   for (const from of ['rooms', 'contact', 'restaurant']) {
     await page.goto(`/hotel/${from}/`)
-    const logo = page.getByRole('link', { name: 'Luxury Hotel', exact: true })
+    const logo = page.getByRole('link', { name: 'Demo Hotel A', exact: true })
     if (from === 'rooms') { // with the keyboard: the first thing on the page, and you can see where you are
       await page.keyboard.press('Tab')
       await expect(logo).toBeFocused()
@@ -377,7 +377,7 @@ for (const [name, title] of Object.entries(PAGES))
     const menu = page.getByRole('navigation')
     await menu.getByRole('link', { name, exact: true }).click()
     await expect(page.getByRole('heading', { level: 1 })).toHaveText(title)
-    await expect(page).toHaveTitle(`${name} | Luxury Hotel`)
+    await expect(page).toHaveTitle(`${name} | Demo Hotel A`)
     await expect(menu.locator('[aria-current="page"]')).toHaveText(name)
     await expect(page.getByRole('button', { name: /Facebook|Twitter|Instagram/ })).toHaveCount(0)
     await seeAll(page)
@@ -416,7 +416,7 @@ test('a wrong address shows our own page with status 404, a way home and the sta
   for (const path of ['/hotel/abc', '/hotel/rooms/xyz', '/abc', '/admin/abc', '/front-desk/dcfs']) {
     expect((await page.goto(path))!.status(), path).toBe(404)
     await expect(page, path).toHaveURL(path) // no redirect
-    await expect(page).toHaveTitle('Page not found | Luxury Hotel')
+    await expect(page).toHaveTitle('Page not found | Demo Hotel A')
     await expect(page.getByRole('heading', { level: 1 })).toHaveText(/^Page\s*not found$/)
     await expect(page.locator('nav [aria-current]')).toHaveCount(0)
     expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0)
@@ -435,7 +435,7 @@ test('hotel website: a guest who lost the link asks for a new one from the menu'
   await page.emulateMedia({ reducedMotion: 'reduce' })
   await page.goto('/hotel/')
   await page.getByRole('navigation').getByRole('link', { name: 'My Booking' }).click()
-  await expect(page).toHaveTitle('My booking | Luxury Hotel')
+  await expect(page).toHaveTitle('My booking | Demo Hotel A')
   await expect(page.locator('nav [aria-current="page"]')).toHaveText('My Booking')
   const form = page.getByRole('form', { name: 'Find my booking' })
   await form.getByRole('button', { name: 'Email Me the Link' }).click()
@@ -1036,7 +1036,7 @@ test('hotel website: price and extras before booking, then the guest cancels wit
   await noSeriousAxe(page)
   await page.screenshot({ path: info.outputPath('booked.png') })
   await done.getByRole('link', { name: 'See or cancel your booking' }).click()
-  await expect(page).toHaveTitle('My booking | Luxury Hotel')
+  await expect(page).toHaveTitle('My booking | Demo Hotel A')
   await expect(page.getByRole('heading', { name: `${guest}, your room is booked` })).toBeVisible()
   await expect(page.getByRole('main')).toContainText('Airport pickup')
   await expect(page.getByRole('main')).toContainText(`₹${sum.toLocaleString('en')}`) // the server's price is the price shown before
@@ -1099,7 +1099,7 @@ test('hotel website: a room request and a message reach the front desk', async (
   await dialog.getByLabel('Check-in date').fill(arrive)
   await dialog.getByLabel('Check-out date').fill(leave)
   await dialog.getByRole('button', { name: 'Send request' }).click()
-  const booked = page.getByText(/Room \d+ is booked for you\. The total is ₹[\d,]+\. We are sending you a short email\./)
+  const booked = page.getByText(/Room \d+ is booked for you\. Your booking number is BK-\d+\. The total is ₹[\d,]+\. We are sending you a short email\./)
   await expect(booked).toBeVisible()
   const room = (await booked.textContent())!.match(/Room (\d+)/)![1]
 
@@ -1119,6 +1119,8 @@ test('hotel website: a room request and a message reach the front desk', async (
   await expect(card(booker)).toContainText(`Booked: room ${room}`)
   await expect(card(booker)).toContainText('Email sent to the guest.')
   await expect(card(writer)).toContainText('Is there parking?')
+  await expect(card(writer)).toContainText('Email sent to the guest, but not to the hotel.') // the test hotel has no address yet
+  await expect(card(booker)).toContainText(/Booking number: BK-\d+/)
   await noSeriousAxe(page)
   await card(guest).scrollIntoViewIfNeeded()
   await page.screenshot({ path: info.outputPath('frontdesk.png') })
@@ -1132,4 +1134,38 @@ test('hotel website: a room request and a message reach the front desk', async (
   await page.getByRole('button', { name: 'Yes, Cancel It' }).click()
   await expect(page.getByText(`Booking of ${booker} cancelled.`)).toBeVisible()
   await expect(card(booker)).toHaveCount(0)
+})
+
+// The admin's contact details: the footer of every page and the Contact page show them, and an empty one is left out.
+test('the guest website shows the hotel name and only the contact details that are filled in', async ({ page }) => {
+  await page.goto('/hotel/contact/')
+  await expect(page).toHaveTitle('Contact | Demo Hotel A')
+  await expect(page.locator('footer')).toContainText('Demo Hotel A.')
+  await expect(page.getByText('Front desk email')).toHaveCount(0)
+  await page.route('**/api/v1/website/hotel', (r) => r.fulfill({ json: { name: 'Test Palace', phone: '+91 141 555 0100', address: null, email: 'desk@example.test', check_in: '14:00', check_out: null } }))
+  await page.goto('/hotel/contact/')
+  await expect(page).toHaveTitle('Contact | Test Palace')
+  for (const place of [page.getByRole('main'), page.locator('footer')]) {
+    await expect(place.getByRole('link', { name: '+91 141 555 0100' })).toHaveAttribute('href', 'tel:+911415550100')
+    await expect(place.getByRole('link', { name: 'desk@example.test' })).toHaveAttribute('href', 'mailto:desk@example.test')
+    await expect(place.locator('dt')).toHaveText(['Phone', 'Front desk email', 'Check-in from'])
+  }
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
+  if (process.env.HK_E2E_EVIDENCE) await page.screenshot({ path: `test-results/evidence/contact-${test.info().project.name}.png`, fullPage: true })
+})
+
+test('a stay that is too close to cancel says so in the link of the pop-up', async ({ page }) => {
+  await page.route('**/api/v1/website/requests', (r) => r.fulfill({ json: { rooms: ['101'], mail: true, total: 4500, currency: 'INR', token: 'a'.repeat(32), booking_number: 'BK-1001', can_cancel: false } }))
+  await page.goto('/hotel/rooms/')
+  await page.getByRole('button', { name: /Book/ }).first().click()
+  const box = page.getByRole('dialog')
+  await box.getByLabel('Your name').fill('Fake Guest')
+  await box.getByLabel('Email').fill('guest@example.test')
+  await box.getByLabel('Check-in date').fill(day(1))
+  await box.getByLabel('Check-out date').fill(day(2))
+  await expect(box.getByText(/^Total/)).toBeVisible()
+  await box.getByRole('button', { name: 'Send request' }).click()
+  await expect(box.getByRole('status')).toContainText('Your booking number is BK-1001.')
+  await expect(box.getByRole('link', { name: 'See your booking', exact: true })).toBeVisible()
+  await expect(box.getByRole('link', { name: /cancel/ })).toHaveCount(0)
 })

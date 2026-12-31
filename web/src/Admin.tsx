@@ -8,7 +8,8 @@ import { Alert, big, Done, Skeleton, useAction, useLoad } from './ui'
 import type { Prices } from './HotelShell'
 import { day, fold, type Item } from './LostFound'
 
-type Hotel = { name: string; time_zone: string; photo_keep_days: number; lost_item_hold_days: number | null; pms_writeback_as: string }
+type Hotel = { name: string; time_zone: string; photo_keep_days: number; lost_item_hold_days: number | null; pms_writeback_as: string
+  phone: string | null; address: string | null; email: string | null; check_in: string | null; check_out: string | null; messages_to: string | null }
 type User = { id: string; display_name: string; role: string; email: string | null; is_active: boolean; has_pin: boolean; locked: boolean; waiting: boolean }
 type Room = { id: string; number: string; floor: number; room_type: string; occupancy: string; condition: string }
 type Rules = { version: number; rules: Record<string, boolean> | null }
@@ -88,6 +89,15 @@ function HotelForm({ saved }: { saved: Hotel }) {
           <option value="inspected">{t('condition.inspected')}</option>
           <option value="clean">{t('condition.clean')}</option>
         </select></label>
+      <fieldset className="space-y-3">
+        <legend className="text-lg font-bold">{t('admin.hotel.contact')}</legend>
+        <p>{t('admin.hotel.contactNote')}</p>
+        {([['phone', 'tel', 30], ['address', 'text', 200], ['email', 'email', 120], ['check_in', 'time'], ['check_out', 'time'], ['messages_to', 'email', 120]] as const).map(([k, type, max]) => (
+          <label key={k} className="block">{t(`admin.hotel.${k}`)}
+            <input className={field} type={type} maxLength={max} pattern={k === 'phone' ? '\\+?[0-9][0-9 \\(\\)\\-]{4,28}' : undefined} title={k === 'phone' ? t('admin.hotel.phoneHint') : undefined}
+                   placeholder={type === 'time' ? undefined : t(type === 'email' ? 'ph.email' : `ph.${k}`)} value={h[k] ?? ''} onChange={(e) => set(k, e.target.value || null)} /></label>
+        ))}
+      </fieldset>
       <Done text={a.msg} />
       <Alert text={a.err} />
       <button className={`${big} btn-primary`} aria-disabled={a.busy}>{t('admin.save')}</button>

@@ -40,13 +40,16 @@ def test_only_the_admin_gets_in(hotel):  # noqa: F811
     assert client().get(f"{A}/hotel").status_code == 401
 
 
+NO_CONTACT = dict.fromkeys(["phone", "address", "email", "check_in", "check_out", "messages_to"])
+
+
 def test_hotel_settings(hotel):  # noqa: F811
     ad = login(hotel["admin"])
     assert ad.get(f"{A}/hotel").json()["name"] == "Fake Hotel"
     assert ad.post(f"{A}/hotel", json=HOTEL | {"time_zone": "Mars/Base"}).json()["code"] == "BAD_TIME_ZONE"
     assert ad.post(f"{A}/hotel", json=HOTEL | {"photo_keep_days": 0}).status_code == 400
-    assert ad.post(f"{A}/hotel", json=HOTEL).json() == HOTEL
-    assert ad.get(f"{A}/hotel").json() == HOTEL
+    assert ad.post(f"{A}/hotel", json=HOTEL).json() == HOTEL | NO_CONTACT
+    assert ad.get(f"{A}/hotel").json() == HOTEL | NO_CONTACT
     assert audits(hotel["id"], "hotels") == [("hotel_changed", "user", True)]
 
 

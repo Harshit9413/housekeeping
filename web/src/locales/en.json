@@ -22,6 +22,8 @@
     "storage": "Example: Shelf 2",
     "booking": "Example: BK-1024",
     "hotel": "Example: Luxury Hotel",
+    "phone": "Example: +91 98765 43210",
+    "address": "Example: 12 Lake Road, Jaipur",
     "zone": "Example: Asia/Kolkata",
     "number": "Example: {{n}}"
   },
@@ -116,6 +118,7 @@
     "TOO_MANY_GUESTS": "Each room is for 2 guests, children included. Please add rooms or choose fewer guests.",
     "PRICE_CHANGED": "We have just updated the price. Please check the total, then send again.",
     "MAIL_OFF": "We cannot send emails right now. Please contact the front desk.",
+    "TOO_MANY_MESSAGES": "You have sent several messages in the last hour. Please try again later.",
     "TOO_LATE": "It is too late to cancel online. Please contact the front desk.",
     "NETWORK": "No connection. Try again.",
     "NOT_FOUND": "Not found. It may have just changed. The list will update.",
@@ -305,7 +308,16 @@
       "timeZone": "Time zone",
       "photoDays": "Keep photos for (days)",
       "lostDays": "Keep lost items for (days, empty = hotel policy)",
-      "writeback": "Tell the PMS a ready room is"
+      "writeback": "Tell the PMS a ready room is",
+      "contact": "Contact details",
+      "contactNote": "Guests see these on the website and in emails. Leave a box empty to hide it.",
+      "phone": "Phone",
+      "phoneHint": "Digits, spaces, ( ) and -. It can start with +.",
+      "address": "Address",
+      "email": "Front desk email",
+      "check_in": "Check-in time",
+      "check_out": "Check-out time",
+      "messages_to": "Email that gets guest messages (empty = front desk email; guests do not see it)"
     },
     "website": {
       "title": "Website prices",
@@ -930,7 +942,14 @@
     "nobodyPicked": "Nobody picked yet"
   },
   "hotel": {
-    "name": "Luxury Hotel",
+    "ours": "our hotel",
+    "info": {
+      "address": "Address",
+      "phone": "Phone",
+      "email": "Front desk email",
+      "checkIn": "Check-in from",
+      "checkOut": "Check-out by"
+    },
     "menu": "Main menu",
     "home": "Home",
     "amenities": "Amenities",
@@ -938,7 +957,7 @@
     "contact": "Contact",
     "hero1": "Enjoy Your",
     "hero2": "Dream Vacation",
-    "heroText": "Welcome to *Luxury Hotel*, a quiet place of elegance where every detail is made with care. Step into a world of comfort, style and service you will remember.",
+    "heroText": "Welcome to *{{hotel}}*, a quiet place of elegance where every detail is made with care. Step into a world of comfort, style and service you will remember.",
     "bookRoom": "Book Your Room",
     "searchForm": "Find a room",
     "askDates": "Select your dates to see available rooms",
@@ -977,7 +996,7 @@
       "sample": "Sample prices for this demo website.",
       "sampleRule": "This is a sample rule for this demo website.",
       "cancelUntil": "Free cancellation until {{date}}.",
-      "cancelLate": "This stay is too close to cancel online. Please contact the front desk if your plans change.",
+      "cancelLate": "Your stay is too close to cancel online. Please contact the front desk.",
       "notFree": "This room is not available for these dates. Send your request and the front desk will answer by email."
     },
     "extras": {
@@ -1017,6 +1036,8 @@
       "stuck": "Need help?",
       "contact": "Contact the front desk",
       "open": "See or cancel your booking",
+      "see": "See your booking",
+      "code": "Booking number",
       "noLink": "This booking link does not work. Please open the full link from your email, or ask for a new one below.",
       "booked": "{{name}}, your room is booked",
       "waiting": "{{name}}, we have your request",
@@ -1064,7 +1085,7 @@
     "fiveStars": "5 out of 5 stars",
     "reviewText": "Sample review: a beautiful room, a warm welcome and the best breakfast of our trip. We will come back.",
     "reviewAlt": "Private pool with palm trees and a sea view",
-    "foot": "Luxury Hotel. Demo website: bookings and messages go to the front desk, nothing is paid here.",
+    "foot": "Demo website: bookings and messages go to the front desk, nothing is paid here.",
     "close": "Close",
     "gallery": "Gallery",
     "lost": {
@@ -1198,6 +1219,8 @@
       "booked_one": "Thank you! Room {{rooms}} is booked for you.",
       "booked_other": "Thank you! Rooms {{rooms}} are booked for you.",
       "total": "The total is {{price}}.",
+      "number": "Your booking number is {{number}}.",
+      "requestNumber": "Your request number is {{number}}.",
       "mail": "We are sending you a short email.",
       "noRoom": "Thank you. No available room fits right now, so nothing is booked yet. The front desk has your request and will answer by email.",
       "tooMany": "The front desk has many requests right now. Please try again later."
@@ -1270,6 +1293,12 @@
     "mail_sent": "Email sent to the guest.",
     "mail_failed": "The email did not go out. Please write to the guest.",
     "mail_none": "No email sent yet.",
+    "number": "Booking number: {{number}}",
+    "message_sent": "Emails sent to the guest and to the hotel.",
+    "message_failed": "No email went out. Please write to the guest.",
+    "message_guest_only": "Email sent to the guest, but not to the hotel.",
+    "message_hotel_only": "Email sent to the hotel, but not to the guest.",
+    "message_none": "No email was sent.",
     "hint": "Bookings and messages from the hotel website. Answer the oldest first.",
     "none": "No open website requests.",
     "noneText": "When a guest books a room or writes a message on the website, it shows here."

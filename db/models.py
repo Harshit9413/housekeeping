@@ -469,7 +469,9 @@ class WebsiteRequest(HotelOwned, Base):
     0024: price, extras and last day to cancel as they were when booked; token_hash = the guest's private code, hashed.
     0025: found_hash = a second code, sent when the guest lost the first link; found_at = when.
     0028: checked_in_at = the front desk checked the guest in.
-    0029: topic = what a message is about (table or spa); none = a normal message."""
+    0029: topic = what a message is about (table or spa); none = a normal message.
+    0030: booking_no = the number the guest sees (BK-1001), rates = price of one night per room type and of each extra when booked.
+    A message sends two emails: mail says if both, one or none went out."""
 
     __tablename__ = "website_requests"
 
@@ -497,8 +499,12 @@ class WebsiteRequest(HotelOwned, Base):
     found_hash: Mapped[str | None] = mapped_column(Text)
     found_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     checked_in_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    booking_no: Mapped[int | None] = mapped_column(Integer)
+    rates: Mapped[dict | None] = mapped_column(JSONB)
 
     __table_args__ = (
+        CheckConstraint("kind = 'room' OR num_nonnulls(booking_no, rates) = 0", name="number"),
+        Index("uq_website_requests_booking_no", "hotel_id", "booking_no", unique=True),
         CheckConstraint("kind = 'room' OR num_nonnulls(found_hash, found_at) = 0", name="found"),
         CheckConstraint("checked_in_at IS NULL OR (room_ids IS NOT NULL AND cancelled_at IS NULL)", name="checked_in"),
         CheckConstraint("topic IS NULL OR (kind = 'message' AND topic IN ('table', 'spa'))", name="topic"),
@@ -508,8 +514,8 @@ class WebsiteRequest(HotelOwned, Base):
         CheckConstraint("kind = 'room' OR num_nonnulls(extras, total, currency, cancel_until, token_hash, cancelled_at) = 0", name="my_booking"),
         Index("uq_website_requests_token_hash", "token_hash", unique=True),
         CheckConstraint(one_of("kind", ("room", "message")), name="kind"),
-        CheckConstraint(one_of("mail", ("sent", "failed")), name="mail"),
-        CheckConstraint("kind = 'room' OR (room_ids IS NULL AND mail IS NULL)", name="booking"),
+        CheckConstraint("mail IN ('sent', 'failed') OR (kind = 'message' AND mail IN ('guest_only', 'hotel_only'))", name="mail"),
+        CheckConstraint("kind = 'room' OR room_ids IS NULL", name="booking"),
         CheckConstraint(one_of("room_type", ("standard", "regular", "deluxe")), name="room_type"),
         CheckConstraint(one_of("status", ("open", "done")), name="status"),
         CheckConstraint("(status = 'done') = (done_at IS NOT NULL)", name="done"),

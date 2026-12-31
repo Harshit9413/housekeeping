@@ -19,7 +19,7 @@ from sqlalchemy.exc import IntegrityError
 
 from api.auth import EMAIL, PHONE_ROLES, WAITING, WEB_ROLES, Me, audit, fail, ph, require
 from api.tasks import CHECKLIST
-from api.website import Prices, prices_of
+from api.website import HotelContact, Prices, contact_of, prices_of
 from db import hotel_tx
 from db.events import add_event
 from db.rooms import OCCUPANCY, STATUS
@@ -33,7 +33,7 @@ DELETED = "(u.email IS NULL AND u.pin_hash IS NULL)"  # no way left to log in: s
 Days = Annotated[int, Field(ge=1, le=3650)]
 
 
-class HotelIn(BaseModel):
+class HotelIn(HotelContact):
     name: Text(100)
     time_zone: str = Field(max_length=64)
     photo_keep_days: Days
@@ -75,7 +75,7 @@ HOTEL = "SELECT name, time_zone, photo_keep_days, lost_item_hold_days, pms_write
 @router.get("/hotel")
 def get_hotel(me: Me = ADMIN) -> dict:
     with hotel_tx(me.hotel_id) as c:
-        return dict(c.execute(text(HOTEL), {"h": me.hotel_id}).mappings().one())
+        return dict(c.execute(text(HOTEL), {"h": me.hotel_id}).mappings().one()) | contact_of(c, me.hotel_id).model_dump()
 
 
 @router.post("/hotel")
@@ -83,12 +83,13 @@ def set_hotel(body: HotelIn, me: Me = ADMIN) -> dict:
     if body.time_zone not in ZONES:
         raise fail(400, "BAD_TIME_ZONE", "Pick a time zone from the list.")
     with hotel_tx(me.hotel_id) as c:
-        before = dict(c.execute(text(HOTEL + " FOR UPDATE"), {"h": me.hotel_id}).mappings().one())
+        before = dict(c.execute(text(HOTEL + " FOR UPDATE"), {"h": me.hotel_id}).mappings().one()) | contact_of(c, me.hotel_id).model_dump()
         after = body.model_dump()
         c.execute(text("UPDATE hotels SET name = :name, time_zone = :time_zone, photo_keep_days = :photo_keep_days, "
                        "lost_item_hold_days = :lost_item_hold_days, pms_writeback_as = :pms_writeback_as, "
+                       "settings = settings || jsonb_build_object('contact', CAST(:contact AS jsonb)), "
                        "updated_at = now(), updated_by = :by WHERE id = :h"),
-                  after | {"h": me.hotel_id, "by": str(me.user_id)})  # fmt: skip
+                  after | {"h": me.hotel_id, "by": str(me.user_id), "contact": json.dumps({k: after[k] for k in HotelContact.model_fields})})  # fmt: skip
         note(c, me, "hotel_changed", "hotels", me.hotel_id, after, before)
         return after
 
