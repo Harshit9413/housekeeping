@@ -547,6 +547,7 @@ test('hotel website: - and + change rooms, adults and children in the search and
     const button = (name: string) => form.getByRole('button', { name, exact: true })
     for (const [name, one, start, min] of [['Rooms', 'room', 1, 1], ['Adults', 'adult', 2, 1], ['Children', 'child', 0, 0]] as const) {
       const more = button(`Add one ${one}`), less = button(`Remove one ${one}`)
+      if (name !== 'Rooms') await box('Rooms').fill('9') // room for every guest: here only the limit of each box counts
       await expect(box(name)).toHaveValue(`${start}`)
       await more.click()
       await expect(box(name)).toHaveValue(`${start + 1}`)
@@ -576,6 +577,7 @@ test('hotel website: - and + change rooms, adults and children in the search and
       await expect(box(name)).toHaveValue('9')
       await box(name).fill(`${start}`)
     }
+    await box('Rooms').fill('1')
     expect(asked).toHaveLength(0) // nothing was searched or sent by the buttons
     expect(sent).toHaveLength(0)
     await noSeriousAxe(page)
@@ -602,6 +604,63 @@ test('hotel website: - and + change rooms, adults and children in the search and
   await dialog.getByRole('button', { name: 'Send request' }).click()
   await expect.poll(() => sent.length).toBe(1)
   expect(sent[0]).toMatchObject({ rooms: 2, adults: 2, children: 1, shown_total: 18000 })
+})
+
+test('hotel website: full rooms take no more guests with +, and a hint says to add a room', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await page.goto('/hotel/')
+  const search = page.getByRole('form', { name: 'Find a room' }), dialog = page.getByRole('dialog', { name: 'Ask for a room' })
+  await expect(search.getByLabel('Check-in date')).toHaveAttribute('min', /./) // the page has started
+  for (const form of [search, dialog]) {
+    if (form === dialog) await page.getByRole('button', { name: 'Book Now: Standard Room', exact: true }).first().click()
+    const boxes = ['Rooms', 'Adults', 'Children'].map((name) => form.getByRole('spinbutton', { name }))
+    const [adult, child] = ['adult', 'child'].map((one) => form.getByRole('button', { name: `Add one ${one}` }))
+    const room = form.getByRole('button', { name: 'Add one room' })
+    const hint = form.getByRole('status').filter({ hasText: 'Add a room for more guests' })
+    const alert = (form === dialog ? dialog : page).getByRole('alert').filter({ hasText: 'Each room is for 2 guests, children included. Please add rooms or choose fewer guests.' })
+    const fill = async (n: string) => { for (const [i, box] of boxes.entries()) await box.fill(n[i]) }
+    const is = async (n: string, says: { adult: boolean; child: boolean; hint?: boolean; error?: boolean }) => {
+      for (const [i, box] of boxes.entries()) await expect(box, n).toHaveValue(n[i])
+      for (const [plus, on] of [[adult, says.adult], [child, says.child]] as const) await expect(plus, n).toHaveAttribute('aria-disabled', `${!on}`)
+      await expect(hint, n).toHaveCount(says.hint ? 1 : 0)
+      await expect(alert, n).toHaveCount(says.error ? 1 : 0)
+    }
+    const full = { adult: false, child: false, hint: true }, free = { adult: true, child: true }, over = { adult: false, child: false, error: true }
+
+    await is('120', full) // the usual numbers
+    for (const plus of [adult, child]) await plus.evaluate((b: HTMLButtonElement) => b.click())
+    await is('120', full)
+    await noSeriousAxe(page)
+    await room.click()
+    await is('220', free)
+    await child.click()
+    await child.focus()
+    await page.keyboard.press('Enter') // the last place: the focus stays on the button
+    await is('222', full)
+    await expect(child).toBeFocused()
+    await form.getByRole('button', { name: 'Remove one child' }).click()
+    await is('221', free)
+    await fill('240')
+    await is('240', full)
+    await form.getByRole('button', { name: 'Remove one room' }).click()
+    await is('140', over)
+    await noSeriousAxe(page)
+    await room.click()
+    await is('240', full)
+    await fill('130')
+    await is('130', over)
+    await fill('310')
+    await is('310', free)
+    await fill('990')
+    await is('990', { adult: false, child: true })
+    await fill('999') // every box at its most: no room can be added, so no hint either
+    await is('999', { adult: false, child: false })
+    await fill('120')
+    await boxes[1].fill('') // empty counts as 2
+    await expect(adult).toHaveAttribute('aria-disabled', 'true')
+    await boxes[1].blur()
+    await is('120', full)
+  }
 })
 
 test('hotel website: the - and + fit on every screen, off the words, and big enough for a finger', async ({ page }, info) => {
@@ -674,7 +733,8 @@ test('hotel website: a wrong or empty guest number is put right, also with Enter
       await box(name).fill('20')
       await box(name).press('Enter')
       await expect(box(name)).toHaveValue('9')
-      await expect(box(name)).toBeFocused()
+      if (form === search && name === 'Rooms') await expect(found.getByRole('heading')).toBeFocused() // 9 rooms for 2 guests is fine: it searches
+      else await expect(box(name)).toBeFocused()
       await box(name).fill(usual)
     }
     await expect(form.getByRole('alert')).toHaveCount(0)
@@ -779,7 +839,7 @@ test('hotel website: the box closes at once when nothing was typed, and asks fir
   await expect(dialog).toBeHidden()
 
   // A number, an extra or another room type is a change too.
-  for (const change of [() => dialog.getByRole('button', { name: 'Add one child' }).click(), () => dialog.getByRole('checkbox', { name: /Airport pickup/ }).check(), () => dialog.getByRole('combobox').selectOption('')]) {
+  for (const change of [() => dialog.getByRole('button', { name: 'Add one room' }).click(), () => dialog.getByRole('checkbox', { name: /Airport pickup/ }).check(), () => dialog.getByRole('combobox').selectOption('')]) {
     await book.click()
     await expect(dialog.getByText(/^Total/)).toBeVisible()
     await change()

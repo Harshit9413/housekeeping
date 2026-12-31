@@ -919,6 +919,7 @@
     "heroText": "Welcome to *Luxury Hotel*, a quiet place of elegance where every detail is made with care. Step into a world of comfort, style and service you will remember.",
     "bookRoom": "Book Your Room",
     "searchForm": "Find a room",
+    "addRoom": "Add a room for more guests",
     "more": { "rooms": "Add one room", "adults": "Add one adult", "children": "Add one child" },
     "less": { "rooms": "Remove one room", "adults": "Remove one adult", "children": "Remove one child" },
     "checkIn": "Check-in date",

@@ -42,10 +42,10 @@ export const change = <T extends Record<string, string>>(f: T, k: string, v: str
 
 export const STAY = { arrive: '', leave: '', rooms: '1', adults: '2', children: '0' }
 export const GUESTS_PER_ROOM = 2 // every type, children count too; the server checks it again (api/website.py)
+/** How many more guests fit in the rooms; below 0 = too many. */
+const placesLeft = ({ rooms, adults, children }: Record<string, string>) => +rooms * GUESTS_PER_ROOM - +adults - +children
 /** What is wrong with the guest numbers (a text key), or ''. An empty box is still being typed. The server has the same rule. */
-export function guestError({ rooms, adults, children }: Record<string, string>) {
-  return +rooms > 0 && +adults + +children > +rooms * GUESTS_PER_ROOM ? 'errors.TOO_MANY_GUESTS' : ''
-}
+export const guestError = (f: Record<string, string>) => (+f.rooms > 0 && placesLeft(f) < 0 ? 'errors.TOO_MANY_GUESTS' : '')
 
 // The last search of this tab, so a refresh, Back or another page keeps it. Only these five values: no name, no email, no prices.
 const SEARCH = 'hk-hotel-search'
@@ -80,12 +80,21 @@ export function fixCounts<T extends Record<string, string>>(f: T): T {
   return wrong.length ? { ...f, ...Object.fromEntries(wrong.map(([k, min]) => [k, fixCount(k, min, f[k])])) } : f
 }
 
-/** Rooms, adults and children: a number box with - and + for each. */
+/** Rooms, adults and children: a number box with - and + for each. Full rooms: no + for guests, and a hint that says what to do. */
 export function Counts({ f, set }: { f: Record<string, string>; set: (k: (typeof COUNTS)[number][0], v: string) => void }) {
-  return <div className={s.counts}>{COUNTS.map(([k, min]) => <Count key={k} k={k} min={min} value={f[k]} set={(v) => set(k, v)} />)}</div>
+  const { t } = useTranslation()
+  const now = fixCounts(f) // what + adds to: an empty box counts as the usual number
+  const left = placesLeft(now)
+  return (
+    <div className={s.counts}>
+      {COUNTS.map(([k, min]) => <Count key={k} k={k} min={min} full={k !== 'rooms' && left <= 0} value={f[k]} set={(v) => set(k, v)} />)}
+      {/* always there, so a screen reader says the words when they come. No hint when no room can be added. */}
+      <p role="status" className={s.hint}>{left === 0 && +now.rooms < MOST && !guestError(f) && t('hotel.addRoom')}</p>
+    </div>
+  )
 }
 
-function Count({ k, min, value, set }: { k: (typeof COUNTS)[number][0]; min: number; value: string; set: (v: string) => void }) {
+function Count({ k, min, full, value, set }: { k: (typeof COUNTS)[number][0]; min: number; full: boolean; value: string; set: (v: string) => void }) {
   const { t } = useTranslation()
   const id = useId()
   const now = +fixCount(k, min, value)
@@ -99,7 +108,7 @@ function Count({ k, min, value, set }: { k: (typeof COUNTS)[number][0]; min: num
       {button(-1, now <= min)}
       <input id={id} type="number" inputMode="numeric" required min={min} max={MOST} value={value} onChange={(e) => set(e.target.value)}
         onBlur={() => { if (String(now) !== value) set(String(now)) }} />
-      {button(1, now >= MOST)}
+      {button(1, full || now >= MOST)}
     </div>
   )
 }

@@ -137,6 +137,8 @@ html:has(.dialog[open], .viewer[open]) { overflow: hidden; }
 .counts .count button:not([aria-disabled='true']):hover { background: var(--teal); color: #fff; }
 .counts .count button[aria-disabled='true'] { opacity: 0.4; cursor: default; }
 .counts .count input { width: 40px; padding: 0; color: inherit; font: 700 1.2rem var(--ff), sans-serif; text-align: center; appearance: textfield; } /* no arrows of the browser */
+.counts .hint { width: 100%; margin: 0; font-size: 0.95rem; text-align: left; }
+.counts .hint:empty { margin-top: -0.6rem; } /* takes no room, but stays there for screen readers */
 .dialog .counts .count button, .dialog .counts .count input { border-color: #8a7a68; }
 .counts .count input::-webkit-inner-spin-button, .counts .count input::-webkit-outer-spin-button { appearance: none; margin: 0; }
 .page .count :focus-visible { outline-offset: 0; } /* stays in the 4px gap, off the button beside it */
