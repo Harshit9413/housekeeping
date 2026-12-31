@@ -111,7 +111,7 @@ test('checkout → clean → fail → clean again → pass → ready', async ({ 
   // Filter buttons: "Clean" hides our now-dirty room, "All" brings it back.
   const show = page.getByRole('group', { name: 'Show rooms' })
   await show.getByRole('button', { name: /^Clean \d+$/ }).click()
-  await expect(show.getByRole('button', { name: /^Clean/ })).toHaveAttribute('aria-pressed', 'true')
+  await expect(show.getByRole('button', { name: /^Clean \d+$/ })).toHaveAttribute('aria-pressed', 'true')
   await expect(card).toHaveCount(0)
   await show.getByRole('button', { name: /^All \d+$/ }).click()
   await expect(card).toContainText('Vacant · Dirty')

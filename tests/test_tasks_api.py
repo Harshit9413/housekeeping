@@ -359,6 +359,65 @@ def test_a_cleaner_moved_to_maintenance_gives_their_rooms_to_another(h):
     assert [(t["number"], t["status"]) for t in cl.get(f"{API}/tasks/mine").json()] == [("101", "assigned")]
 
 
+def queue(h):
+    return [(t["number"], t["priority"], t["priority_reason"], t["status"]) for t in cleaner(h).get(f"{API}/tasks/mine").json()]
+
+
+def events(h, name):
+    with hotel_tx(h["id"]) as c:
+        return [tuple(r) for r in c.execute(text("SELECT payload->>'room_id', created_by FROM events_outbox WHERE hotel_id = :h AND event_name = :n "
+                                                 "ORDER BY id"), {"h": h["id"], "n": name})]  # fmt: skip
+
+
+@pytest.mark.parametrize("who", ["front_desk", "supervisor", "manager"])
+def test_remove_rush_puts_the_room_back(h, who):
+    checkout(h, "101")
+    checkout(h, "102")
+    at_hour(h, 14)
+    assert arrive(h["front_desk"], h, "102", "18:00").status_code == 204
+    work()
+    before, room = queue(h), board(h, "manager")["102"]
+    fd, cl = login(h["front_desk"]), login(h[who])
+    url = f"{API}/rooms/{h['102']}/rush"
+    assert cl.delete(url).json()["code"] == "NOT_RUSHED"
+    for n in (1, 2):  # a rush can be added again after it was removed
+        assert fd.post(url, json={"reason": "guest_waiting"}).status_code == 204
+        assert fd.post(url, json={"reason": "guest_waiting"}).json()["code"] == "ALREADY_RUSHED"
+        work()
+        assert queue(h)[0][:3] == ("102", 0, "rush: guest waiting")
+        assert cl.delete(url).status_code == 204
+        assert cl.delete(url).json()["code"] == "NOT_RUSHED"  # a double click is one removal
+        work()
+        assert queue(h) == before  # place, reason and status
+        assert board(h, "manager")["102"] | {"ready_in_minutes": 0} == room | {"ready_in_minutes": 0}  # cleaner, arrival time, status, not rushed
+        assert events(h, "rush_requested") == [(str(h["102"]), str(h["front_desk"]))] * n
+        assert events(h, "rush_removed") == [(str(h["102"]), str(h[who]))] * n
+
+
+def test_remove_rush_of_a_started_room_keeps_it_started(h):
+    checkout(h, "102")
+    fd, url = login(h["front_desk"]), f"{API}/rooms/{h['102']}/rush"
+    assert fd.post(url, json={"reason": "vip_arrival"}).status_code == 204
+    work()
+    me = cleaner(h)
+    assert me.post(f"{API}/tasks/{me.get(f'{API}/tasks/mine').json()[0]['id']}/start").status_code == 204
+    assert fd.delete(url).status_code == 204
+    work()
+    assert queue(h) == [("102", 2, "departure", "cleaning")]
+
+
+def test_remove_rush_refusals(h):
+    checkout(h, "102")
+    url = f"{API}/rooms/{h['102']}/rush"
+    assert login(h["front_desk"]).post(url, json={"reason": "vip_arrival"}).status_code == 204
+    work()
+    assert cleaner(h).delete(url).status_code == 403
+    assert login(h["admin"]).delete(url).status_code == 403
+    assert login(other_hotel()["manager"]).delete(url).status_code == 404
+    assert client().delete(url).status_code == 401
+    assert board(h)["102"]["rushed"] is True
+
+
 def test_rush_refusals(h):
     fd = login(h["front_desk"])
     assert fd.post(f"{API}/rooms/{h['101']}/rush", json={"reason": "vip_arrival"}).json()["code"] == "NOTHING_TO_RUSH"
@@ -459,9 +518,19 @@ def test_flag_refusals(h):
 # ---- Step 2: late rooms by guest arrival time ----
 
 
-def arrive(who, h, n, at):
+def at_hour(h, hour):
+    """Give the hotel a time zone where it is `hour` o'clock now (its shift moves to that day), so no test depends on the real clock."""
+    with owner().begin() as c:
+        now = c.execute(text("SELECT extract(hour FROM now() AT TIME ZONE 'UTC')::int")).scalar()
+        east = (hour - now + 11) % 24 - 11  # -11 to 12 hours from UTC
+        c.execute(text("UPDATE hotels SET time_zone = :z WHERE id = :h"), {"z": f"Etc/GMT{-east:+d}", "h": h["id"]})  # POSIX: the sign is turned round
+        c.execute(text("UPDATE shifts SET shift_date = (SELECT (now() AT TIME ZONE time_zone)::date FROM hotels WHERE id = :h) WHERE hotel_id = :h"),
+                  {"h": h["id"]})  # fmt: skip
+
+
+def arrive(who, h, n, at, **extra):
     cl = who if not isinstance(who, uuid.UUID) else login(who)
-    return cl.post(f"{API}/rooms/{h[n]}/arrival", json={"at": at})
+    return cl.post(f"{API}/rooms/{h[n]}/arrival", json={"at": at} | extra)
 
 
 def board(h, who="front_desk"):
@@ -489,10 +558,11 @@ def saved_in_hours(h, n):
 
 
 def test_front_desk_sets_and_clears_an_arrival_time(h):
+    at_hour(h, 14)
     assert arrive(h["front_desk"], h, "102", hhmm(h, 90)).status_code == 204
     assert arrive(h["front_desk"], h, "102", "15:00").json()["code"] == "TRY_AGAIN"  # before the worker ran
     work()
-    assert 1 < saved_in_hours(h, "102") < 1.6  # hotel time, today (or just after midnight: tomorrow)
+    assert 1 < saved_in_hours(h, "102") < 1.6  # hotel time, today
     with hotel_tx(h["id"]) as c:
         assert "arrival_at=" in c.execute(text("SELECT reason FROM room_status_history WHERE room_id = :r "
                                                "ORDER BY created_at DESC LIMIT 1"), {"r": h["102"]}).scalar()  # fmt: skip
@@ -515,6 +585,7 @@ def test_sooner_arrival_is_cleaned_first(h):
 
 
 def test_late_flag_on_the_board(h):
+    at_hour(h, 14)
     checkout(h, "102")  # one room in the queue: ready in about 30 minutes
     arrival_in(h, "102", 20)
     assert (board(h)["102"]["late"], board(h, "manager")["102"]["late"]) == (True, True)
@@ -554,14 +625,30 @@ def test_needs_cleaning_with_the_guest_in_is_a_stayover(h):
     assert me.get(f"{API}/tasks/{t['id']}").json()["cleaning_type"] == "stayover"
 
 
-def test_arrival_time_over_12_hours_ago_means_tomorrow(h):
-    arrive(h["front_desk"], h, "102", hhmm(h, -13 * 60))  # e.g. 00:30 typed at 13:30... or 09:00 typed at 22:00
-    work()
-    assert 10.9 < saved_in_hours(h, "102") < 11.1  # tomorrow, not lost
-    arrive(h["front_desk"], h, "102", hhmm(h, -120))  # 2 hours ago: the guest is already due, so it stays today
-    work()
-    assert -2.1 < saved_in_hours(h, "102") < -1.9
-    assert board(h)["102"]["late"] is True
+@pytest.mark.parametrize("hour,passed,today", [(14, "01:00", "18:00"), (14, "13:59", "15:00"), (23, "00:30", None), (0, None, "00:59")])
+def test_a_time_that_has_passed_today_asks_first(h, hour, passed, today):
+    checkout(h, "102")  # one room in the queue: ready in about 30 minutes
+    at_hour(h, hour)
+    if today:
+        assert arrive(h["front_desk"], h, "102", today).status_code == 204
+        work()
+        assert (board(h)["102"]["arrival_time"], board(h)["102"]["arrival_day"]) == (today, 0)
+    if passed:
+        was = board(h)["102"]["arrival_at"]
+        assert arrive(h["front_desk"], h, "102", passed).json()["code"] == "TIME_PASSED"
+        work()
+        assert board(h)["102"]["arrival_at"] == was  # nothing saved without the answer
+        assert arrive(h["front_desk"], h, "102", passed, tomorrow=True).status_code == 204
+        work()
+        r = board(h)["102"]
+        assert (r["arrival_time"], r["arrival_day"], r["late"]) == (passed, 1, False)  # 00:30 at 23:xx too: tomorrow is never late
+
+
+def test_an_old_arrival_time_keeps_its_day(h):
+    at_hour(h, 1)
+    arrival_in(h, "102", -3 * 60)  # saved before the change: only shown, not changed
+    r = board(h)["102"]
+    assert (r["arrival_day"], r["late"]) == (-1, True)
 
 
 def test_an_inspected_room_with_no_task_is_never_late(h):

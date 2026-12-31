@@ -31,14 +31,15 @@ export default function App() {
   const [at] = usePath()
   const signup = at === 'signup'
   const [hotel, setHotel] = useState(phoneHotel) // opened with the staff phone link
-  // The main address and /login always show the login, also for someone logged in: they never turn into a role's page by themselves.
-  // Only the phone link (?hotel=<id>) goes on to the page of a cleaner who is still logged in.
-  const landing = (at === undefined || at === 'login') && !phoneHotel()
+  // Someone logged in never sees the login on the main address or /login: RoleHome opens their start page.
+  // Only "Log in as someone else" (/login?other, on another role's page) shows it to them.
+  const atLogin = (at === undefined || at === 'login') && !phoneHotel()
+  const other = !!me && atLogin && new URLSearchParams(location.search).has('other')
   useEffect(() => { if (me) { setWho(undefined); setEmail(false) } }, [at]) // eslint-disable-line react-hooks/exhaustive-deps
   /** Opens the page asked for before the login (`next`, only one of this role's pages), or the start page. */
   const loggedIn = (is: Me) => {
     const mine = ROLE_PATH[is.role], next = new URLSearchParams(location.search).get('next') ?? ''
-    if (landing) history.pushState(null, '', isPageOf(mine, next) ? next : `/${mine}`)
+    if (atLogin) history.pushState(null, '', isPageOf(mine, next) ? next : `/${mine}`)
     setMe(is)
   }
 
@@ -117,7 +118,7 @@ export default function App() {
       <span className="size-6 animate-spin rounded-full border-4 border-brand-200 border-t-brand-600" aria-hidden />{t('app.loading')}
     </p>
   )
-  else if (me && !landing) screen = (
+  else if (me && !other) screen = (
     <RoleHome me={me} onLogout={() => loggedOut(me, '')} />
   )
   else if (signup) screen = <Signup onBack={() => history.pushState(null, '', '/login')} />
@@ -127,8 +128,8 @@ export default function App() {
   else screen = <Login who={who} onLogin={loggedIn} onSignup={me ? undefined : () => history.pushState(null, '', '/signup')}
                        onBack={who || hotel ? () => { setWho(undefined); setEmail(false) } : undefined} />
 
-  // Logged out, or a login address: a hotel photo over the whole page with the form in a white box, the same for names, PIN and email.
-  if (me === null || (me && landing)) return (
+  // Logged out, or logging in as someone else: a hotel photo over the whole page with the form in a white box, the same for names, PIN and email.
+  if (me === null || other) return (
     <>
       <UpdateBar />
       <div className="login-photo grid min-h-dvh max-lg:grid-rows-[auto_1fr] lg:grid-cols-2">

@@ -7,7 +7,7 @@ import LostFound from './LostFound'
 import Overview from './Overview'
 import Profile from './Profile'
 import { GuestRequests, OpenRepairs } from './GuestRequests'
-import { Alert, CHIP, Done, FlagOff, Flags, isReady, OutNote, RoomBoard, Sections, Skeleton, TONE, useLoad, usePending, type Out, type RoomFlags } from './ui'
+import { Alert, Done, FlagOff, Flags, isReady, OutNote, RoomBoard, RushOff, Sections, Skeleton, StatusChip, TONE, useLoad, usePending, type Out, type RoomFlags } from './ui'
 
 type Row = RoomFlags & Out & {
   id: string
@@ -16,6 +16,7 @@ type Row = RoomFlags & Out & {
   occupancy: string
   task_status: string | null
   cleaner: string | null
+  rushed: boolean
 }
 
 const hasGuest = (r: Row) => r.occupancy === 'occupied' || r.occupancy === 'due_out' // someone who can check out
@@ -72,11 +73,12 @@ export default function Manager() {
       {data && <RoomBoard rooms={data.rooms} card={(r) => (
         <li key={r.id} className={`card flex flex-col gap-1.5 p-3 ${TONE[r.condition] ?? ''}`}>
           <p className="text-lg font-extrabold">{t('room', { number: r.number })}</p>
-          <p className="text-sm text-stone-700">{t(`occupancy.${r.occupancy}`)} · <span className={`rounded-full px-2 font-semibold ${CHIP[r.condition] ?? ''}`}>{t(`condition.${r.condition}`)}</span></p>
+          <p className="text-sm text-stone-700">{t(`occupancy.${r.occupancy}`)} · <StatusChip room={r} /></p>
           <OutNote room={r} />
           {r.task_status && <p className="text-sm text-stone-700">{t(`task.${r.task_status}`)}{r.cleaner && ` · ${r.cleaner}`}</p>}
           <Flags room={r} />
           <FlagOff room={r} done={(m, e) => { setMsg(m); setErr(e); if (m) setTimeout(load, 2000) }} />
+          <RushOff room={r} done={(m, e) => { setMsg(m); setErr(e); if (m) setTimeout(load, 2000) }} />
           {hasGuest(r) && (sent.pending.includes(r.id)
             ? <p className="mt-auto flex min-h-12 items-center gap-2 font-semibold text-brand-800"><span className="size-4 animate-spin rounded-full border-2 border-brand-200 border-t-brand-700" aria-hidden />{t('rooms.sending')}</p>
             : <button className="btn btn-ghost btn-sm mt-auto w-full" aria-disabled={busy}

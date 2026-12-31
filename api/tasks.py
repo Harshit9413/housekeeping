@@ -221,6 +221,7 @@ BOOKED = (f"CASE WHEN {OUT} THEN (SELECT count(*) FROM website_requests w WHERE 
 # Late: the guest's arrival time comes before the room's ready time. No ready time yet (nobody has the room): late
 # within this many minutes of the arrival. ponytail: a fixed margin, per-hotel setting if managers ask.
 LATE_MARGIN_MINUTES = 60
+ARRIVAL_DAY = f"(({ARRIVAL} AT TIME ZONE h.time_zone)::date - {TODAY})"  # -1 yesterday, 0 today, 1 tomorrow (never late), in hotel time
 RUSH_REASONS = ("guest_waiting", "early_arrival", "vip_arrival")  # a pick list, so no guest name is ever saved
 
 
@@ -236,10 +237,11 @@ def rooms(me: Me = Depends(require("manager", "supervisor", "front_desk"))) -> d
             f"{NEEDS_CLEANER} AS needs_cleaner, {BOOKED} AS booked, coalesce({TO_INSPECT}, false) AS to_inspect, t.id AS task_id, "
             f"CASE WHEN NOT {STAY_DONE} THEN t.status END AS task_status, t.staff_id, s.display_name AS cleaner, "
             f"q.n * {MINUTES_PER_ROOM} AS ready_in_minutes, coalesce(t.priority = 0 AND t.status <> 'ready', false) AS rushed, "
-            f"{ARRIVAL} AS arrival_at, coalesce(t.status IS DISTINCT FROM 'ready' AND NOT (t.id IS NULL AND r.condition = 'inspected') "
+            f"{ARRIVAL} AS arrival_at, to_char({ARRIVAL} AT TIME ZONE h.time_zone, 'HH24:MI') AS arrival_time, {ARRIVAL_DAY} AS arrival_day, "
+            f"coalesce({ARRIVAL_DAY} <= 0 AND t.status IS DISTINCT FROM 'ready' AND NOT (t.id IS NULL AND r.condition = 'inspected') "
             f"AND now() + interval '1 minute' * "
             f"coalesce(q.n * {MINUTES_PER_ROOM}, {LATE_MARGIN_MINUTES}) > {ARRIVAL}, false) AS late "
-            "FROM rooms r LEFT JOIN LATERAL (SELECT * FROM tasks t WHERE t.hotel_id = r.hotel_id AND t.room_id = r.id "
+            "FROM rooms r JOIN hotels h ON h.id = r.hotel_id LEFT JOIN LATERAL (SELECT * FROM tasks t WHERE t.hotel_id = r.hotel_id AND t.room_id = r.id "
             "ORDER BY t.id DESC LIMIT 1) t ON true "  # task ids are uuidv7: newest last
             "LEFT JOIN staff s ON s.hotel_id = t.hotel_id AND s.id = t.staff_id "
             f"LEFT JOIN ({QUEUE}) q ON q.id = t.id "
@@ -322,23 +324,48 @@ def assign(body: AssignIn, me: Me = Depends(require(*INSPECTORS))) -> None:
                        "to_staff_id": str(body.staff_id)}, by=str(me.user_id))  # fmt: skip
 
 
+RUSHERS = ("manager", "supervisor", "front_desk")  # who may add a rush may also remove it
+
+
 class RushIn(BaseModel):
     reason: Literal[RUSH_REASONS]
 
 
 @router.post("/rooms/{room_id}/rush", status_code=204)
-def rush(room_id: uuid.UUID, body: RushIn, me: Me = Depends(require("manager", "supervisor", "front_desk"))) -> None:
-    """F-02 "Rush this room": event rush_requested; agent #2 puts the room's open task first. Once per task."""
+def rush(room_id: uuid.UUID, body: RushIn, me: Me = Depends(require(*RUSHERS))) -> None:
+    """F-02 "Rush this room": event rush_requested; agent #2 puts the room's open task first. Once per task,
+    and once more after each "Remove rush". The event keeps who did it."""
     with hotel_tx(me.hotel_id) as c:
-        r = c.execute(text("SELECT r.id, t.id AS task_id FROM rooms r LEFT JOIN tasks t ON t.hotel_id = r.hotel_id "
+        r = c.execute(text("SELECT r.id, t.id AS task_id, t.priority FROM rooms r LEFT JOIN tasks t ON t.hotel_id = r.hotel_id "
                            "AND t.room_id = r.id AND t.status <> 'ready' WHERE r.id = :r"), {"r": room_id}).first()  # fmt: skip
         if r is None:
             raise fail(404, "NOT_FOUND", "Room not found.")
         if r.task_id is None:
             raise fail(409, "NOTHING_TO_RUSH", "This room is not waiting for cleaning.")
-        if not add_event(c, me.hotel_id, "rush_requested", f"rush:{r.task_id}",
+        n = times(c, me, "rush_removed", r.task_id)
+        if r.priority == a02_priority.RUSH or not add_event(c, me.hotel_id, "rush_requested", f"rush:{r.task_id}" + (f":{n}" if n else ""),
                          {"room_id": r.id, "task_id": str(r.task_id), "reason": body.reason}, by=str(me.user_id)):  # fmt: skip
             raise fail(409, "ALREADY_RUSHED", "This room is already rushed.")
+
+
+def times(c, me: Me, event, task_id) -> int:
+    return c.execute(text("SELECT count(*) FROM events_outbox WHERE hotel_id = :h AND event_name = :n AND payload->>'task_id' = :t"),
+                     {"h": me.hotel_id, "n": event, "t": str(task_id)}).scalar()  # fmt: skip
+
+
+@router.delete("/rooms/{room_id}/rush", status_code=204)
+def unrush(room_id: uuid.UUID, me: Me = Depends(require(*RUSHERS))) -> None:
+    """"Remove rush": event rush_removed; agent #2 gives the task its normal priority again. Cleaner, arrival time and status stay."""
+    with hotel_tx(me.hotel_id) as c:
+        r = c.execute(text("SELECT r.id, t.id AS task_id, t.priority FROM rooms r LEFT JOIN tasks t ON t.hotel_id = r.hotel_id "
+                           "AND t.room_id = r.id AND t.status <> 'ready' WHERE r.id = :r"), {"r": room_id}).first()  # fmt: skip
+        if r is None:
+            raise fail(404, "NOT_FOUND", "Room not found.")
+        # One removal per rush: two people pressing at once are one removal, by the first of them.
+        if r.priority != a02_priority.RUSH or not add_event(
+                c, me.hotel_id, "rush_removed", f"unrush:{r.task_id}:{times(c, me, 'rush_requested', r.task_id)}",
+                {"room_id": r.id, "task_id": str(r.task_id)}, by=str(me.user_id)):  # fmt: skip
+            raise fail(409, "NOT_RUSHED", "This room is not rushed.")
 
 
 @router.post("/rooms/{room_id}/checkout", status_code=204)
@@ -415,6 +442,7 @@ def set_flag(room_id: uuid.UUID, body: FlagIn, me: Me = Depends(require("manager
 
 class ArrivalIn(BaseModel):
     at: str | None = Field(pattern=r"^([01][0-9]|2[0-3]):[0-5][0-9]$")  # "HH:MM" hotel time; None clears it
+    tomorrow: bool = Field(default=False, strict=True)  # the person was told that the time has passed today
 
 
 @router.post("/rooms/{room_id}/arrival", status_code=204)
@@ -422,15 +450,17 @@ def set_arrival(room_id: uuid.UUID, body: ArrivalIn, me: Me = Depends(require("m
     """Event arrival_time_set: when the next guest is expected (a time only, no name). Not a status change, so the front
     desk may do it. The Orchestrator saves it with a history row; a sooner guest's room is cleaned sooner (ORDER)."""
     with hotel_tx(me.hotel_id) as c:
-        # Today at HH:MM, or tomorrow if that is over 12 hours ago (00:30 typed at 22:00 means tonight, not last night).
-        # ponytail: a time 1-12 hours ago stays today (the guest is already due); a date picker if hotels need days ahead.
-        r = c.execute(text("SELECT r.id, r.version, x.at + CASE WHEN x.at < now() - interval '12 hours' THEN interval '1 day' "
-                           "ELSE interval '0' END AS at FROM rooms r JOIN hotels h ON h.id = r.hotel_id, LATERAL (SELECT "
-                           "((now() AT TIME ZONE h.time_zone)::date + CAST(:t AS time)) AT TIME ZONE h.time_zone AS at) x "
-                           "WHERE r.id = :r"),
+        # The next HH:MM on the hotel's clock. When that is not today the person says so first: nobody means it without knowing.
+        # ponytail: today or tomorrow only; a date picker if hotels need days ahead.
+        r = c.execute(text("SELECT r.id, r.version, x.passed, ((x.day + x.passed::int + CAST(:t AS time)) AT TIME ZONE h.time_zone) AS at "
+                           "FROM rooms r JOIN hotels h ON h.id = r.hotel_id, LATERAL (SELECT n.now::date AS day, "
+                           "coalesce(CAST(:t AS time) < date_trunc('minute', n.now)::time, false) AS passed "
+                           "FROM (SELECT now() AT TIME ZONE h.time_zone AS now) n) x WHERE r.id = :r"),
                       {"r": room_id, "t": body.at}).first()  # fmt: skip
         if r is None:
             raise fail(404, "NOT_FOUND", "Room not found.")
+        if r.passed and not body.tomorrow:
+            raise fail(409, "TIME_PASSED", "This time has already passed today.")
         if not add_event(c, me.hotel_id, "arrival_time_set", f"arrival:{r.id}:{r.version}",
                          {"room_id": r.id, "at": r.at and r.at.isoformat()}, by=str(me.user_id)):  # fmt: skip
             raise fail(409, "TRY_AGAIN", "This change is already on its way.")

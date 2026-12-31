@@ -1,7 +1,7 @@
 """Agent #2 Cleaning Priority (P2-T11). Code only, no AI. Emits no events.
 
 On checkout it gives the room one open task with a priority (1 = first) and a reason.
-Rush (P3-T22): the front desk's "Rush this room" puts the open task first.
+Rush (P3-T22): the front desk's "Rush this room" puts the open task first; "Remove rush" gives it its normal priority again.
 ponytail: flags only; missing data comes LATER. A sooner guest arrival sorts first inside the same priority (read time,
 not a score: db.rooms.ARRIVAL). DND/refused rooms are held by agent #1 (Step 2).
 """
@@ -56,3 +56,16 @@ def rush(c, hotel_id, ev):
     if task_id is None:  # became Ready before the worker got here: nothing to rush
         return "ok", {"skipped": "no open task"}
     return "ok", {"task_id": str(task_id), "priority": RUSH, "reason": why}
+
+
+def unrush(c, hotel_id, ev):
+    """"Remove rush" (event rush_removed): the same rule as for a new task. Cleaner and status stay."""
+    flags = c.execute(text("SELECT vip, early_arrival, late_checkout, occupancy FROM rooms WHERE id = :r AND hotel_id = :h"),
+                      {"r": ev.payload["room_id"], "h": hotel_id}).one()  # fmt: skip
+    n, why = priority(**flags._mapping)
+    task_id = c.execute(text("UPDATE tasks SET priority = :p, priority_reason = :why, updated_at = now(), updated_by = 'agent:#2' "
+                             "WHERE hotel_id = :h AND id = :t AND priority = :rush AND status <> 'ready' RETURNING id"),
+                        {"p": n, "why": why, "h": hotel_id, "t": ev.payload["task_id"], "rush": RUSH}).scalar()  # fmt: skip
+    if task_id is None:  # became Ready before the worker got here
+        return "ok", {"skipped": "no rushed task"}
+    return "ok", {"task_id": str(task_id), "priority": n, "reason": why}

@@ -32,6 +32,8 @@ ROUTES = {
     "repair_done": ({"condition": "dirty"}, (("agent:#2", a02_priority.run), ("agent:#1", a01_assignment.run))),
     # P3-T22: no room change; #2 puts the task first, #1 gives it out if no cleaner has it yet.
     "rush_requested": ({}, (("agent:#2", a02_priority.rush), ("agent:#1", a01_assignment.run))),
+    # "Remove rush": only the place in the list changes, so #1 has nothing to do.
+    "rush_removed": ({}, (("agent:#2", a02_priority.unrush),)),
     # Admin turned a cleaner off: #1 gives their unfinished task to another cleaner. No room change.
     "cleaner_turned_off": ({}, (("agent:#1", a01_assignment.run),)),
     # Step 3, POST /rooms/{id}/change (supervisor or manager). A block re-checks a Ready room (R5); Dirty gets a new task.

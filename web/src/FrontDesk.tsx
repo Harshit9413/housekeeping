@@ -4,7 +4,7 @@ import { api, errorKey } from './api'
 import LostFound from './LostFound'
 import Profile from './Profile'
 import { GuestRequests, Minibar } from './GuestRequests'
-import { Alert, Arrival, CONDITIONS, Done, Flags, ICON, Icon, isReady, OutNote, Sections, Skeleton, stage, STAGE_BG, Stats, TINT, useLoad, type Out, type RoomFlags } from './ui'
+import { Alert, Arrival, Done, Flags, Icon, isReady, OutNote, RushOff, Sections, Skeleton, stage, STAGE_BG, StageChips, Stats, TINT, useLoad, type Out, type RoomFlags } from './ui'
 import { WebsiteRequests } from './WebsiteRequests'
 
 type Row = RoomFlags & Out & {
@@ -16,6 +16,8 @@ type Row = RoomFlags & Out & {
   ready_in_minutes: number | null
   rushed: boolean
   arrival_at: string | null
+  arrival_time: string | null // in the hotel's time zone
+  arrival_day: number | null // -1 yesterday, 0 today, 1 tomorrow
   late: boolean
 }
 const REASONS = ['guest_waiting', 'early_arrival', 'vip_arrival'] as const
@@ -58,7 +60,8 @@ export default function FrontDesk() {
     out(r) ? t(`condition.${r.condition}`)
       : isReady(r) ? t('task.ready')
       : r.task_status ? t(`task.${r.task_status}`) : `${t(`occupancy.${r.occupancy}`)} · ${t(`condition.${r.condition}`)}`
-  const arrival = (r: Row, small = false) => <Arrival small={small} room={r} done={(m, e) => { setMsg(m); setErr(e); if (m) setTimeout(load, 2000) }} />
+  const said = (m: string, e: string) => { setMsg(m); setErr(e); if (m) setTimeout(load, 2000) }
+  const arrival = (r: Row, small = false) => <Arrival small={small} room={r} done={said} />
 
   // A room someone is waiting for or working on: how far it is, when it is ready, and what the desk can do.
   const card = (r: Row) => (
@@ -81,6 +84,7 @@ export default function FrontDesk() {
           <button className="btn btn-stop btn-sm w-full" aria-disabled={busy}
                   aria-label={t('desk.rushRoom', { number: r.number })} onClick={() => rush(r)}><span aria-hidden>⚡</span> {t('desk.rush')}</button>
         )}
+        <RushOff room={r} done={said} />
         {arrival(r)}
       </div>
     </li>
@@ -92,13 +96,13 @@ export default function FrontDesk() {
       <p className="flex items-center gap-1.5 pr-12 text-sm text-slate-700"><span className={`size-2.5 shrink-0 rounded-full ${STAGE_BG[stage(r)]}`} aria-hidden />{status(r)}</p>
       <OutNote room={r} />
       <Flags room={r} />
+      <RushOff room={r} done={said} />
       {arrival(r, true)}
     </li>
   )
 
   const all = data?.rooms ?? []
-  const count = (c: string) => all.filter((r) => r.condition === c).length
-  const shown = all.filter((r) => (!pick || r.condition === pick) && r.number.toLowerCase().includes(q.trim().toLowerCase()))
+  const shown = all.filter((r) => (!pick || stage(r) === pick) && r.number.toLowerCase().includes(q.trim().toLowerCase()))
   const coming = (r: Row) => (r.occupancy === 'arrival_today' || !!r.arrival_at) && !isReady(r)
   const working = (r: Row) => !coming(r) && !out(r) && !!r.task_status && OPEN.includes(r.task_status)
   const arrivals = shown.filter(coming)
@@ -129,12 +133,7 @@ export default function FrontDesk() {
             </select>
           </label>
         </div>
-        <div role="group" aria-label={t('rooms.filter')} className="flex flex-wrap gap-2">
-          <button className="chip" aria-pressed={!pick} onClick={() => setPick('')}>{t('rooms.all')} <span className="tabular-nums">{all.length}</span></button>
-          {CONDITIONS.filter((c) => count(c) || pick === c).map((c) => (
-            <button key={c} className="chip" aria-pressed={pick === c} onClick={() => setPick(c)}><span aria-hidden>{ICON[c]}</span>{t(`condition.${c}`)} <span className="tabular-nums">{count(c)}</span></button>
-          ))}
-        </div>
+        <StageChips rooms={all} pick={pick} onPick={setPick} />
       </div>
       {!data && !error && <Skeleton n={6} />}
       {data && !shown.length && <p className="card">{t('board.none')}</p>}

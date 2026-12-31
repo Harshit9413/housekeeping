@@ -49,22 +49,50 @@ export function FlagOff({ room, done }: { room: RoomFlags & { id: string; number
   ))
 }
 
-// ponytail: shows the browser's clock; same as hotel time while staff use the hotel's own computers.
-const hm = (iso: string) => new Date(iso).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })
+/** Take a rush off a room (front desk, supervisor, manager). Shown only while the room is rushed; the worker applies it in a few seconds. */
+export function RushOff({ room, done }: { room: { id: string; number: string; rushed: boolean }; done: (msg: string, err: string) => void }) {
+  const { t } = useTranslation()
+  const [busy, setBusy] = useState(false) // stays on after it worked, until the room is no longer rushed
+  useEffect(() => { if (!room.rushed) setBusy(false) }, [room.rushed])
+  if (!room.rushed) return null
+  async function off() {
+    if (busy) return
+    setBusy(true)
+    try {
+      await api(`/rooms/${room.id}/rush`, undefined, 'DELETE')
+      done(t('desk.unrushed', { number: room.number }), '')
+    } catch (e) {
+      setBusy(false)
+      done('', errorKey(e))
+    }
+  }
+  return (
+    <button className="btn btn-ghost btn-sm w-full" aria-disabled={busy} onClick={off}
+            aria-label={t('desk.unrushRoom', { number: room.number })}><span aria-hidden>✕</span> {t('desk.unrush')}</button>
+  )
+}
 
-/** Front desk: the time the guest arrives today. The server says "late"; the worker saves the time in a few seconds. */
-export function Arrival({ room, done, small = false }: { small?: boolean; room: { id: string; number: string; arrival_at?: string | null; late?: boolean }; done: (msg: string, err: string) => void }) {
+/** Which day the server says it is, in hotel time: the ending of the words that name it. */
+const DAY: Record<number, string> = { [-1]: 'yesterday', 1: 'tomorrow' }
+
+/** Front desk: the time the guest arrives. The server knows the hotel's clock: it says "late", and refuses a time that has passed
+ *  today until the person says "tomorrow". The worker saves the time in a few seconds. */
+export function Arrival({ room, done, small = false }: { small?: boolean; room: { id: string; number: string; arrival_time: string | null; arrival_day: number | null; late: boolean }; done: (msg: string, err: string) => void }) {
   const { t } = useTranslation()
   const [at, setAt] = useState('')
+  const [passed, setPassed] = useState(false) // the warning is open
+  const box = useRef<HTMLInputElement>(null)
   const [busy, setBusy] = useState(false)
-  async function save(v: string | null) {
+  async function save(v: string | null, tomorrow = false) {
     if (busy || v === '') return
     setBusy(true)
     try {
-      await api(`/rooms/${room.id}/arrival`, { at: v })
-      done(t(v ? 'arrival.sent' : 'arrival.cleared', { number: room.number, time: v }), '')
+      await api(`/rooms/${room.id}/arrival`, { at: v, tomorrow })
+      done(t(v ? 'arrival.sent' : 'arrival.cleared', { number: room.number, time: v, context: tomorrow ? 'tomorrow' : undefined }), '')
       setAt('')
+      setPassed(false)
     } catch (e) {
+      if (e instanceof ApiError && e.code === 'TIME_PASSED') return setPassed(true)
       done('', errorKey(e))
     } finally {
       setBusy(false)
@@ -72,9 +100,9 @@ export function Arrival({ room, done, small = false }: { small?: boolean; room: 
   }
   return (
     <div className="space-y-1.5">
-      {room.arrival_at && (
+      {room.arrival_time && (
         <p className="flex flex-wrap items-center gap-1.5 text-sm font-semibold text-stone-800">
-          <span aria-hidden>🛎</span> {t('arrival.at', { time: hm(room.arrival_at) })}
+          <span aria-hidden>🛎</span> {t('arrival.at', { time: room.arrival_time, context: DAY[room.arrival_day ?? 0] })}
           {room.late && <span className="animate-pop rounded-full bg-red-100 px-2.5 font-bold text-red-800 ring-1 ring-red-400">⚠ {t('arrival.late')}</span>}
         </p>
       )}
@@ -85,16 +113,25 @@ export function Arrival({ room, done, small = false }: { small?: boolean; room: 
         <div className="mt-2 flex flex-wrap items-end gap-2">
         <label className="min-w-32 flex-1 text-sm font-semibold text-stone-700">
           {t('arrival.label')}
-          <input type="time" className="field" value={at} onChange={(e) => setAt(e.target.value)}
+          <input ref={box} type="time" className="field" value={at} onChange={(e) => { setAt(e.target.value); setPassed(false) }}
                  aria-label={t('arrival.room', { number: room.number })} />
         </label>
         <button className="btn btn-ghost btn-sm" aria-disabled={busy || !at} onClick={() => save(at)}
                 aria-label={t('arrival.setRoom', { number: room.number })}>{t('arrival.set')}</button>
-        {room.arrival_at && (
+        {room.arrival_time && (
           <button className="btn btn-ghost btn-sm" aria-disabled={busy} onClick={() => save(null)}
                   aria-label={t('arrival.clearRoom', { number: room.number })}>{t('arrival.clear')}</button>
         )}
         </div>
+        {passed && (
+          <div role="alert" className="mt-2 space-y-2 rounded-xl border-l-4 border-amber-600 bg-amber-50 p-3 font-semibold text-amber-950">
+            <p>{t('arrival.passed')}</p>
+            <div className="flex flex-wrap gap-2">
+              <button className="btn btn-ghost btn-sm" onClick={() => { setPassed(false); box.current?.focus() }}>{t('arrival.change')}</button>
+              <button className="btn btn-primary btn-sm" aria-disabled={busy} onClick={() => save(at, true)}>{t('arrival.tomorrow')}</button>
+            </div>
+          </div>
+        )}
       </details>
     </div>
   )
@@ -125,7 +162,6 @@ export const CHIP: Record<string, string> = {
   inspected: 'bg-emerald-100 text-emerald-900', out_of_order: 'bg-stone-200 text-stone-800', out_of_service: 'bg-stone-200 text-stone-800',
 }
 
-export const CONDITIONS = ['dirty', 'pickup', 'clean', 'inspected', 'out_of_order', 'out_of_service']
 export const ICON: Record<string, string> = { dirty: '🧹', pickup: '🧺', clean: '✨', inspected: '✅', out_of_order: '🔧', out_of_service: '⛔' }
 
 /** Guests staying on, leaving and coming today: a room's occupancy -> the name of its Dashboard card. */
@@ -133,25 +169,42 @@ const STAYS: Record<string, string> = { occupied: 'stay', due_out: 'departures',
 /** The one rule for the number on a Dashboard card and for the rooms its link shows. */
 export const inStay = (stay: string) => (r: { occupancy: string }) => r.occupancy === stay
 
-/** Rooms by floor, with filter chips per condition (count in each chip). `card` draws one <li>. */
-export function RoomBoard<R extends { id: string; floor: number; condition: string; occupancy: string }>({ rooms, card }: { rooms: R[]; card: (r: R) => ReactNode }) {
+type Staged = Parameters<typeof stage>[0]
+/** Filter buttons for All rooms, counted by `stage`, the same rule as the Dashboard and the Room board. Every room is in exactly one. */
+export function StageChips({ rooms, pick, onPick, children }: { rooms: Staged[]; pick: string; onPick: (s: Stage | '') => void; children?: ReactNode }) {
+  const { t } = useTranslation()
+  return (
+    <div role="group" aria-label={t('rooms.filter')} className="flex flex-wrap gap-2">
+      <button className="chip" aria-pressed={!pick} onClick={() => onPick('')}>{t('rooms.all')} <span className="tabular-nums">{rooms.length}</span></button>
+      {children}
+      {STAGES.map((s) => (
+        <button key={s} className="chip" aria-pressed={pick === s} onClick={() => onPick(s)}>
+          <span aria-hidden>{STAGE_ICON[s]}</span>{t(`stage.${s}`)} <span className="tabular-nums">{rooms.filter((r) => stage(r) === s).length}</span>
+        </button>
+      ))}
+    </div>
+  )
+}
+
+/** The room's status in a coloured pill. A room being cleaned says so: only a room still waiting for a cleaner's Start is "Dirty". */
+export function StatusChip({ room }: { room: Staged }) {
+  const { t } = useTranslation()
+  const progress = stage(room) === 'progress'
+  return <span className={`rounded-full px-2 text-sm font-semibold ${progress ? 'bg-amber-100 text-amber-900' : CHIP[room.condition] ?? ''}`}>{t(progress ? 'stage.progress' : `condition.${room.condition}`)}</span>
+}
+
+/** Rooms by floor, with filter chips (StageChips). `card` draws one <li>. */
+export function RoomBoard<R extends Staged & { id: string; floor: number; occupancy: string }>({ rooms, card }: { rooms: R[]; card: (r: R) => ReactNode }) {
   const { t } = useTranslation()
   const [show, setPick] = useShow()
   const stays = STAYS[show] // opened from a Dashboard card
-  const pick = stays || CONDITIONS.some((c) => c === show) ? show : '' // any other word in the address = all rooms
-  const count = (c: string) => rooms.filter((r) => r.condition === c).length
-  const shown = !pick ? rooms : stays ? rooms.filter(inStay(pick)) : rooms.filter((r) => r.condition === pick)
+  const pick = stays || STAGES.some((s) => s === show) ? show : '' // any other word in the address = all rooms
+  const shown = !pick ? rooms : rooms.filter(stays ? inStay(pick) : (r) => stage(r) === pick)
   return (
     <>
-      <div role="group" aria-label={t('rooms.filter')} className="flex flex-wrap gap-2">
-        <button className="chip" aria-pressed={!pick} onClick={() => setPick('')}>{t('rooms.all')} <span className="tabular-nums opacity-75">{rooms.length}</span></button>
+      <StageChips rooms={rooms} pick={pick} onPick={setPick}>
         {stays && <button className="chip" aria-pressed>{t(`dash.${stays}`)} <span className="tabular-nums">({shown.length})</span></button>}
-        {CONDITIONS.filter((c) => count(c) || pick === c).map((c) => (
-          <button key={c} className="chip" aria-pressed={pick === c} onClick={() => setPick(c)}>
-            <span aria-hidden>{ICON[c]}</span>{t(`condition.${c}`)} <span className="tabular-nums opacity-75">{count(c)}</span>
-          </button>
-        ))}
-      </div>
+      </StageChips>
       {pick && !shown.length && <p className="card">{t(stays ? `rooms.no_${stays}` : 'board.none')}</p>}
       {[...new Set(shown.map((r) => r.floor))].map((f) => (
         <section key={f} className="space-y-2">

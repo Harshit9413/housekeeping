@@ -130,6 +130,7 @@
     "RESTOCK_OPEN": "Restocking is not done. Press Fail so the cleaner can restock.",
     "NOTHING_TO_RUSH": "This room is not waiting for cleaning, so there is nothing to rush.",
     "ALREADY_RUSHED": "This room is already rushed. It is first in the cleaner's list.",
+    "NOT_RUSHED": "This room is not rushed any more.",
     "BAD_TIME_ZONE": "Pick a time zone from the list, for example Asia/Kolkata.",
     "EMAIL_TAKEN": "Someone already uses this email. Use another one.",
     "NOT_YOURSELF": "You cannot change your own account.",
@@ -251,6 +252,11 @@
   },
   "arrival": {
     "at": "Guest at {{time}}",
+    "at_tomorrow": "Guest tomorrow at {{time}}",
+    "at_yesterday": "Guest yesterday at {{time}}",
+    "passed": "This time has already passed today. Is the guest arriving tomorrow?",
+    "change": "Change time",
+    "tomorrow": "Save for tomorrow",
     "late": "Late: won't be ready in time",
     "open": "Set guest arrival time",
     "label": "Guest arrives at",
@@ -260,6 +266,7 @@
     "clear": "Clear",
     "clearRoom": "Clear arrival time, room {{number}}",
     "sent": "Room {{number}}: guest at {{time}} saved. The board updates in a few seconds.",
+    "sent_tomorrow": "Room {{number}}: guest tomorrow at {{time}} saved. The board updates in a few seconds.",
     "cleared": "Room {{number}}: arrival time cleared."
   },
   "rooms": {
@@ -293,6 +300,9 @@
     "rushRoom": "Rush this room ({{number}})",
     "rushedBadge": "Rushed",
     "rushed": "Room {{number}} rushed. It moves to the top of the cleaner's list.",
+    "unrush": "Remove rush",
+    "unrushRoom": "Remove rush (room {{number}})",
+    "unrushed": "Room {{number}}: rush removed. It goes back to its normal place in the cleaner's list.",
     "preparing": "Being prepared",
     "others": "Other rooms",
     "search": "Find a room number",

@@ -8,7 +8,7 @@ import Linen from './Linen'
 import LostFound from './LostFound'
 import Profile from './Profile'
 import { GuestRequests, OpenRepairs } from './GuestRequests'
-import { Alert, big, CHIP, Done, FlagOff, Flags, OutNote, Photo, RoomBoard, Sections, Skeleton, TONE, useLoad, usePending, type Out, type RoomFlags } from './ui'
+import { Alert, big, Done, FlagOff, Flags, OutNote, Photo, RoomBoard, RushOff, Sections, Skeleton, StatusChip, TONE, useLoad, usePending, type Out, type RoomFlags } from './ui'
 
 /** Agent #3's output: checked (6 checks), missing_photo, or ai_error (verdict null). */
 type Ai = { outcome: 'checked' | 'missing_photo' | 'ai_error'; verdict: 'PASS' | 'FAIL' | 'UNVERIFIABLE' | null; missing?: string[]
@@ -145,7 +145,7 @@ function Advice({ ai }: { ai: Ai }) {
   )
 }
 
-type Row = RoomFlags & Out & { occupancy: string; id: string; number: string; floor: number; task_status: string | null }
+type Row = RoomFlags & Out & { occupancy: string; id: string; number: string; floor: number; task_status: string | null; rushed: boolean }
 const BLOCKED = ['out_of_order', 'out_of_service']
 /** What staff may change. Never Clean, Inspected or Ready: the server refuses those too (only agent #4 sets Ready). */
 function actions(r: Row) {
@@ -193,7 +193,7 @@ function RoomChanges() {
           <li key={r.id} className={`card space-y-2 p-3 ${TONE[r.condition] ?? ''}`}>
             <div className="flex items-center justify-between gap-2">
               <p className="text-lg font-extrabold">{t('room', { number: r.number })}</p>
-              <span className={`rounded-full px-2.5 text-sm font-semibold ${CHIP[r.condition] ?? ''}`}>{t(`condition.${r.condition}`)}</span>
+              <StatusChip room={r} />
             </div>
             <OutNote room={r} />
             <div className="flex gap-2">
@@ -207,6 +207,7 @@ function RoomChanges() {
             </div>
             <Flags room={r} />
             <FlagOff room={r} done={(m, e) => { setMsg(m); setErr(e); if (m) setTimeout(load, 2000) }} />
+            <RushOff room={r} done={(m, e) => { setMsg(m); setErr(e); if (m) setTimeout(load, 2000) }} />
           </li>
         )
       }} />}
