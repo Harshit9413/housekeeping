@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { useTranslation } from 'react-i18next'
 import { api, ApiError } from './api'
-import { Alert, Done } from './ui'
+import { Alert } from './ui'
 
 /** qty: towels and the like. status and details: a repair ("Something is broken"). */
 type Open = { item: string; qty?: number; cleaner?: string | null; status?: 'new' | 'assigned' | 'fixing'; details?: string | null }
@@ -26,8 +26,10 @@ export default function Guest() {
   const [broken, setBroken] = useState(false) // the "What is broken?" form is open
   const [brokenErr, setBrokenErr] = useState('')
   const brokenButton = useRef<HTMLButtonElement>(null)
+  const sentBox = useRef<HTMLDivElement>(null)
 
   useEffect(() => { api<View>('/guest/room', { token }).then(setView, (e) => setErr(say(e))) }, [token])
+  useEffect(() => { if (msg) sentBox.current?.focus() }, [msg])
   useEffect(() => { document.title = view ? `${t('room', { number: view.room_number })} · ${t('guest.title')}` : t('guest.title') }, [view, t])
 
   async function send(path: string, body: object, ok: string, fail: (e: unknown) => void = (e) => setErr(say(e))) {
@@ -68,7 +70,10 @@ export default function Guest() {
   return (
     <main className="mx-auto max-w-md space-y-4 p-4">
       <h1 className="heading text-3xl font-extrabold">{view ? t('room', { number: view.room_number }) : t('guest.title')}</h1>
-      <Done text={msg} />
+      {/* The guest's own answer stays on the page: it is not the staff message that goes away. */}
+      <div ref={sentBox} role="status" tabIndex={-1}>
+        {msg && <p key={msg} className="animate-pop rounded-xl border-l-4 border-emerald-600 bg-emerald-50 p-3 font-semibold text-emerald-900 shadow-sm">✓ {msg}</p>}
+      </div>
       <Alert text={err} />
       {/* always in the page, so a screen reader hears "Sending…" (a live region added later is often not read) */}
       <p role="status" className={status ? '' : 'sr-only'}>{status}</p>

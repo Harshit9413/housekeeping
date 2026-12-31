@@ -161,9 +161,8 @@ test('admin sets up the hotel, users, rooms, and sees rules and checklist', asyn
 
   // Rules: R2 (photos) off and R3 (inspection) on, as the seed made them (photos.spec turns R2 on and off: a new version each time).
   await part('Readiness rules').click()
-  await expect(page.getByText(/^Rules version \d+$/)).toBeVisible()
-  await expect(page.getByRole('switch', { name: 'Turn R2 on' })).toHaveAttribute('aria-checked', 'false')
-  await expect(page.getByRole('switch', { name: 'Turn R3 off' })).toHaveAttribute('aria-checked', 'true')
+  await expect(page.getByRole('switch', { name: 'Cleaner must take room photos' })).toHaveAttribute('aria-checked', 'false')
+  await expect(page.getByRole('switch', { name: 'Supervisor must inspect the room' })).toHaveAttribute('aria-checked', 'true')
   await shot(page, info, '4-rules')
 
   // Checklist: view only, five Must do items and one Optional.

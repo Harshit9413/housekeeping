@@ -7,13 +7,13 @@ import { usePage } from './usePage'
 import { Alert, big, Done, Skeleton, useAction, useLoad } from './ui'
 import { money, type Prices } from './HotelShell'
 import RoomsPart from './Rooms'
+import RulesPart from './Rules'
 import Users from './Users'
 import ZonePick from './ZonePick'
 import { day, fold, type Item } from './LostFound'
 
 type Hotel = { name: string; time_zone: string; pms_connected: boolean; lost_days: number; valuable_days: number; photo_keep_days: number | null; lost_item_hold_days: number | null; pms_writeback_as: string
   phone: string | null; address: string | null; email: string | null; check_in: string | null; check_out: string | null; messages_to: string | null }
-type Rules = { version: number; rules: Record<string, boolean> | null }
 
 const field = 'field'
 const box = 'card space-y-3'
@@ -183,38 +183,6 @@ function WebsiteForm({ saved }: { saved: AdminPrices }) {
       <Alert text={a.err} />
       <button className={`${big} btn-primary`} aria-disabled={a.busy}>{t('admin.save')}</button>
     </form>
-  )
-}
-
-function RulesPart() {
-  const { t } = useTranslation()
-  const { data, error, load } = useLoad<Rules>('/admin/rules', 600_000)
-  const a = useAction()
-  const now = { R2: data?.rules?.R2 ?? false, R3: data?.rules?.R3 ?? true }
-  const flip = (k: 'R2' | 'R3') => a.run(async () => {
-    const r = await api<Rules>('/admin/rules', { ...now, [k]: !now[k] })
-    load()
-    return t('admin.rules.saved', { version: r.version })
-  })
-  return (
-    <section className="max-w-xl space-y-3">
-      <h2 className="heading text-2xl font-extrabold">{t('admin.rules.title')}</h2>
-      <p>{t('admin.rules.version', { version: data?.version ?? 0 })}</p>
-      <p className="text-stone-700">{t('admin.rules.always')}</p>
-      <Done text={a.msg} />
-      <Alert text={error || a.err} />
-      {data && (['R2', 'R3'] as const).map((k) => (
-        <div key={k} className={box}>
-          <p className="font-bold">{t(`admin.rules.${k}`)}</p>
-          <p>{t(now[k] ? 'admin.rules.on' : 'admin.rules.off')}</p>
-          {k === 'R2' && <p className="text-stone-700">{t('admin.rules.R2note')}</p>}
-          <button role="switch" aria-checked={now[k]} aria-disabled={a.busy} onClick={() => flip(k)}
-                  className={`${big} ${now[k] ? 'btn-go' : 'btn-ghost'}`}>
-            {t(now[k] ? 'admin.rules.turnOff' : 'admin.rules.turnOn', { rule: k })}
-          </button>
-        </div>
-      ))}
-    </section>
   )
 }
 

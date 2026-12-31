@@ -25,9 +25,12 @@ async function shot(page: Page, info: TestInfo, name: string) {
 async function setR2(page: Page, on: boolean) {
   await logIn(page, 'Admin A')
   await page.getByRole('navigation', { name: 'Setup parts' }).getByRole('button', { name: 'Readiness rules' }).click()
-  const r2 = page.getByRole('switch', { name: /Turn R2 (on|off)/ })
+  const r2 = page.getByRole('switch', { name: 'Cleaner must take room photos' })
   await expect(r2).toBeVisible()
-  if ((await r2.getAttribute('aria-checked')) !== String(on)) await r2.click()
+  if ((await r2.getAttribute('aria-checked')) !== String(on)) {
+    await r2.click()
+    if (!on) await page.getByRole('alertdialog').getByRole('button', { name: 'Turn off' }).click()
+  }
   await expect(r2).toHaveAttribute('aria-checked', String(on))
   await logOut(page)
 }
@@ -102,7 +105,7 @@ test('photos: cleaner takes 5 photos → supervisor sees them and the AI summary
     // 4. Manager: with R2 on, the photos count, so agent #4 makes the room Ready.
     await logIn(page, 'Manager A')
     await openSection(page, 'All rooms')
-    await expect(card).toContainText('Vacant · Inspected', { timeout: 15_000 })
+    await expect(card).toContainText('Vacant · Ready', { timeout: 15_000 })
     await expect(card).toContainText(`Ready · ${cleaner}`)
     await logOut(page)
   } finally {

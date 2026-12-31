@@ -63,7 +63,7 @@ export default function Manager() {
         <div className="card flex animate-pop items-center gap-4 border-brand-200 bg-brand-50">
           <span className="grid size-12 shrink-0 place-items-center rounded-xl bg-white text-2xl" aria-hidden>🛎</span>
           <div className="min-w-0 flex-1 space-y-2">
-            <p className="text-lg font-bold text-brand-950">{t('rooms.arrivalsReady', { ready, total: arrivals.length })}</p>
+            <p className="text-lg font-bold text-brand-950">{t('rooms.arrivalsReady', { ready, count: arrivals.length })}</p>
             <progress className="block h-2.5 w-full" value={ready} max={arrivals.length || 1} aria-hidden />
           </div>
         </div>

@@ -1,5 +1,6 @@
 """P3-T23 / P3-T24: the admin's setup screen. Fake data only. Never print a secret."""
 
+import json
 import threading
 import time
 import uuid
@@ -294,7 +295,8 @@ def test_rules_are_new_versions_and_checklist_is_read_only(hotel):  # noqa: F811
     got = ad.post(f"{A}/rules", json={"R2": True, "R3": False}).json()
     assert got == {"version": 2, "rules": {"R1": True, "R4": True, "R5": True, "R6": True, "R2": True, "R3": False}}
     assert ad.get(f"{A}/rules").json() == got
-    assert ad.post(f"{A}/rules", json={"R2": True, "R3": False, "R1": False}).json()["version"] == 3  # R1 ignored: always on
+    assert ad.post(f"{A}/rules", json={"R2": False, "R3": False, "R1": False}).json()["version"] == 3  # R1 ignored: always on
+    assert ad.post(f"{A}/rules", json={"R3": False}).json()["version"] == 3  # nothing to change: no new version
     assert ad.get(f"{A}/rules").json()["rules"]["R1"] is True
     assert [a[0] for a in audits(hotel["id"], "readiness_rule_sets")] == ["rules_changed"] * 3
     assert [i["id"] for i in ad.get(f"{A}/checklist").json()][:2] == ["bed", "bathroom"]
@@ -416,3 +418,34 @@ def test_rename_and_passwords(hotel):  # noqa: F811
     assert mine("brand-new-password", "yet-another-password").json()["code"] == "LOGIN_LOCKED"
     with owner().connect() as c:
         assert c.execute(text("SELECT count(*) FROM audit_log WHERE after::text LIKE :s"), {"s": f"%{new['secret']}%"}).scalar() == 0
+
+
+def test_rules_history(hotel):  # noqa: F811
+    """Bug 70: newest first, 10 at a time, who and what; only the admin, and nobody can change or delete a line."""
+    ad, path = login(hotel["admin"]), f"{A}/rules/history"
+    assert ad.get(path).json() == {"more": False, "items": []}
+    with owner().begin() as c:  # the first two versions came with the setup, not from a person
+        for v, r2 in ((1, True), (2, False)):
+            c.execute(text("INSERT INTO readiness_rule_sets (hotel_id, version, rules, created_by, updated_by) VALUES (:h, :v, CAST(:r AS jsonb), 'system:seed', 'system:seed')"),
+                      {"h": hotel["id"], "v": v, "r": json.dumps(dict.fromkeys(("R1", "R2", "R3", "R4", "R5", "R6"), True) | {"R2": r2})})  # fmt: skip
+    assert ad.post(f"{A}/rules", json={"R3": False}).json()["rules"]["R2"] is False  # the other rule stays as it is
+    assert ad.post(f"{A}/rules", json={"R3": False}).json()["version"] == 3  # the same again: no second line
+    ad.post(f"{A}/rules", json={"R3": True})
+    got = ad.get(path).json()
+    me = ad.get("/api/v1/auth/me").json()["display_name"]
+    assert [(i["version"], i["who"], i["changes"]) for i in got["items"]] == [
+        (4, me, [{"rule": "R3", "on": True}]), (3, me, [{"rule": "R3", "on": False}]), (2, None, [{"rule": "R2", "on": False}]), (1, None, [])]  # fmt: skip
+    assert not got["more"] and all(i["at"] for i in got["items"])
+    for i in range(8):
+        ad.post(f"{A}/rules", json={"R2": i % 2 == 0})
+    first, second = ad.get(path).json(), ad.get(f"{path}?page=2").json()
+    assert ([i["version"] for i in first["items"]], first["more"]) == (list(range(12, 2, -1)), True)
+    assert ([i["version"] for i in second["items"]], second["more"]) == ([2, 1], False)
+    assert ad.get(f"{path}?page=0").status_code in (400, 422)
+    for role in ("manager", "supervisor", "front_desk"):
+        assert login(hotel[role]).get(path).status_code == 403
+        assert login(hotel[role]).post(f"{A}/rules", json={"R3": False}).status_code == 403
+    assert client().get(path).status_code == 401
+    assert other_admin().get(path).json()["items"] == []  # hotel wall
+    for call in (ad.delete, ad.put, ad.patch, ad.post):
+        assert call(path).status_code == 405

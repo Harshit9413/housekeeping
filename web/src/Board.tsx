@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { api } from './api'
 import { Avatar, Bar, type Worker } from './Overview'
-import { Alert, Done, Flags, initials, Skeleton, stage, STAGE_BG, STAGE_ICON, STAGES, useAction, useLoad, type Out, type RoomFlags } from './ui'
+import { Alert, Done, Flags, initials, Skeleton, stage, STAGE_BG, STAGE_ICON, STAGES, statusKey, useAction, useLoad, type Out, type RoomFlags } from './ui'
 
 type Room = RoomFlags & Out & { needs_cleaner: boolean; id: string; number: string; floor: number; occupancy: string; task_id: string | null; task_status: string | null; staff_id: string | null; cleaner: string | null }
 
@@ -71,7 +71,7 @@ export function RoomMap({ onAssign }: { onAssign: () => void }) {
         <span className="flex items-start justify-between text-base" aria-hidden><span>{STAGE_ICON[s]}</span>
           {r.cleaner && <span className="grid size-7 place-items-center rounded-full bg-white text-xs font-bold text-slate-800">{initials(r.cleaner)}</span>}</span>
         <span className="block font-display text-2xl leading-none font-extrabold">{r.number}</span>
-        <span className="block text-xs leading-tight font-semibold">{t(`stage.${s}`)}</span>
+        <span className="block text-xs leading-tight font-semibold">{t(statusKey(r))}</span>
         {s === 'out' && r.cleaning && <span className="block text-xs leading-tight">{t(`condition.${r.cleaning}`)}</span>}
         {r.needs_cleaner ? <span className="block text-xs leading-tight">{t('board.noCleaner')}</span> : r.cleaner && <span className="sr-only">{t('board.cleaner', { name: r.cleaner })}</span>}
       </>
@@ -96,7 +96,7 @@ export function RoomMap({ onAssign }: { onAssign: () => void }) {
           {!picking && <button className="btn btn-primary" onClick={() => setPicking(true)}>{t('board.pickMode')}</button>}
         </span>
       </div>
-      {g.error && <Alert text={g.error} />}{!picking && g.err && <Alert text={g.err} />}{g.msg && <Done text={g.msg} />}
+      {g.error && <Alert text={g.error} />}{!picking && g.err && <Alert text={g.err} />}<Done text={g.msg} />
       <ul aria-label={t('board.legend')} className="flex flex-wrap gap-2">
         {STAGES.map((s) => <li key={s} className="flex items-center gap-2 rounded-full bg-white px-3 py-1.5 text-sm ring-1 ring-slate-200"><span className={`size-3 rounded-full ${STAGE_BG[s]}`} aria-hidden /><span aria-hidden>{STAGE_ICON[s]}</span>{t(`stage.${s}`)} <b>{g.list.filter((r) => stage(r) === s).length}</b></li>)}
       </ul>
@@ -122,7 +122,7 @@ export function RoomMap({ onAssign }: { onAssign: () => void }) {
           <ul className="space-y-3 pt-2">
             {g.team?.map((p) => (
               <li key={p.id} className="flex items-center gap-3"><Avatar name={p.name} />
-                <span className="min-w-0 flex-1 space-y-1"><b className="block truncate text-slate-900">{p.name}</b><span className="block text-sm text-slate-600">{t('dash.rooms', { n: p.rooms, max: p.max_rooms })}</span><Bar part={p.rooms} all={p.max_rooms} /></span></li>
+                <span className="min-w-0 flex-1 space-y-1"><b className="block truncate text-slate-900">{p.name}</b><span className="block text-sm text-slate-600">{t('dash.rooms', { n: p.rooms, count: p.max_rooms })}</span><Bar part={p.rooms} all={p.max_rooms} /></span></li>
             ))}
           </ul>
         </details>
@@ -137,7 +137,7 @@ export function RoomMap({ onAssign }: { onAssign: () => void }) {
           <button className="btn btn-ghost" onClick={() => g.setPicked([])}>{t('board.clear')}</button>
           <select className="field w-auto min-w-40 flex-1" aria-label={t('board.who')} value={who} onChange={(e) => setWho(e.target.value)}>
             <option value="">{t('select')}</option>
-            {g.team?.map((p) => <option key={p.id} value={p.id}>{p.name} · {t('dash.rooms', { n: p.rooms, max: p.max_rooms })}</option>)}
+            {g.team?.map((p) => <option key={p.id} value={p.id}>{p.name} · {t('dash.rooms', { n: p.rooms, count: p.max_rooms })}</option>)}
           </select>
           <button className="btn btn-primary" disabled={!who || !g.chosen.length || g.busy} onClick={() => g.give(who)}>{t('board.give')}</button>
         </div>
@@ -205,7 +205,7 @@ export function AssignBoard() {
             <p className="mt-3 text-sm text-slate-600">{t('assign.drag')}</p>
           </div>
           <p role="status" className="font-semibold">{t('board.selected', { count: g.chosen.length })} <span aria-hidden>→</span> {person?.name ?? t('assign.nobodyPicked')}</p>
-          {g.err && <Alert text={g.err} />}{g.msg && <Done text={g.msg} />}
+          {g.err && <Alert text={g.err} />}<Done text={g.msg} />
           <div className="flex flex-wrap gap-2">
             <button className="btn btn-primary flex-1" disabled={!person || !g.chosen.length || g.busy} onClick={() => g.give(who)}>{t('board.give')}</button>
             <button className="btn btn-ghost" onClick={() => { g.setPicked([]); setWho('') }}>{t('board.clear')}</button>
@@ -225,7 +225,7 @@ export function AssignBoard() {
                     className={`flex w-full cursor-pointer items-center gap-3 rounded-xl border p-3 text-left ${over === p.id ? 'border-dashed border-brand-600 bg-brand-50' : who === p.id ? 'border-brand-600 bg-brand-50 ring-2 ring-brand-600' : 'border-slate-200 bg-white hover:bg-slate-50'}`}>
                     <Avatar name={p.name} />
                     <span className="min-w-0 flex-1 space-y-1">
-                      <span className="flex flex-wrap items-center justify-between gap-x-2"><b className="text-slate-900">{p.name}</b><span className="text-sm font-semibold text-slate-700">{t('dash.rooms', { n: p.rooms, max: p.max_rooms })}</span></span>
+                      <span className="flex flex-wrap items-center justify-between gap-x-2"><b className="text-slate-900">{p.name}</b><span className="text-sm font-semibold text-slate-700">{t('dash.rooms', { n: p.rooms, count: p.max_rooms })}</span></span>
                       <span className="flex flex-wrap items-center justify-between gap-x-2 text-sm text-slate-600"><span>{t('assign.shift', { from: p.starts, to: p.ends })}</span>
                         <span className="flex items-center gap-1.5"><span className={`size-2.5 rounded-full ${full ? 'bg-rose-700' : 'bg-emerald-600'}`} aria-hidden />{t(full ? 'assign.full' : 'assign.free')}</span></span>
                       <Bar part={p.rooms} all={p.max_rooms} className={full ? 'bg-rose-700' : undefined} />

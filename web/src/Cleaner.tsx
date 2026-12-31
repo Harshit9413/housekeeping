@@ -61,7 +61,7 @@ function MyRooms({ onOpen }: { onOpen: (id: string) => void }) {
       <Alert text={error} />
       {data && done !== undefined && (
         <p className="card text-lg font-semibold">
-          {t('cleaner.progress', { done, total: done + data.length })}
+          {t('cleaner.progress', { done, count: done + data.length })}
           <progress className="mt-2 block h-4 w-full" value={done} max={done + data.length || 1} aria-hidden />
         </p>
       )}

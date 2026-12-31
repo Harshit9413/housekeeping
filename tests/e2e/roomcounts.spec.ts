@@ -16,7 +16,13 @@ test('counts are the same on every screen; a removed rush puts the room back', a
     return p
   }
   const card = (p: Page, n: string) => p.getByRole('listitem').filter({ has: p.getByText(`Room ${n}`, { exact: true }) })
-  const [home, rooms, desk, board] = [await open('Manager A'), await open('Manager A'), await open('Front Desk A'), await open('Supervisor A')]
+  const [home, rooms, desk, board, admin] = [await open('Manager A'), await open('Manager A'), await open('Front Desk A'), await open('Supervisor A'), await open('Admin A')]
+  await admin.goto('/admin/rooms')
+  /** Bug 65: the same status word for every role. */
+  const says = async (word: string) => {
+    for (const p of [rooms, desk, admin]) await expect(card(p, second)).toContainText(word, { timeout: 15_000 })
+    await expect(board.locator(`[data-tile="${second}"]`)).toContainText(word, { timeout: 15_000 })
+  }
   await openSection(rooms, 'All rooms')
   await openSection(board, 'Room board')
 
@@ -44,6 +50,7 @@ test('counts are the same on every screen; a removed rush puts the room back', a
     return got[0]
   }
   const before = await same()
+  await says('Dirty')
 
   // Rush the second room and take it off again.
   const cleaner = await open(a.cleaner)
@@ -68,6 +75,7 @@ test('counts are the same on every screen; a removed rush puts the room back', a
   await expect(cleaner.getByRole('button', { name: 'Finish' })).toBeVisible()
   await expect(card(rooms, second)).toContainText('Vacant · Being cleaned', { timeout: 15_000 })
   expect(await same()).toEqual([before[0] - 1, before[1] + 1, ...before.slice(2)])
+  await says('Being cleaned')
   for (const p of [rooms, desk]) {
     await p.locator(chips).filter({ hasText: 'Being cleaned' }).click()
     await expect(card(p, second)).toBeVisible()
@@ -82,5 +90,9 @@ test('counts are the same on every screen; a removed rush puts the room back', a
   await cleaner.getByRole('button', { name: 'Finish' }).click()
   await expect(card(rooms, second)).toContainText('Vacant · Clean', { timeout: 15_000 })
   expect(await same()).toEqual([before[0] - 1, before[1], before[2] + 1, ...before.slice(3)])
-  for (const p of [home, rooms, desk, board, cleaner]) await p.context().close()
+  await says('Clean, not checked')
+  const list2 = await (await board.request.get('/api/v1/inspections')).json() as { id: string; number: string }[]
+  expect((await board.request.post(`/api/v1/tasks/${list2.find((r) => r.number === second)!.id}/pass`, { data: {} })).status()).toBe(204)
+  await says('Ready')
+  for (const p of [home, rooms, desk, board, admin, cleaner]) await p.context().close()
 })

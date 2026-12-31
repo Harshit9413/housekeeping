@@ -174,6 +174,15 @@ def to_inspect(me: Me = Depends(require(*INSPECTORS))) -> list[dict]:
         return [dict(r) for r in rows]
 
 
+@router.get("/inspections/needed")
+def inspection_needed(me: Me = Depends(require(*INSPECTORS))) -> dict:
+    """Is the rule "Supervisor must inspect the room" (R3) on? Off: Rooms to inspect says so. No rule set counts as on, as in rules.check_ready."""
+    with hotel_tx(me.hotel_id) as c:
+        on = c.execute(text("SELECT rules->>'R3' <> 'false' FROM readiness_rule_sets WHERE hotel_id = :h ORDER BY version DESC LIMIT 1"),
+                       {"h": me.hotel_id}).scalar()  # fmt: skip
+    return {"needed": on is not False}
+
+
 def inspect(task_id, me: Me, passed: bool, reason: str = "") -> None:
     # Pass: a Clean room whose task is open. Fail: also a passed room, Ready or not (D-026 F-2: a Fail after Ready is rework).
     rule = "r.condition = 'clean' AND t.status <> 'ready'" if passed else "r.condition IN ('clean', 'inspected')"

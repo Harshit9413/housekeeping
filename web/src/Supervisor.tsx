@@ -22,6 +22,7 @@ const key = (r: Waiting) => `${r.id}:${r.passed}`
 export default function Supervisor() {
   const { t } = useTranslation()
   const { data, error, load } = useLoad<Waiting[]>('/inspections')
+  const { data: rule } = useLoad<{ needed: boolean }>('/inspections/needed')
   const { data: requests } = useLoad<unknown[]>('/guest-requests')
   const { data: repairs } = useLoad<unknown[]>('/repairs')
   const { data: fixed } = useLoad<unknown[]>('/repairs/fixed')
@@ -57,6 +58,7 @@ export default function Supervisor() {
       </div>
       <Done text={msg} />
       <Alert text={error || err} />
+      {rule?.needed === false && <p className="rounded-xl border-l-4 border-amber-600 bg-amber-50 p-3 font-semibold text-amber-950">⚠ {t('inspect.off')}</p>}
       {!data && !error && <Skeleton n={2} />}
       {rows?.length === 0 && <p className="card text-center text-stone-700">✨ {t('inspect.none')}</p>}
       <ul className="stagger grid gap-3 md:grid-cols-2 xl:grid-cols-3">

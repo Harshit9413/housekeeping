@@ -14,7 +14,7 @@ from datetime import datetime
 from pathlib import Path
 from zoneinfo import TZPATH, ZoneInfo, available_timezones
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Query
 from pydantic import BaseModel, Field, StringConstraints
 from sqlalchemy import text
 from sqlalchemy.exc import IntegrityError
@@ -71,8 +71,8 @@ class RoomIn(BaseModel):
 
 
 class RulesIn(BaseModel):
-    R2: bool  # photo proof
-    R3: bool  # supervisor inspection
+    R2: bool | None = None  # photo proof. Left out = stays as it is, so an old page cannot change the other rule back
+    R3: bool | None = None  # supervisor inspection
 
 
 def note(c, me: Me, action, table, row_id, after, before=None):
@@ -449,11 +449,15 @@ def rules(me: Me = ADMIN) -> dict:
 
 @router.post("/rules")
 def set_rules(body: RulesIn, me: Me = ADMIN) -> dict:
-    """Add-only: a new version row; agent #4 reads the newest. R1, R4, R5, R6 always stay on (database check)."""
-    new = dict.fromkeys(("R1", "R4", "R5", "R6"), True) | body.model_dump()
+    """Add-only: a new version row; agent #4 reads the newest. R1, R4, R5, R6 always stay on (database check).
+    Nothing to change = no new version, so the history has one line per real change."""
     try:
         with hotel_tx(me.hotel_id) as c:
             old = c.execute(text(LATEST), {"h": me.hotel_id}).mappings().first()
+            new = (dict.fromkeys(("R1", "R3", "R4", "R5", "R6"), True) | {"R2": False} | (old["rules"] if old else {})
+                   | body.model_dump(exclude_none=True))  # fmt: skip
+            if old and new == old["rules"]:
+                return dict(old)
             version = (old["version"] if old else 0) + 1
             row_id = c.execute(text("INSERT INTO readiness_rule_sets (hotel_id, version, rules, created_by, updated_by) "
                                     "VALUES (:h, :v, CAST(:rules AS jsonb), :by, :by) RETURNING id"),
@@ -463,6 +467,21 @@ def set_rules(body: RulesIn, me: Me = ADMIN) -> dict:
     except IntegrityError:  # someone else saved a version at the same moment
         raise fail(409, "TRY_AGAIN", "Someone changed the rules just now. Please try again.") from None
     return {"version": version, "rules": new}
+
+
+@router.get("/rules/history")
+def rules_history(page: int = Query(1, ge=1, le=100_000), me: Me = ADMIN) -> dict:
+    """Who switched which rule, newest first, 10 at a time. It is the rule table itself: hk_app may only read it and add to it
+    (migration 0008), so nobody can edit or delete a line. who and changes are empty for what the setup saved, not a person."""
+    with hotel_tx(me.hotel_id) as c:
+        rows = c.execute(text(
+            "SELECT s.version, s.at, u.display_name AS who, s.rules, s.before FROM (SELECT version, created_at AS at, created_by, rules, "
+            "lag(rules) OVER (ORDER BY version) AS before FROM readiness_rule_sets WHERE hotel_id = :h) s "
+            "LEFT JOIN users u ON u.hotel_id = :h AND u.id::text = s.created_by ORDER BY s.version DESC LIMIT 11 OFFSET :skip"),
+            {"h": me.hotel_id, "skip": (page - 1) * 10}).all()  # fmt: skip
+    return {"more": len(rows) > 10, "items": [
+        {"version": r.version, "at": r.at, "who": r.who,
+         "changes": [{"rule": k, "on": r.rules[k]} for k in ("R2", "R3") if r.before and r.before[k] != r.rules[k]]} for r in rows[:10]]}  # fmt: skip
 
 
 @router.get("/checklist")

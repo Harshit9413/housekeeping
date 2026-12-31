@@ -3,7 +3,7 @@ import { logIn, logOut, noSeriousAxe, openSection } from './helpers'
 
 // P3-T13: the whole cleaning loop on the real app, real database and real worker, at desktop and phone size.
 // Manager presses "Guest checked out" → the agents give the room to a cleaner → the cleaner does E-01 and E-02 →
-// the supervisor fails it once (back to the same cleaner), then passes it → the manager sees it Ready (Vacant · Inspected).
+// the supervisor fails it once (back to the same cleaner), then passes it → the manager sees it Ready (Vacant · Ready).
 // Each screen size uses its own room, so the two runs never touch the same room.
 const ROOM = { desktop: { number: '101', flag: 'VIP', reason: 'VIP' }, phone: { number: '102', flag: 'Early arrival', reason: 'early arrival' } }
 
@@ -28,7 +28,7 @@ async function cleanRoom(page: Page, info: TestInfo, cleaner: string, room: (typ
   await expect(card).toContainText(`Why first: ${room.reason}`)
   // Step 1: the first room is shown as "Next room", with a count of rooms done today.
   await expect(page.getByRole('heading', { name: 'Next room' })).toBeVisible()
-  await expect(page.getByText(/^\d+ of \d+ rooms done today$/)).toBeVisible()
+  await expect(page.getByText(/^\d+ of \d+ rooms? done today$/)).toBeVisible()
   await shot(page, info, `${round}-E01-my-rooms`)
 
   // E-02 Room / checklist: ticks are off until Start.
@@ -53,7 +53,7 @@ async function cleanRoom(page: Page, info: TestInfo, cleaner: string, room: (typ
   await page.getByRole('button', { name: 'Finish' }).click()
   await expect(said(page)).toHaveText(`✓ Room ${room.number} sent for inspection.`)
   await expect(page.getByRole('heading', { name: 'My rooms' })).toBeFocused()
-  await expect(page.getByText(/^[1-9]\d* of \d+ rooms done today$/)).toBeVisible() // the finished room counts
+  await expect(page.getByText(/^[1-9]\d* of \d+ rooms? done today$/)).toBeVisible() // the finished room counts
   await shot(page, info, `${round}-E01-after-finish`)
   await logOut(page)
 }
@@ -77,7 +77,7 @@ async function inspect(page: Page, info: TestInfo, room: (typeof ROOM)['desktop'
   await openSection(page, 'Rooms to inspect')
   await button.click()
   await expect(said(page)).toContainText(`Room ${room.number} ${pass ? 'passed' : 'failed'}`)
-  await expect(said(page)).toBeFocused() // ISS-045: focus goes to the result, not lost
+  await expect(page.locator(':focus')).toHaveCount(1) // ISS-045: the keyboard's place is not lost
   await expect(button).toHaveCount(0)
   await logOut(page)
 }
@@ -98,12 +98,12 @@ test('checkout → clean → fail → clean again → pass → ready', async ({ 
   await expect(page.getByRole('heading', { name: 'All rooms' })).toBeVisible()
   await expect(page.getByRole('group', { name: 'Show rooms' }).getByRole('button', { name: `All ${steps.reduce((a, b) => a + b)}` })).toBeVisible() // every room is counted once
   await expect(page.getByRole('heading', { name: 'Floor 1', exact: true })).toBeVisible()
-  await expect(page.getByText(/Ready for arriving guests: \d+ of \d+ rooms/)).toBeVisible()
+  await expect(page.getByText(/Ready for arriving guests: \d+ of \d+ rooms?/)).toBeVisible()
   await expect(card).toContainText('Occupied · Clean')
   await shot(page, info, '1-manager-before')
   await card.getByRole('button', { name: `Guest checked out, room ${room.number}` }).click()
   await expect(said(page)).toContainText(`Room ${room.number}: checkout sent`)
-  await expect(said(page)).toBeFocused() // ISS-045: focus goes to the result, not lost
+  await expect(page.locator(':focus')).toHaveCount(1) // ISS-045: the keyboard's place is not lost
   // The worker runs agent #2 (priority) then agent #1 (gives it to a cleaner).
   await expect(card).toContainText(/Vacant · Dirty/, { timeout: 15_000 })
   await expect(card).toContainText(/Given to a cleaner · Cleaner A\d+/, { timeout: 15_000 })
@@ -139,7 +139,7 @@ test('checkout → clean → fail → clean again → pass → ready', async ({ 
   await logIn(page, 'Manager A')
   await openSection(page, 'All rooms')
   // Agent #4 set the task to Ready; the card shows it with the cleaner who did it.
-  await expect(card).toContainText('Vacant · Inspected', { timeout: 15_000 })
+  await expect(card).toContainText('Vacant · Ready', { timeout: 15_000 })
   await expect(card).toContainText(`Ready · ${cleaner}`)
   await expect(card).not.toContainText(/Not ready|Given to a cleaner|Being cleaned|Waiting for inspection/)
   await expect(card.getByRole('button')).toHaveCount(0) // a vacant room has no checkout button

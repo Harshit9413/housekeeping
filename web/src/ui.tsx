@@ -186,11 +186,13 @@ export function StageChips({ rooms, pick, onPick, children }: { rooms: Staged[];
   )
 }
 
-/** The room's status in a coloured pill. A room being cleaned says so: only a room still waiting for a cleaner's Start is "Dirty". */
+/** The one status word of a room, for every role and screen: its `stage`; a closed room says which way (Out of order, Out of service). */
+export const statusKey = (r: Staged) => stage(r) === 'out' ? `condition.${r.condition}` : `stage.${stage(r)}`
+const STAGE_CHIP: Record<Stage, string> = { dirty: CHIP.dirty, progress: 'bg-amber-100 text-amber-900', check: 'bg-violet-100 text-violet-900', clean: CHIP.clean, ready: CHIP.inspected, out: CHIP.out_of_service }
+/** The room's status in a coloured pill. */
 export function StatusChip({ room }: { room: Staged }) {
   const { t } = useTranslation()
-  const progress = stage(room) === 'progress'
-  return <span className={`rounded-full px-2 text-sm font-semibold ${progress ? 'bg-amber-100 text-amber-900' : CHIP[room.condition] ?? ''}`}>{t(progress ? 'stage.progress' : `condition.${room.condition}`)}</span>
+  return <span className={`rounded-full px-2 text-sm font-semibold ${STAGE_CHIP[stage(room)]}`}>{t(statusKey(room))}</span>
 }
 
 /** Rooms by floor, with filter chips (StageChips). `card` draws one <li>. */
@@ -228,17 +230,6 @@ export function Alert({ text }: { text: string }) {
   const { t } = useTranslation()
   if (!text) return null
   return <p role="alert" className="animate-shake rounded-xl border-l-4 border-red-600 bg-red-50 p-3 font-semibold text-red-800 shadow-sm">⚠ {t(text)}</p>
-}
-
-/** Success box. ISS-045: always on the page, so screen readers read new text; takes focus when the pressed button goes away. */
-export function Done({ text }: { text: string }) {
-  const ref = useRef<HTMLDivElement>(null)
-  useEffect(() => { if (text) ref.current?.focus() }, [text])
-  return (
-    <div ref={ref} role="status" tabIndex={-1}>
-      {text && <p key={text} className="animate-pop rounded-xl border-l-4 border-emerald-600 bg-emerald-50 p-3 font-semibold text-emerald-900 shadow-sm">✓ {text}</p>}
-    </div>
-  )
 }
 
 let hideOld = () => {} // the success message now on the screen, if any: a new one, or a new action, takes it away
@@ -284,6 +275,8 @@ export function Toast({ msg, err = '', onClose }: { msg: string; err?: string; o
       <div role="alert">{line(err && `⚠ ${t(err)}`, 'border-red-600 bg-red-50 text-red-800', () => onClose?.())}</div>
     </div>, document.body)
 }
+/** Only the success message; the page shows its errors itself (Alert). */
+export const Done = ({ text }: { text: string }) => <Toast msg={text} />
 
 /** The website's own popup. It opens with the focus on its first control; Escape closes it. `alert`: a question before something that cannot be undone. */
 export function Popup({ title, text, alert = false, onClose, children }: { title: string; text?: string; alert?: boolean; onClose: () => void; children: ReactNode }) {

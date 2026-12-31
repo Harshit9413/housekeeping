@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { api } from './api'
-import { Alert, Popup, Skeleton, stage, STAGE_BG, STAGE_ICON, Toast, useAction, useLoad } from './ui'
+import { Alert, Popup, Skeleton, stage, STAGE_BG, STAGE_ICON, statusKey, Toast, useAction, useLoad } from './ui'
 
 type Room = {
   id: string; number: string; floor: number; room_type: string; turned_off: boolean; occupancy: string; condition: string; task_status: string | null; to_inspect: boolean
@@ -98,7 +98,7 @@ export default function RoomsPart() {
         <div className="flex flex-wrap items-center justify-between gap-2">
           <p className="text-lg font-bold">{t('room', { number: r.number })}</p>
           <span className={`rounded-full px-2.5 py-0.5 text-sm font-semibold text-white ${r.turned_off ? 'bg-slate-900' : STAGE_BG[s]}`}>
-            <span aria-hidden>{r.turned_off ? '⏻' : STAGE_ICON[s]}</span> {t(r.turned_off ? 'admin.rooms.off' : `stage.${s}`)}</span>
+            <span aria-hidden>{r.turned_off ? '⏻' : STAGE_ICON[s]}</span> {t(r.turned_off ? 'admin.rooms.off' : statusKey(r))}</span>
         </div>
         <p>{t(`hotel.${r.room_type}`, { defaultValue: r.room_type })} · {t(`occupancy.${r.occupancy}`)}</p>
         {closed && (
@@ -143,7 +143,7 @@ export default function RoomsPart() {
       {!data && !error && <Skeleton n={6} />}
       {data && filtered && (
         <div className="flex flex-wrap items-center gap-3">
-          <p aria-live="polite" className="font-semibold">{shown.length ? t('admin.rooms.shown', { n: shown.length, all: all.length }) : t('admin.rooms.none')}</p>
+          <p aria-live="polite" className="font-semibold">{shown.length ? t('admin.rooms.shown', { n: shown.length, count: all.length }) : t('admin.rooms.none')}</p>
           <button className="btn btn-ghost btn-sm" onClick={() => { setQ(''); setFloor(''); setType(''); setStatus('') }}>{t('admin.rooms.clear')}</button>
         </div>
       )}

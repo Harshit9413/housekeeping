@@ -54,7 +54,7 @@ test('all roles in their own tabs at once: checkout → rush → clean → pass 
 
   // 6. Manager tab, no reload: Ready, with the cleaner who did it.
   await expect(card(manager)).toContainText(`Ready · ${cleanerName}`, { timeout: 15_000 })
-  await expect(card(manager)).toContainText('Vacant · Inspected')
+  await expect(card(manager)).toContainText('Vacant · Ready')
 
   // 7. Nobody was logged out by the others.
   for (const p of [manager, desk, supervisor, maintenance, cleaner]) expect((await p.request.get('/api/v1/auth/me')).status()).toBe(200)

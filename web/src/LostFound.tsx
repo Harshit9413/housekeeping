@@ -134,7 +134,7 @@ function Matches({ reportId, guest, list, act, send }: Found & { act: Act; send:
       <ul className="space-y-2">
         {list.map((m) => (
           <li key={m.id} className="card space-y-1 wrap-anywhere">
-            <p className="font-bold">{m.description} · {t('lost.score', { score: m.score })}</p>
+            <p className="font-bold">{m.description} · {t('lost.score', { count: m.score })}</p>
             <p>{t('lost.where', { place: m.number ? t('room', { number: m.number }) : m.place })}</p>
             {m.storage_place && <p>{t('lost.keptAt', { place: m.storage_place })}</p>}
             <p className="text-sm text-stone-600">{m.why.join(' · ')}</p>

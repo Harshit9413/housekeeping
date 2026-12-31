@@ -4,7 +4,7 @@ import { api, errorKey } from './api'
 import LostFound from './LostFound'
 import Profile from './Profile'
 import { GuestRequests, Minibar } from './GuestRequests'
-import { Alert, Arrival, Done, Flags, Icon, isReady, OutNote, RushOff, Sections, Skeleton, stage, STAGE_BG, StageChips, Stats, TINT, useLoad, type Out, type RoomFlags } from './ui'
+import { Alert, Arrival, Done, Flags, Icon, isReady, OutNote, RushOff, Sections, Skeleton, stage, STAGE_BG, StageChips, Stats, statusKey, TINT, useLoad, type Out, type RoomFlags } from './ui'
 import { WebsiteRequests } from './WebsiteRequests'
 
 type Row = RoomFlags & Out & {
@@ -56,10 +56,11 @@ export default function FrontDesk() {
   }
 
   const out = (r: Row) => stage(r) === 'out'
-  const status = (r: Row) =>
-    out(r) ? t(`condition.${r.condition}`)
-      : isReady(r) ? t('task.ready')
-      : r.task_status ? t(`task.${r.task_status}`) : `${t(`occupancy.${r.occupancy}`)} · ${t(`condition.${r.condition}`)}`
+  // The status word is the same on every screen; around it: who is in an idle room, or how far a dirty room is.
+  const status = (r: Row) => [
+    !r.task_status && !out(r) && !isReady(r) && t(`occupancy.${r.occupancy}`), t(statusKey(r)),
+    !out(r) && ['pending', 'assigned'].includes(r.task_status ?? '') && t(`task.${r.task_status}`),
+  ].filter(Boolean).join(' · ')
   const said = (m: string, e: string) => { setMsg(m); setErr(e); if (m) setTimeout(load, 2000) }
   const arrival = (r: Row, small = false) => <Arrival small={small} room={r} done={said} />
 

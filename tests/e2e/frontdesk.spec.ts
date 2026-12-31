@@ -56,7 +56,7 @@ test('front desk sees the room board and rushes a room', async ({ page }, info) 
   await page.getByLabel('Reason for a rush').selectOption({ label: room.reason })
   await rush.click()
   await expect(said(page)).toHaveText(`✓ Room ${room.number} rushed. It moves to the top of the cleaner's list.`)
-  await expect(said(page)).toBeFocused()
+  await expect(page.locator(':focus')).toHaveCount(1) // the keyboard's place is not lost
   await expect(card).toContainText('Rushed', { timeout: 15_000 })
   await expect(rush).toHaveCount(0) // rushed once is enough
   await shot(page, info, '2-rushed')

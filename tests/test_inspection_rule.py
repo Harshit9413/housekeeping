@@ -6,7 +6,7 @@ from sqlalchemy import text
 from db.rooms import change_room
 from tests.conftest import owner
 from tests.test_assign_api import load, task
-from tests.test_auth import hotel, login  # noqa: F401 (fixture)
+from tests.test_auth import client, hotel, login  # noqa: F401 (fixture)
 from tests.test_orchestrator import empty_queue  # noqa: F401 (fixture)
 from tests.test_tasks_api import API, MUST, change, checkout, clean_once, cleaner, damage, h, room, task_status, waiting, work  # noqa: F401 (fixture)
 
@@ -86,3 +86,55 @@ def test_out_of_service_keeps_its_own_status_and_both_counts_match(h):  # noqa: 
     assert damage(h["manager"], h, "101").status_code == 204
     assert listed(h) == []
     assert task(login(h["supervisor"]), "101")["condition"] == "out_of_service"
+
+
+def same_everywhere(h, n="101"):  # noqa: F811
+    """Bug 65: what the status words are made of (ui.tsx `stage`) is the same for the Admin as for every other role."""
+    got = {who: next(r for r in (x if who == "admin" else x["rooms"]) if r["number"] == n) for who in ("admin", "manager", "supervisor", "front_desk")
+           for x in [login(h[who]).get(f"{API}/admin/rooms" if who == "admin" else f"{API}/rooms").json()]}  # fmt: skip
+    facts = {who: (r["condition"], r["task_status"], r["to_inspect"], r["occupancy"]) for who, r in got.items()}
+    assert len(set(facts.values())) == 1, facts
+    return facts["admin"][:3]
+
+
+def test_every_role_sees_the_same_status(h):  # noqa: F811
+    assert same_everywhere(h) == ("clean", None, False)
+    checkout(h, "101")
+    assert same_everywhere(h) == ("dirty", "assigned", False)
+    me = cleaner(h)
+    tid = me.get(f"{API}/tasks/mine").json()[0]["id"]
+    me.post(f"{API}/tasks/{tid}/start")
+    assert same_everywhere(h) == ("dirty", "cleaning", False)  # Being cleaned
+    me.post(f"{API}/tasks/{tid}/finish", json={"done": MUST, "restocked": True})
+    work()
+    assert same_everywhere(h) == ("clean", "not_ready", True)  # Clean, not checked
+    login(h["supervisor"]).post(f"{API}/tasks/{tid}/pass")
+    work()
+    assert same_everywhere(h) == ("inspected", "ready", False)
+    change(h["supervisor"], h, "101", "out_of_order")
+    work()
+    assert same_everywhere(h)[0] == "out_of_order"
+
+
+def test_inspection_rule_off_and_on_again(h):  # noqa: F811
+    """Bugs 67-69: a room already waiting keeps waiting; a room cleaned while the rule is off is Ready; after On again an inspection is needed."""
+    ad, sup = login(h["admin"]), login(h["supervisor"])
+    needed = lambda: sup.get(f"{API}/inspections/needed").json()["needed"]  # noqa: E731
+    clean_once(h, "101")
+    assert (listed(h), needed()) == (["101"], True)
+    ad.post(f"{API}/admin/rules", json={"R3": False})
+    work()
+    assert (listed(h), task_status(h, "101"), needed()) == (["101"], "not_ready", False)
+    clean_once(h, "102")
+    assert (listed(h), task_status(h, "102")) == (["101"], "ready")
+    tid = sup.get(f"{API}/inspections").json()[0]["id"]
+    assert sup.post(f"{API}/tasks/{tid}/pass").status_code == 204  # the waiting room can still be passed
+    work()
+    assert (listed(h), task_status(h, "101")) == ([], "ready")
+    ad.post(f"{API}/admin/rules", json={"R3": True})
+    assert needed() and task_status(h, "102") == "ready"  # a Ready room stays Ready
+    occupied_by(h, "occupied")
+    clean_once(h, "102")
+    assert (listed(h), task_status(h, "102")) == (["102"], "not_ready")
+    assert client().get(f"{API}/inspections/needed").status_code == 401
+    assert cleaner(h).get(f"{API}/inspections/needed").status_code == 403

@@ -134,7 +134,7 @@ export default function Overview({ data, error, go }: { data: { rooms: Room[] } 
               {ok > 0 && <circle cx="18" cy="18" r="15.9" fill="none" strokeWidth="3" strokeLinecap="round" pathLength="100" strokeDasharray={`${(100 * ok) / checks} 100`} transform="rotate(-90 18 18)" className="stroke-brand-500" />}
               <text x="18" y="21" textAnchor="middle" className="fill-slate-900 text-[8px] font-bold">{report.data ? `${ok}/${checks}` : t('report.empty')}</text>
             </svg>
-            <p className="font-semibold">{!report.data ? t('app.loading') : checks ? t('dash.qualityRing', { ok, all: checks }) : t('dash.noChecks')}</p>
+            <p className="font-semibold">{!report.data ? t('app.loading') : checks ? t('dash.qualityRing', { ok, count: checks }) : t('dash.noChecks')}</p>
           </div>
           <dl className="grid grid-cols-3 gap-2 text-center">
             {([['avg', 'avg_cleaning_minutes', true], ['toReady', 'checkout_to_ready_minutes', true], ['late', 'late_rooms', false]] as const).map(([label, k, unit]) => (
@@ -163,7 +163,7 @@ export default function Overview({ data, error, go }: { data: { rooms: Room[] } 
           <ul className="space-y-4">
             {team.data?.map((p) => (
               <li key={p.id} className="flex items-center gap-3"><Avatar name={p.name} />
-                <span className="min-w-0 flex-1 space-y-1"><span className="flex justify-between gap-2"><b className="truncate text-slate-900">{p.name}</b><span className="shrink-0 text-sm text-slate-600">{t('dash.rooms', { n: p.rooms, max: p.max_rooms })}</span></span>
+                <span className="min-w-0 flex-1 space-y-1"><span className="flex justify-between gap-2"><b className="truncate text-slate-900">{p.name}</b><span className="shrink-0 text-sm text-slate-600">{t('dash.rooms', { n: p.rooms, count: p.max_rooms })}</span></span>
                   <Bar part={p.rooms} all={p.max_rooms} /></span>
               </li>
             ))}
