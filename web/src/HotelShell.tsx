@@ -42,11 +42,9 @@ export const change = <T extends Record<string, string>>(f: T, k: string, v: str
 
 export const STAY = { arrive: '', leave: '', rooms: '1', adults: '2', children: '0' }
 export const GUESTS_PER_ROOM = 2 // every type, children count too; the server checks it again (api/website.py)
-/** What is wrong with the guest numbers (a text key), or ''. An empty box is still being typed. The server has the same two rules. */
+/** What is wrong with the guest numbers (a text key), or ''. An empty box is still being typed. The server has the same rule. */
 export function guestError({ rooms, adults, children }: Record<string, string>) {
-  if (!(+rooms > 0)) return ''
-  if (+adults + +children > +rooms * GUESTS_PER_ROOM) return 'errors.TOO_MANY_GUESTS'
-  return adults !== '' && +adults < +rooms ? 'errors.TOO_FEW_ADULTS' : ''
+  return +rooms > 0 && +adults + +children > +rooms * GUESTS_PER_ROOM ? 'errors.TOO_MANY_GUESTS' : ''
 }
 
 // The last search of this tab, so a refresh, Back or another page keeps it. Only these five values: no name, no email, no prices.

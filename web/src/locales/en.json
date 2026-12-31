@@ -89,7 +89,6 @@
     "ROOM_NOT_EMPTY": "The guest before is still in this room. The manager must check them out first.",
     "ALREADY_SENT": "We already have this booking from you. If you need more rooms, change the number of rooms.",
     "TOO_MANY_GUESTS": "Each room is for 2 guests, children included. Please add rooms or choose fewer guests.",
-    "TOO_FEW_ADULTS": "Each room needs at least 1 adult. Please add adults or choose fewer rooms.",
     "PRICE_CHANGED": "We have just updated the price. Please check the total, then send again.",
     "MAIL_OFF": "We cannot send emails right now. Please contact the front desk.",
     "TOO_LATE": "It is too late to cancel online. Please contact the front desk.",

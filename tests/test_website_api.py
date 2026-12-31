@@ -83,18 +83,28 @@ def test_two_guests_per_room_children_included(site):
 
 
 @pytest.mark.parametrize("rooms, adults, children, code", [
-    (3, 1, 0, "TOO_FEW_ADULTS"), (2, 1, 0, "TOO_FEW_ADULTS"), (3, 1, 2, "TOO_FEW_ADULTS"), (3, 2, 1, "TOO_FEW_ADULTS"),
+    (3, 1, 0, None), (9, 1, 0, None), (3, 1, 2, None), (3, 2, 1, None),  # one adult may book several rooms
     (1, 1, 0, None), (1, 1, 1, None), (3, 3, 0, None), (3, 3, 3, None), (2, 4, 0, None),
     (1, 2, 1, "TOO_MANY_GUESTS"), (1, 9, 9, "TOO_MANY_GUESTS"),
+    (1, 0, 0, "BAD_INPUT"), (3, 0, 0, "BAD_INPUT"), (1, 0, 1, "BAD_INPUT"),  # but at least one adult
+    (10, 1, 0, "BAD_INPUT"),
 ])  # fmt: skip
-def test_every_room_needs_an_adult(site, rooms, adults, children, code):
-    rooms_of(site, ("901", {}), ("902", {}), ("903", {}))
+def test_guests_and_rooms(site, rooms, adults, children, code):
+    rooms_of(site, *((str(n), {}) for n in range(901, 910)))
+    one = free(rooms=1).json()["totals"]["deluxe"]
     r = client().post(URL, json=ROOM | {"rooms": rooms, "adults": adults, "children": children})
     if code:
         assert (r.status_code, r.json()["code"]) == (400, code)
         assert login(site["front_desk"]).get(URL).json() == []  # nothing was saved
     else:
         assert r.status_code == 200 and len(r.json()["rooms"]) == rooms
+        assert r.json()["total"] == rooms * one  # every room is paid for
+
+
+def test_nine_rooms_for_one_adult_only_when_nine_are_free(site):
+    rooms_of(site, *((str(n), {}) for n in range(901, 909)))  # 8
+    assert "deluxe" not in free(rooms=9).json()["totals"]
+    assert book(rooms=9, adults=1) == []
 
 
 def test_a_second_booking_for_the_same_dates_asks_first(site):

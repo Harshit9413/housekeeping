@@ -118,14 +118,13 @@ for (const timezoneId of ['Pacific/Kiritimati', 'Pacific/Pago_Pago']) // never t
     await context.close()
   })
 
-test('hotel website: every room needs an adult, in the search and in the form', async ({ page }) => {
+test('hotel website: one adult may book several rooms, 2 guests per room at most, in the search and in the form', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' })
   let sends = 0 // counted and stopped here
-  await page.route('**/api/v1/website/requests', (r) => { sends++; return r.fulfill({ status: 400, json: { code: 'TOO_FEW_ADULTS' } }) })
+  await page.route('**/api/v1/website/requests', (r) => { sends++; return r.fulfill({ status: 400, json: { code: 'TOO_MANY_GUESTS' } }) })
   await page.goto('/hotel/')
   const search = page.getByRole('form', { name: 'Find a room' })
   const dialog = page.getByRole('dialog', { name: 'Ask for a room' })
-  const few = 'Each room needs at least 1 adult. Please add adults or choose fewer rooms.'
   const many = 'Each room is for 2 guests, children included.'
   await expect(search.getByLabel('Check-in date')).toHaveAttribute('min', /./) // the page has started: typing before that is lost
   for (const form of [search, dialog]) {
@@ -139,7 +138,7 @@ test('hotel website: every room needs an adult, in the search and in the form', 
     const alert = (form === dialog ? dialog : page).getByRole('alert').filter({ hasText: /Each room/ })
     const boxes = ['Rooms', 'Adults', 'Children'].map((name) => form.getByRole('spinbutton', { name }))
     for (const [numbers, says] of [
-      ['310', few], ['210', few], ['312', few], ['321', few], ['110', ''], ['111', ''], ['330', ''], ['333', ''], ['240', ''], ['121', many], ['199', many],
+      ['310', ''], ['910', ''], ['312', ''], ['321', ''], ['110', ''], ['111', ''], ['330', ''], ['333', ''], ['240', ''], ['121', many], ['199', many],
     ] as const) {
       for (const [i, box] of boxes.entries()) await box.fill(numbers[i])
       if (says) await expect(alert, numbers).toContainText(says)
@@ -147,9 +146,9 @@ test('hotel website: every room needs an adult, in the search and in the form', 
       for (const [i, box] of boxes.entries()) await expect(box, numbers).toHaveValue(numbers[i]) // never changed for the guest
       if (form === dialog) await expect(dialog.getByText(/^Total/), numbers).toHaveCount(says ? 0 : 1)
     }
-    for (const [i, box] of boxes.entries()) await box.fill('310'[i])
+    for (const [i, box] of boxes.entries()) await box.fill('121'[i])
     await form.getByLabel('Children').press('Enter') // Send and Search do nothing while the numbers are wrong
-    await expect(alert).toContainText(few)
+    await expect(alert).toContainText(many)
     await expect(page.getByRole('region', { name: 'Rooms for your dates' })).toHaveCount(0)
   }
   await noSeriousAxe(page)
@@ -158,7 +157,7 @@ test('hotel website: every room needs an adult, in the search and in the form', 
   for (const [i, label] of ['Rooms', 'Adults', 'Children'].entries()) await dialog.getByRole('spinbutton', { name: label }).fill('110'[i])
   await expect(dialog.getByText(/^Total/)).toBeVisible()
   await dialog.getByRole('button', { name: 'Send request' }).click()
-  await expect(dialog.getByRole('alert')).toContainText(few)
+  await expect(dialog.getByRole('alert')).toContainText(many)
   expect(sends).toBe(1)
 })
 
@@ -269,7 +268,7 @@ test('hotel website: a saved search that cannot be booked is thrown away, and th
   const put = (v: string) => page.evaluate(([k, x]) => sessionStorage.setItem(k, x), [KEPT, v])
   for (const bad of [
     { ...good, arrive: day(-3) }, { ...good, leave: good.arrive }, { ...good, leave: day(80) }, { ...good, leave: day(150) }, { ...good, arrive: '2027-02-31' },
-    { ...good, arrive: '' }, { ...good, rooms: '0' }, { ...good, rooms: '3' }, { ...good, adults: '1.5' }, { ...good, children: '9' }, null, 'x',
+    { ...good, arrive: '' }, { ...good, rooms: '0' }, { ...good, rooms: '10' }, { ...good, adults: '1.5' }, { ...good, children: '9' }, null, 'x',
   ]) {
     await put(JSON.stringify(bad))
     await page.getByRole('button', { name: 'Book Now: Standard Room' }).click()

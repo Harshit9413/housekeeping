@@ -312,8 +312,6 @@ def send(body: Annotated[RoomIn | MessageIn, Field(discriminator="kind")], after
             check_stay(today, body.arrive, body.leave)
             if body.adults + body.children > body.rooms * GUESTS_PER_ROOM:
                 raise fail(400, "TOO_MANY_GUESTS", f"Each room is for {GUESTS_PER_ROOM} guests, children included.")
-            if body.adults < body.rooms:
-                raise fail(400, "TOO_FEW_ADULTS", "Each room needs at least 1 adult.")
         row = dict.fromkeys(FIELDS) | body.model_dump()
         p, sample = prices_of(c, hotel)
         extra: dict = {}
