@@ -18,9 +18,9 @@ DUE_IN = ("(w.room_ids IS NOT NULL AND w.cancelled_at IS NULL AND w.checked_in_a
 OCCUPANCY = (f"CASE WHEN r.occupancy = 'vacant' AND EXISTS (SELECT 1 FROM website_requests w WHERE w.hotel_id = r.hotel_id "
              f"AND r.id = ANY(w.room_ids) AND {DUE_IN}) THEN 'arrival_today' ELSE r.occupancy END")
 # Out of service, the one rule for every screen, agent #1 and the website: set by hand (Change a room), or an open repair that
-# says "Room cannot be sold". The repair never changes rooms.condition, so the cleaning status is still there afterwards.
+# says "Room cannot be sold", or a room the admin turned off (only the admin still sees that one). The repair never changes rooms.condition, so the cleaning status is still there afterwards.
 BY_HAND = "r.condition IN ('out_of_order', 'out_of_service')"
-OUT = (f"({BY_HAND} OR EXISTS (SELECT 1 FROM repairs br WHERE br.hotel_id = r.hotel_id AND br.room_id = r.id "
+OUT = (f"({BY_HAND} OR r.turned_off OR EXISTS (SELECT 1 FROM repairs br WHERE br.hotel_id = r.hotel_id AND br.room_id = r.id "
        "AND br.blocks_room AND br.fixed_at IS NULL))")
 STATUS = f"CASE WHEN {OUT} AND NOT {BY_HAND} THEN 'out_of_service' ELSE r.condition END"  # the main status on every staff screen
 # No inspection while a guest is staying (owner's rule, bug 23). r = the room, t = its newest task.

@@ -15,12 +15,12 @@ EFFECT = {"dirty_collected": (-1, 1), "washed": (1, -1), "restocked": (1, 0)}
 
 
 def stock(c: Connection, hotel_id) -> list[dict]:
-    """Every linen type, also those never used (zero). `needed` = the par level per room × all rooms."""
+    """Every linen type, also those never used (zero). `needed` = the par level per room × all rooms in use."""
     return [
         dict(r) for r in c.execute(
             text("SELECT t.linen_type, coalesce(l.current_stock_clean, 0) AS current_stock_clean, "
                  "coalesce(l.current_stock_dirty, 0) AS current_stock_dirty, "
-                 "coalesce(l.par_level_per_room, 1) * (SELECT count(*) FROM rooms WHERE hotel_id = :h) AS needed "
+                 "coalesce(l.par_level_per_room, 1) * (SELECT count(*) FROM rooms WHERE hotel_id = :h AND NOT turned_off) AS needed "
                  "FROM unnest(CAST(:types AS text[])) WITH ORDINALITY AS t(linen_type, n) "
                  "LEFT JOIN linens l ON l.hotel_id = :h AND l.linen_type = t.linen_type ORDER BY t.n"),
             {"h": hotel_id, "types": list(LINEN_TYPES)},

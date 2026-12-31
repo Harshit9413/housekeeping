@@ -1,21 +1,20 @@
 import QRCode from 'qrcode'
-import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useId, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { api } from './api'
 import Profile from './Profile'
 import { usePage } from './usePage'
 import { Alert, big, Done, Skeleton, useAction, useLoad } from './ui'
 import { money, type Prices } from './HotelShell'
+import RoomsPart from './Rooms'
 import Users from './Users'
 import ZonePick from './ZonePick'
 import { day, fold, type Item } from './LostFound'
 
 type Hotel = { name: string; time_zone: string; pms_connected: boolean; lost_days: number; valuable_days: number; photo_keep_days: number | null; lost_item_hold_days: number | null; pms_writeback_as: string
   phone: string | null; address: string | null; email: string | null; check_in: string | null; check_out: string | null; messages_to: string | null }
-type Room = { id: string; number: string; floor: number; room_type: string; occupancy: string; condition: string }
 type Rules = { version: number; rules: Record<string, boolean> | null }
 
-const ROOM_TYPES = ['standard', 'regular', 'deluxe'] // the names are the hotel website's: hotel.<type>
 const field = 'field'
 const box = 'card space-y-3'
 
@@ -184,71 +183,6 @@ function WebsiteForm({ saved }: { saved: AdminPrices }) {
       <Alert text={a.err} />
       <button className={`${big} btn-primary`} aria-disabled={a.busy}>{t('admin.save')}</button>
     </form>
-  )
-}
-
-function RoomsPart() {
-  const { t } = useTranslation()
-  const { data, error, load } = useLoad<Room[]>('/admin/rooms')
-  const [edit, setEdit] = useState<Room | null>(null)
-  const blank = { number: '', floor: 1, room_type: 'standard' }
-  const [r, setR] = useState(blank)
-  const first = useRef<HTMLInputElement>(null)
-  const a = useAction()
-
-  const save = () => a.run(async () => {
-    await api(edit ? `/admin/rooms/${edit.id}` : '/admin/rooms', r)
-    setEdit(null)
-    setR(blank)
-    load()
-    return t('admin.rooms.saved', { number: r.number.trim() })
-  })
-  return (
-    <section className="space-y-3">
-      <h2 className="heading text-2xl font-extrabold">{t('admin.rooms.title')}</h2>
-      <form className={`${box} max-w-xl`} onSubmit={(e) => { e.preventDefault(); save() }}>
-        <h3 className="text-lg font-bold">{edit ? t('admin.rooms.edit', { number: edit.number }) : t('admin.rooms.add')}</h3>
-        <label className="block">{t('admin.rooms.number')}
-          <input ref={first} className={field} required inputMode="numeric" pattern="[1-9][0-9]{0,2}" title={t('admin.rooms.number')} placeholder={t('ph.room')} value={r.number}
-                 onChange={(e) => { // a 4th digit is refused, never cut: a pasted 1205 must not become room 120
-                   const number = e.target.value.replace(/\D/g, '')
-                   if (number.length <= 3) setR({ ...r, number })
-                 }} /></label>
-        <label className="block">{t('admin.rooms.floor')}
-          <input className={field} type="number" required min={0} max={25} placeholder={t('ph.number', { n: 1 })} value={r.floor}
-                 onChange={(e) => setR({ ...r, floor: Number(e.target.value) })} /></label>
-        <label className="block">{t('admin.rooms.type')}
-          <select className={field} value={r.room_type} onChange={(e) => setR({ ...r, room_type: e.target.value })}>
-            {ROOM_TYPES.map((x) => <option key={x} value={x}>{t(`hotel.${x}`)}</option>)}
-          </select></label>
-        <p className="text-stone-700">{t('admin.rooms.note')}</p>
-        <div className="flex flex-wrap gap-2">
-          <button className={`${big} btn-primary`} aria-disabled={a.busy}>{t('admin.save')}</button>
-          {edit && <button type="button" className={`${big} btn-ghost`} onClick={() => { setEdit(null); setR(blank) }}>{t('admin.cancel')}</button>}
-        </div>
-      </form>
-      <Done text={a.msg} />
-      <Alert text={error || a.err} />
-      <ul className="stagger grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-        {data?.map((x) => (
-          <li key={x.id} className={box}>
-            <p className="text-lg font-bold">{t('room', { number: x.number })}</p>
-            <p>{t('admin.rooms.line', { floor: x.floor, type: t(`hotel.${x.room_type}`, { defaultValue: x.room_type }) })}</p>
-            <p>{t(`occupancy.${x.occupancy}`)} · {t(`condition.${x.condition}`)}</p>
-            <button className={`${big} btn-ghost`} aria-label={t('admin.rooms.edit', { number: x.number })}
-                    onClick={() => {
-                      setEdit(x)
-                      setR({ number: x.number, floor: x.floor, room_type: ROOM_TYPES.includes(x.room_type) ? x.room_type : 'standard' })
-                      // The form is at the top of a long list: bring it into view, or the button seems to do nothing.
-                      first.current?.focus({ preventScroll: true })
-                      first.current?.scrollIntoView({ block: 'center' })
-                    }}>
-              {t('admin.rooms.editButton')}
-            </button>
-          </li>
-        ))}
-      </ul>
-    </section>
   )
 }
 

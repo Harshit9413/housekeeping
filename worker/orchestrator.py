@@ -36,6 +36,9 @@ ROUTES = {
     "rush_removed": ({}, (("agent:#2", a02_priority.unrush),)),
     # Admin turned a cleaner off: #1 gives their unfinished task to another cleaner. No room change.
     "cleaner_turned_off": ({}, (("agent:#1", a01_assignment.run),)),
+    # Admin turned a room off (#1 takes its open task back) or on again (#1 gives it out). The API saves the switch itself.
+    "room_turned_off": ({}, (("agent:#1", a01_assignment.run),)),
+    "room_turned_on": ({}, (("agent:#1", a01_assignment.run),)),
     # Step 3, POST /rooms/{id}/change (supervisor or manager). A block re-checks a Ready room (R5); Dirty gets a new task.
     "room_out_of_order": ({"condition": "out_of_order"}, (("agent:#4", a04_readiness.run),)),
     "room_out_of_service": ({"condition": "out_of_service"}, (("agent:#4", a04_readiness.run),)),
@@ -60,7 +63,12 @@ def route(c, hotel_id, payload):
     if callable(changes):
         changes = changes(ev.payload)
     room_id = ev.payload["room_id"]
-    cond = c.execute(text("SELECT condition FROM rooms WHERE id = :r AND hotel_id = :h FOR UPDATE"), {"r": room_id, "h": hotel_id}).scalar_one()
+    cond = c.execute(text("SELECT condition FROM rooms WHERE id = :r AND hotel_id = :h FOR UPDATE"), {"r": room_id, "h": hotel_id}).scalar_one_or_none()
+    if cond is None and c.execute(text("SELECT 1 FROM audit_log WHERE hotel_id = :h AND action = 'room_deleted' AND row_id = :r LIMIT 1"),
+                                  {"h": hotel_id, "r": room_id}).first():  # fmt: skip
+        return  # the admin deleted this new room before its first event was handled
+    if cond is None:
+        raise LookupError("event for a room that is not in this hotel")
     # Never hide a blocked room (D-025): keep the block, still apply occupancy. Only staff blocks and "back in service"
     # change a block, and "back in service" only lifts one (a late double click changes nothing).
     # Only a clean room becomes Inspected: a Pass during rework keeps it dirty (ISS-037 MAJOR-1).

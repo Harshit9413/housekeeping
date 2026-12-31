@@ -131,7 +131,7 @@ def test_agent_1_leaves_a_waiting_room_alone_while_a_repair_blocks_it(two):  # n
 
 
 def test_a_room_the_admin_adds_gets_a_cleaning_task(two):  # noqa: F811
-    r = login(two["admin"]).post(f"{API}/admin/rooms", json={"number": "77", "floor": 0})
+    r = login(two["admin"]).post(f"{API}/admin/rooms", json={"number": "77", "floor": 0, "room_type": "standard"})
     assert r.status_code == 201
     work()
     row = task(login(two["supervisor"]), "77")

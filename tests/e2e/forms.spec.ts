@@ -135,7 +135,7 @@ const STAFF: [string, string, string[]][] = [
   ['Manager A', 'manager', ['Example: 10', 'Example: Black phone charger', 'Example: Lobby', 'Example: Shelf 2', 'Enter current password', 'Enter new password']],
   ['Supervisor A', 'supervisor', ['Search by room or cleaner name', 'Example: 10', 'Example: Black phone charger', 'Enter new password']],
   ['Front Desk A', 'front-desk', ['Search by room number', 'Example: Black phone charger', 'Example: BK-1024', 'Enter new password']],
-  ['Admin A', 'admin', ['Example: Luxury Hotel', 'Example: Asia/Kolkata', 'Example: 30', 'Example: 90', 'Example: 1500', 'Example: 2', 'Search by name or email', 'Enter your full name', 'Example: 101', 'Example: 1', 'Enter new password']],
+  ['Admin A', 'admin', ['Example: Luxury Hotel', 'Example: Asia/Kolkata', 'Example: 30', 'Example: 90', 'Example: 1500', 'Example: 2', 'Search by name or email', 'Enter your full name', 'Search by room number', 'Example: 101', 'Example: 1', 'Enter new password']],
 ]
 for (const [person, role, texts] of STAFF) {
   test(`staff forms (${person}): every box has a label and a placeholder`, async ({ page }) => {
@@ -149,7 +149,7 @@ for (const [person, role, texts] of STAFF) {
       await page.goto(`/${role}/${slug(key)}`)
       await expect(page.getByRole('heading', { name: `Hello, ${person}` })).toBeVisible()
       await expect(page.locator('.skeleton')).toHaveCount(0) // the lists have loaded
-      if (key === 'users') await page.getByRole('main').getByRole('button', { name: 'Add user' }).click() // the form is in a popup
+      if (role === 'admin' && ['users', 'rooms'].includes(key)) await page.getByRole('main').getByRole('button', { name: key === 'users' ? 'Add user' : 'Add room' }).click() // the form is in a popup
       await expect.poll(async () => (await boxes(page)).bad, key).toEqual([])
       for (const text of await page.locator('[placeholder]').evaluateAll((all) => all.map((e) => (e as HTMLInputElement).placeholder))) seen.add(text)
       for (const width of [360, 1280]) {

@@ -1,6 +1,6 @@
 """P3-T23 / P3-T24 (simple POC, D-033): the admin's setup screen. Admin only, this hotel only. Code only, no AI.
 
-Hotel details, users (add, change role, on/off, delete), rooms (add, edit), readiness rules R2/R3, checklist (view).
+Hotel details, users (add, change role, on/off, delete), rooms (add, edit, on/off, delete an unused one), readiness rules R2/R3, checklist (view).
 Every change writes an audit_log row (safety rule 4). Never log or audit a password or a PIN.
 A new user's first password or PIN is shown once in the answer; only its Argon2id hash is saved.
 PIN reset uses POST /auth/pin-reset (admin may call it).
@@ -24,8 +24,9 @@ from api.tasks import CHECKLIST
 from api.website import EXTRAS, HotelContact, Prices, contact_of, prices_of
 from db import hotel_tx
 from db.events import add_event
-from db.rooms import OCCUPANCY, STATUS
+from db.rooms import ARRIVAL, GUEST_IN, OCCUPANCY, STATUS, STAY_DONE, TO_INSPECT
 from db.seed import CREDITS, PEOPLE, SHIFT_DAYS
+from worker.agents.a01_assignment import TODAY
 
 router = APIRouter(prefix="/api/v1/admin")
 ADMIN = Depends(require("admin"))
@@ -64,9 +65,9 @@ class UserChange(BaseModel):
 
 
 class RoomIn(BaseModel):
-    number: Annotated[str, StringConstraints(strip_whitespace=True, pattern=r"^[1-9][0-9]{0,2}$")]  # 1 to 999
-    floor: int = Field(ge=0, le=25)
-    room_type: Literal["standard", "regular", "deluxe"] = "standard"  # same names as api/website.py
+    number: Annotated[str, StringConstraints(strip_whitespace=True, pattern=r"^[1-9][0-9]{0,3}$")]  # 1 to 9999
+    floor: int = Field(ge=0, le=99, strict=True)  # the screen warns when it does not fit the number (room 154 = floor 1)
+    room_type: Literal["standard", "regular", "deluxe"]  # same names as api/website.py
 
 
 class RulesIn(BaseModel):
@@ -298,11 +299,27 @@ def new_password(user_id: uuid.UUID, me: Me = ADMIN) -> dict:
 
 
 # ---- Rooms -------------------------------------------------------------------------------------------------
+# Why a room cannot be turned off now: the guest in it, website stays from today on, or a guest the front desk expects.
+# checked_in_at: that guest is in the room (guest) or has left again; the minute is for the worker, which sets Occupied a moment later.
+IN_USE = (f"{GUEST_IN} AS guest, (SELECT count(*) FROM website_requests w WHERE w.hotel_id = r.hotel_id AND r.id = ANY(w.room_ids) "
+          f"AND w.cancelled_at IS NULL AND w.leave > {TODAY} AND (w.checked_in_at IS NULL OR w.checked_in_at > now() - interval '1 minute')) AS booked, "
+          f"(r.occupancy = 'arrival_today' OR {ARRIVAL} IS NOT NULL) AS expected")
+
+
 @router.get("/rooms")
 def rooms(me: Me = ADMIN) -> list[dict]:
+    """Every room, also turned off. task_status and to_inspect are for the same status words as the Room board (api/tasks.py).
+    problem, since, more: the oldest open repair that closes the room, its day, and how many more there are."""
     with hotel_tx(me.hotel_id) as c:
         return [dict(r) for r in c.execute(text(
-            f"SELECT r.id, r.number, r.floor, r.room_type, {OCCUPANCY} AS occupancy, {STATUS} AS condition FROM rooms r WHERE r.hotel_id = :h "
+            f"SELECT r.id, r.number, r.floor, r.room_type, r.turned_off, {OCCUPANCY} AS occupancy, {STATUS} AS condition, "
+            f"CASE WHEN NOT {STAY_DONE} THEN t.status END AS task_status, coalesce({TO_INSPECT}, false) AS to_inspect, "
+            f"{IN_USE}, room_has_history(r.id) AS history, p.item AS problem, p.since, coalesce(p.n - 1, 0) AS more "
+            "FROM rooms r JOIN hotels h ON h.id = r.hotel_id LEFT JOIN LATERAL (SELECT * FROM tasks t WHERE t.hotel_id = r.hotel_id AND t.room_id = r.id "
+            "ORDER BY t.id DESC LIMIT 1) t ON true "
+            "LEFT JOIN LATERAL (SELECT p.item, to_char(p.created_at AT TIME ZONE h.time_zone, 'FMDD Mon') AS since, count(*) OVER () AS n "
+            "FROM repairs p WHERE p.hotel_id = r.hotel_id AND p.room_id = r.id AND p.blocks_room AND p.fixed_at IS NULL "
+            "ORDER BY p.created_at, p.id LIMIT 1) p ON true WHERE r.hotel_id = :h "
             "ORDER BY r.floor, length(r.number), r.number"), {"h": me.hotel_id}).mappings()]  # fmt: skip
 
 
@@ -338,6 +355,61 @@ def edit_room(room_id: uuid.UUID, body: RoomIn, me: Me = ADMIN) -> dict:
     except IntegrityError:
         raise fail(409, "ROOM_NUMBER_TAKEN", "This hotel already has a room with this number.") from None
     return {"id": str(room_id)} | body.model_dump()
+
+
+def unused_now(c, me: Me, room_id):
+    """The locked room when nobody is in it, booked it or is expected; otherwise the reason why not. Nothing is ever cancelled or moved here."""
+    # The website's own lock (api/website.py): no booking can take this room between the check and the change.
+    c.execute(text("SELECT pg_advisory_xact_lock(hashtext('website'), hashtext(:h))"), {"h": str(me.hotel_id)})
+    c.execute(text("SELECT 1 FROM rooms WHERE hotel_id = :h AND id = :r FOR UPDATE"), {"h": me.hotel_id, "r": room_id})
+    r = c.execute(text(f"SELECT r.number, r.floor, r.room_type, r.turned_off, r.version, {IN_USE} FROM rooms r WHERE r.hotel_id = :h AND r.id = :r"),
+                  {"h": me.hotel_id, "r": room_id}).first()  # fmt: skip
+    if r is None:
+        raise fail(404, "NOT_FOUND", "Room not found.")
+    if r.guest:
+        raise fail(409, "GUEST_IN_ROOM", "A guest is in this room.")
+    if r.booked:
+        raise fail(409, "ROOM_BOOKED", f"This room has {r.booked} future booking(s). Move or cancel them first.")
+    if r.expected:
+        raise fail(409, "GUEST_EXPECTED", "The front desk expects a guest in this room.")
+    return r
+
+
+class SwitchIn(BaseModel):
+    on: bool = Field(strict=True)
+
+
+@router.post("/rooms/{room_id}/switch", status_code=204)
+def switch_room(room_id: uuid.UUID, body: SwitchIn, me: Me = ADMIN) -> None:
+    """Off: not on the website, not on the staff's lists, no cleaner (agent #1 takes an open task back). Its history stays. On: as before."""
+    with hotel_tx(me.hotel_id) as c:
+        if body.on:
+            r = c.execute(text("SELECT turned_off, version FROM rooms WHERE hotel_id = :h AND id = :r FOR UPDATE"), {"h": me.hotel_id, "r": room_id}).first()
+            if r is None:
+                raise fail(404, "NOT_FOUND", "Room not found.")
+        else:
+            r = unused_now(c, me, room_id)
+        if r.turned_off != body.on:
+            return  # already so: a double click
+        c.execute(text("UPDATE rooms SET turned_off = :off, version = version + 1, updated_at = now(), updated_by = :by WHERE hotel_id = :h AND id = :r"),
+                  {"off": not body.on, "h": me.hotel_id, "r": room_id, "by": str(me.user_id)})  # fmt: skip
+        name = "room_turned_on" if body.on else "room_turned_off"
+        note(c, me, name, "rooms", room_id, {"turned_off": not body.on}, {"turned_off": body.on})
+        add_event(c, me.hotel_id, name, f"switch:{room_id}:{r.version}", {"room_id": room_id}, by=str(me.user_id))
+
+
+@router.delete("/rooms/{room_id}", status_code=204)
+def delete_room(room_id: uuid.UUID, me: Me = ADMIN) -> None:
+    """Only a room that was never used (migration 0031 says what counts). A used one can be turned off."""
+    used = fail(409, "ROOM_HAS_HISTORY", "Has history. Turn off instead.")
+    try:
+        with hotel_tx(me.hotel_id) as c:
+            r = unused_now(c, me, room_id)
+            note(c, me, "room_deleted", "rooms", room_id, {}, {"number": r.number, "floor": r.floor, "room_type": r.room_type})
+            if not c.execute(text("SELECT delete_unused_room(:r)"), {"r": room_id}).scalar_one():
+                raise used
+    except IntegrityError:  # a repair or a lost item was saved in the same moment
+        raise used from None
 
 
 @router.get("/guest-qr")

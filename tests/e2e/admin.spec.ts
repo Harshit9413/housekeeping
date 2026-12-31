@@ -125,37 +125,35 @@ test('admin sets up the hotel, users, rooms, and sees rules and checklist', asyn
   await expect(row(desk)).toHaveCount(0)
   await expect(page.getByRole('heading', { name: 'Users' })).toBeFocused()
 
-  // Rooms: add, then change the type. A taken number is refused.
+  // Rooms: add, then change the type. A taken number is refused. The rest is in rooms.spec.ts.
   await part('Rooms').click()
   const number = p === 'desktop' ? '901' : '902'
-  // Only digits, 3 at most, go in. Floor 26 is not sent.
-  await page.getByLabel('Room number').pressSequentially(`ugy${number}5`)
-  await expect(page.getByLabel('Room number')).toHaveValue(number)
-  await page.getByLabel('Room number').fill('1205') // pasted: refused whole, never cut to 120
-  await expect(page.getByLabel('Room number')).toHaveValue(number)
-  await page.getByLabel('Floor').fill('26')
-  await page.getByRole('button', { name: 'Save' }).click()
-  expect(await page.getByLabel('Floor').evaluate((e: HTMLInputElement) => e.validity.rangeOverflow)).toBe(true)
-  await expect(page.getByText(`Room ${number}`, { exact: true })).toHaveCount(0)
-  await page.getByLabel('Floor').fill('9')
-  await page.getByRole('button', { name: 'Save' }).click()
-  await expect(said(page)).toHaveText(`✓ Room ${number} saved.`)
+  await page.getByRole('button', { name: 'Add room' }).click()
+  const roomBox = page.getByRole('dialog')
+  // Only digits, 4 at most, go in.
+  await roomBox.getByLabel('Room number').pressSequentially(`ugy${number}`)
+  await roomBox.getByLabel('Room number').fill('12054') // pasted: refused whole, never cut to 1205
+  await expect(roomBox.getByLabel('Room number')).toHaveValue(number)
+  await roomBox.getByLabel('Floor').fill('9')
+  await roomBox.getByLabel('Room type').selectOption('standard')
+  await roomBox.getByRole('button', { name: 'Add room' }).click()
+  await expect(said(page)).toContainText(`✓ Room ${number} saved.`)
   const room = page.getByRole('listitem').filter({ has: page.getByText(`Room ${number}`, { exact: true }) })
-  await expect(room).toContainText('Floor 9 · Standard Room')
-  await expect(room).toContainText('Vacant · Dirty')
-  await room.getByRole('button', { name: `Change room ${number}` }).click()
-  await expect(page.getByRole('heading', { name: `Change room ${number}` })).toBeVisible()
-  // The form is far above this card: Change must bring it into view, ready to type.
-  await expect(page.getByLabel('Room number')).toBeFocused()
-  await expect(page.getByLabel('Room number')).toBeInViewport()
-  await expect(page.getByLabel('Room number')).toHaveValue(number)
-  await expect(page.getByLabel('Room type').locator('option')).toHaveText(['Standard Room', 'Regular Suite', 'Suite Deluxe'])
-  await page.getByLabel('Room type').selectOption('regular')
-  await page.getByRole('button', { name: 'Save' }).click()
-  await expect(room).toContainText('Floor 9 · Regular Suite')
-  await page.getByLabel('Room number').fill('101')
-  await page.getByRole('button', { name: 'Save' }).click()
-  await expect(page.getByRole('alert').filter({ hasText: 'This hotel already has a room with this number.' })).toBeVisible()
+  await expect(room).toContainText('Standard Room · Vacant')
+  await expect(room).toContainText('Dirty')
+  await room.getByRole('button', { name: `Edit room ${number}` }).click()
+  await expect(roomBox.getByRole('heading', { name: `Edit room ${number}` })).toBeVisible()
+  await expect(roomBox.getByLabel('Room number')).toHaveValue(number)
+  await roomBox.getByLabel('Room type').selectOption('regular')
+  await roomBox.getByRole('button', { name: 'Update room' }).click()
+  await expect(room).toContainText('Regular Suite')
+  await room.getByRole('button', { name: `Edit room ${number}` }).click()
+  await roomBox.getByLabel('Room number').fill('101')
+  await roomBox.getByLabel('Floor').fill('1')
+  await roomBox.getByRole('button', { name: 'Update room' }).click()
+  await expect(roomBox.getByRole('alert')).toContainText('This hotel already has a room with this number.')
+  await roomBox.getByRole('button', { name: 'Cancel' }).click()
+  await expect(roomBox).toHaveCount(0)
   await shot(page, info, '3-rooms')
 
   // Rules: R2 (photos) off and R3 (inspection) on, as the seed made them (photos.spec turns R2 on and off: a new version each time).

@@ -73,14 +73,14 @@ def run(c, hotel_id, ev):
             extra = {"unassigned": {"task_id": str(t.id), "from_staff_id": str(t.staff_id)}, "from_status": t.status}
             c.execute(text("UPDATE tasks SET status = 'pending', staff_id = NULL, assign_reason = :why, updated_at = now(), "
                            "updated_by = 'agent:#1' WHERE hotel_id = :h AND id = :t"), h | {"t": t.id, "why": note + "waiting for a free cleaner"})  # fmt: skip
-    if ev.event_name in ("room_flag_changed", "green_option_set") and ev.payload["on"]:  # take the task back from its cleaner
+    if ev.event_name == "room_turned_off" or ev.event_name in ("room_flag_changed", "green_option_set") and ev.payload["on"]:  # take the task back from its cleaner
         t = c.execute(text("SELECT id, staff_id, status FROM tasks WHERE hotel_id = :h AND room_id = :r "
                            "AND status IN ('pending', 'assigned', 'cleaning') FOR UPDATE"), h | {"r": ev.payload["room_id"]}).one_or_none()  # fmt: skip
         # Green never stops a cleaning already started (the API refuses it too; this covers a Start in between).
         if t is not None and not (t.status == "cleaning" and ev.event_name == "green_option_set"):
             extra = {"unassigned": {"task_id": str(t.id), "from_staff_id": t.staff_id and str(t.staff_id)}, "from_status": t.status}
             c.execute(text("UPDATE tasks SET status = 'pending', staff_id = NULL, assign_reason = :why, updated_at = now(), "
-                           "updated_by = 'agent:#1' WHERE hotel_id = :h AND id = :t"), h | {"t": t.id, "why": WHY_HELD[ev.payload.get("flag", "green")]})  # fmt: skip
+                           "updated_by = 'agent:#1' WHERE hotel_id = :h AND id = :t"), h | {"t": t.id, "why": "room turned off by the admin" if ev.event_name == "room_turned_off" else WHY_HELD[ev.payload.get("flag", "green")]})  # fmt: skip
     waiting = c.execute(text("SELECT t.id FROM tasks t JOIN rooms r ON r.hotel_id = t.hotel_id AND r.id = t.room_id "
                              f"WHERE t.hotel_id = :h AND t.status = 'pending' AND NOT {BLOCKED} AND NOT {HELD} "
                              f"ORDER BY t.priority NULLS LAST, {ARRIVAL} NULLS LAST, r.floor, length(r.number), r.number FOR UPDATE OF t"),

@@ -208,6 +208,7 @@ class Room(HotelOwned, Base):
     vip: Mapped[bool] = mapped_column(server_default=text("false"))
     arrival_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))  # next guest expected (Step 2), no name
     green_on: Mapped[date | None]  # 0018: the hotel day the guest skipped cleaning (green option); counts only that day
+    turned_off: Mapped[bool] = mapped_column(server_default=text("false"))  # 0031: by the admin; not used, but its history stays
     # The room's QR sticker code (0017): 122 random bits, never the room number. Admin can make a new one.
     guest_token: Mapped[str] = mapped_column(unique=True, server_default=text("replace(gen_random_uuid()::text, '-', '')"))
 

@@ -244,7 +244,7 @@ def rooms(me: Me = Depends(require("manager", "supervisor", "front_desk"))) -> d
             "FROM rooms r JOIN hotels h ON h.id = r.hotel_id LEFT JOIN LATERAL (SELECT * FROM tasks t WHERE t.hotel_id = r.hotel_id AND t.room_id = r.id "
             "ORDER BY t.id DESC LIMIT 1) t ON true "  # task ids are uuidv7: newest last
             "LEFT JOIN staff s ON s.hotel_id = t.hotel_id AND s.id = t.staff_id "
-            f"LEFT JOIN ({QUEUE}) q ON q.id = t.id "
+            f"LEFT JOIN ({QUEUE}) q ON q.id = t.id WHERE NOT r.turned_off "
             "ORDER BY r.floor, length(r.number), r.number"), {"h": me.hotel_id}).mappings()]  # fmt: skip
     if me.role == "front_desk":
         for r in rows:
