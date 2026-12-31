@@ -10,7 +10,7 @@ type Role = 'manager' | 'front_desk' | 'supervisor'
 export type Item = {
   id: string; number: string | null; place: string | null; description: string; category: string; valuable: boolean
   storage_place: string | null; hold_until: string; status: string; guest_ref?: string | null; return_requested_at: string | null; has_photo: boolean
-  asked_by_me?: boolean; asked_by_manager?: boolean
+  asked_by_me?: boolean; asked_by_manager?: boolean; returned_at?: string | null; return_requested_name?: string | null; return_approved_name?: string | null
 }
 type Match = { id: string; number: string | null; place: string | null; description: string; storage_place: string | null; score: number; why: string[] }
 type Act = ReturnType<typeof useAction>
@@ -265,6 +265,13 @@ export default function LostFound({ role }: { role: Role }) {
               {i.storage_place && <p>{t('lost.keptAt', { place: i.storage_place })}</p>}
               {held && <p>{t('lost.until', { date: day(i.hold_until) })}</p>}
               {held && i.return_requested_at && <p className="font-semibold">{t('lost.asked', { guest: i.guest_ref ?? '—' })}</p>}
+              {i.status === 'returned' && <dl className="space-y-1 text-sm">
+                {/* the booking reference is for the guest side only: the server does not send it to a supervisor */}
+                {([...(desk ? [['guest', i.guest_ref]] : []), ['backOn', i.returned_at && new Date(i.returned_at).toLocaleString()],
+                  ['askedBy', i.return_requested_name], ['approvedBy', i.return_approved_name]] as [string, string | null | undefined][]).map(([k, v]) => (
+                  <div key={k}><dt className="inline font-semibold">{t(`lost.${k}`)}:</dt> <dd className="inline">{v || t('lost.notRecorded')}</dd></div>
+                ))}
+              </dl>}
               {desk && i.has_photo && <Photo className="btn btn-ghost btn-sm w-fit" path={`/lost-items/${i.id}/photos/item`}
                                               label={t('lost.openPhoto', { item })}>{t('lost.photoLink')}</Photo>}
               {held && <details>

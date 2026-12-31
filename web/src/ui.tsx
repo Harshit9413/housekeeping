@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
-import { usePage } from './usePage'
+import { usePage, useShow } from './usePage'
 import { useTranslation } from 'react-i18next'
 import { api, ApiError, errorKey } from './api'
 import Scene, { Skyline, type SceneName } from './Scene'
@@ -128,22 +128,31 @@ export const CHIP: Record<string, string> = {
 export const CONDITIONS = ['dirty', 'pickup', 'clean', 'inspected', 'out_of_order', 'out_of_service']
 export const ICON: Record<string, string> = { dirty: '🧹', pickup: '🧺', clean: '✨', inspected: '✅', out_of_order: '🔧', out_of_service: '⛔' }
 
+/** Guests staying on, leaving and coming today: a room's occupancy -> the name of its Dashboard card. */
+const STAYS: Record<string, string> = { occupied: 'stay', due_out: 'departures', arrival_today: 'arrivals' }
+/** The one rule for the number on a Dashboard card and for the rooms its link shows. */
+export const inStay = (stay: string) => (r: { occupancy: string }) => r.occupancy === stay
+
 /** Rooms by floor, with filter chips per condition (count in each chip). `card` draws one <li>. */
-export function RoomBoard<R extends { id: string; floor: number; condition: string }>({ rooms, card }: { rooms: R[]; card: (r: R) => ReactNode }) {
+export function RoomBoard<R extends { id: string; floor: number; condition: string; occupancy: string }>({ rooms, card }: { rooms: R[]; card: (r: R) => ReactNode }) {
   const { t } = useTranslation()
-  const [pick, setPick] = useState('')
+  const [show, setPick] = useShow()
+  const stays = STAYS[show] // opened from a Dashboard card
+  const pick = stays || CONDITIONS.some((c) => c === show) ? show : '' // any other word in the address = all rooms
   const count = (c: string) => rooms.filter((r) => r.condition === c).length
-  const shown = pick ? rooms.filter((r) => r.condition === pick) : rooms
+  const shown = !pick ? rooms : stays ? rooms.filter(inStay(pick)) : rooms.filter((r) => r.condition === pick)
   return (
     <>
       <div role="group" aria-label={t('rooms.filter')} className="flex flex-wrap gap-2">
         <button className="chip" aria-pressed={!pick} onClick={() => setPick('')}>{t('rooms.all')} <span className="tabular-nums opacity-75">{rooms.length}</span></button>
+        {stays && <button className="chip" aria-pressed>{t(`dash.${stays}`)} <span className="tabular-nums">({shown.length})</span></button>}
         {CONDITIONS.filter((c) => count(c) || pick === c).map((c) => (
           <button key={c} className="chip" aria-pressed={pick === c} onClick={() => setPick(c)}>
             <span aria-hidden>{ICON[c]}</span>{t(`condition.${c}`)} <span className="tabular-nums opacity-75">{count(c)}</span>
           </button>
         ))}
       </div>
+      {pick && !shown.length && <p className="card">{t(stays ? `rooms.no_${stays}` : 'board.none')}</p>}
       {[...new Set(shown.map((r) => r.floor))].map((f) => (
         <section key={f} className="space-y-2">
           <div className="sticky top-13 z-[5] -mx-2 flex items-baseline gap-2 rounded-lg bg-stone-50/90 px-2 py-1.5 backdrop-blur">

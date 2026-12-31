@@ -136,6 +136,31 @@ def test_return_needs_id_check_and_two_people(h):
     assert adm.post(f"{API}/lost-items/{own}/approve-return").json()["code"] == "WRONG_STATE"
 
 
+def test_given_back_shows_who_asked_and_who_approved(h):
+    iid, desk, mgr = new_item(h), as_(h, "front_desk"), as_(h, "manager")
+    url = f"{API}/lost-items/{iid}"
+    seen = lambda cl: next(x for x in cl.get(f"{API}/lost-items").json() if x["id"] == iid)  # noqa: E731
+    assert (seen(mgr)["return_requested_name"], seen(mgr)["return_approved_name"], seen(mgr)["returned_at"]) == (None, None, None)
+    assert desk.post(f"{url}/return-request", json={"guest_ref": "BK-1001", "id_checked": True}).status_code == 204
+    assert mgr.post(f"{url}/approve-return").status_code == 204
+    with owner().connect() as c:
+        names = dict(c.execute(text("SELECT id, display_name FROM users WHERE hotel_id = :h"), {"h": h["id"]}).all())
+    for cl in (desk, mgr, as_(h, "supervisor"), as_(h, "admin")):
+        i = seen(cl)
+        assert i["returned_at"] and (i["return_requested_name"], i["return_approved_name"]) == (names[h["front_desk"]], names[h["manager"]])
+        assert "return_requested_by" not in i and "return_approved_by" not in i  # names, never user ids
+    assert seen(desk)["guest_ref"] == seen(mgr)["guest_ref"] == "BK-1001"
+    assert "guest_ref" not in seen(as_(h, "supervisor")) and "guest_ref" not in seen(as_(h, "admin"))  # the guest side only
+    before = seen(mgr)
+    assert desk.post(f"{url}/return-request", json={"guest_ref": "BK-9999", "id_checked": True}).json()["code"] == "WRONG_STATE"
+    assert mgr.patch(f"{url}/storage", json={"storage_place": "Shelf 9"}).json()["code"] == "WRONG_STATE"
+    assert seen(mgr) == before  # nothing can be edited any more
+    with owner().begin() as c:  # an old item: the people are not known, and nobody is guessed
+        c.execute(text("UPDATE lost_items SET guest_ref = NULL, return_requested_by = 'old', return_approved_by = 'older' WHERE id = :i"), {"i": iid})
+    i = seen(mgr)
+    assert (i["guest_ref"], i["return_requested_name"], i["return_approved_name"]) == (None, None, None)
+
+
 def test_dispose_only_by_manager_after_hold(h):
     iid, mgr = new_item(h), as_(h, "manager")
     url = f"{API}/lost-items/{iid}/dispose"

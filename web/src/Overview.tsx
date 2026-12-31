@@ -1,6 +1,6 @@
 import { type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Alert, Icon, initials, Skeleton, stage, STAGE_BG, STAGE_ICON, STAGES, useLoad } from './ui'
+import { Alert, Icon, initials, inStay, Skeleton, stage, STAGE_BG, STAGE_ICON, STAGES, useLoad } from './ui'
 
 type Room = { id: string; occupancy: string; condition: string; task_status: string | null; to_inspect: boolean }
 type Linen = { linen_type: string; current_stock_clean: number; needed: number }
@@ -29,7 +29,7 @@ function Panel({ title, link, onLink, children }: { title: string; link?: string
 }
 
 /** The manager's first page. Every number comes from the same lists as the other sections; nothing is made up. */
-export default function Overview({ data, error, go }: { data: { rooms: Room[] } | null; error: string; go: (key: string) => void }) {
+export default function Overview({ data, error, go }: { data: { rooms: Room[] } | null; error: string; go: (key: string, show?: string) => void }) {
   const { t } = useTranslation()
   const repairs = useLoad<unknown[]>('/repairs')
   const fixed = useLoad<unknown[]>('/repairs/fixed')
@@ -40,7 +40,7 @@ export default function Overview({ data, error, go }: { data: { rooms: Room[] } 
   if (!data) return failed ? <Alert text={failed} /> : <Skeleton n={4} />
 
   const { rooms } = data
-  const staying = (o: string) => rooms.filter((r) => r.occupancy === o).length
+  const staying = (o: string) => rooms.filter(inStay(o)).length
   const n = Object.fromEntries(STAGES.map((s) => [s, rooms.filter((r) => stage(r) === s).length])) as Record<(typeof STAGES)[number], number>
   const open = rooms.length - n.out
   const pct = (part: number, all: number) => t('dash.percent', { n: all ? Math.round((100 * part) / all) : 0 })
@@ -50,9 +50,9 @@ export default function Overview({ data, error, go }: { data: { rooms: Room[] } 
   const show = (k: string, unit = false) => { const v = num?.[k]?.value; return v == null ? t('report.empty') : unit ? t('dash.minutes', { n: v }) : v }
 
   const cards = [
-    { key: 'stay', icon: 'rooms', n: staying('occupied'), tint: 'bg-emerald-100 text-emerald-800', to: 'rooms' },
-    { key: 'departures', icon: 'out', n: staying('due_out'), tint: 'bg-orange-100 text-orange-800', to: 'rooms' },
-    { key: 'arrivals', icon: 'in', n: staying('arrival_today'), tint: 'bg-sky-100 text-sky-800', to: 'rooms' },
+    { key: 'stay', icon: 'rooms', n: staying('occupied'), tint: 'bg-emerald-100 text-emerald-800', to: 'rooms', show: 'occupied' },
+    { key: 'departures', icon: 'out', n: staying('due_out'), tint: 'bg-orange-100 text-orange-800', to: 'rooms', show: 'due_out' },
+    { key: 'arrivals', icon: 'in', n: staying('arrival_today'), tint: 'bg-sky-100 text-sky-800', to: 'rooms', show: 'arrival_today' },
     { key: 'out', icon: 'repairs', n: n.out, tint: 'bg-rose-100 text-rose-800', to: 'repairs' },
   ]
 
@@ -69,7 +69,7 @@ export default function Overview({ data, error, go }: { data: { rooms: Room[] } 
                 <p className="font-display text-3xl font-extrabold text-slate-900">{c.n}</p>
               </div>
             </div>
-            <button className="mt-3 min-h-12 w-full cursor-pointer border-t border-slate-200 pt-2 text-left text-sm font-semibold text-brand-700 hover:underline" onClick={() => go(c.to)}
+            <button className="mt-3 min-h-12 w-full cursor-pointer border-t border-slate-200 pt-2 text-left text-sm font-semibold text-brand-700 hover:underline" onClick={() => go(c.to, c.show)}
               aria-label={`${t(`dash.${c.key}`)}: ${t(c.to === 'rooms' ? 'dash.viewRooms' : 'dash.viewIssues')}`}>
               {t(c.to === 'rooms' ? 'dash.viewRooms' : 'dash.viewIssues')} <span aria-hidden>→</span>
             </button>

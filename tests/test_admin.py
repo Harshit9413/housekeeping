@@ -191,6 +191,23 @@ def test_a_weak_new_password_is_refused_and_the_old_one_stays(hotel):  # noqa: F
         auth.strong(pw)  # good ones pass
 
 
+def test_the_same_password_is_no_new_password(hotel, capfd):  # noqa: F811
+    change = "/api/v1/auth/password"
+    for role in ("manager", "supervisor", "front_desk", "admin"):
+        cl = login(hotel[role])
+        r = cl.post(change, json={"current": PASSWORD, "new": PASSWORD})
+        assert (r.status_code, r.json()["code"]) == (400, "SAME_PASSWORD")
+        assert cl.get("/api/v1/auth/me").status_code == 200
+        login(hotel[role])  # the old password still works
+        # The current password comes first: a wrong one is the only thing it says.
+        for new in ("not-my-password", "password123", PASSWORD):
+            assert cl.post(change, json={"current": "not-my-password", "new": new}).json()["code"] == "WRONG_PASSWORD"
+    good = login(hotel["manager"])
+    assert good.post(change, json={"current": PASSWORD, "new": PASSWORD + "2"}).status_code == 204
+    out = "".join(capfd.readouterr())
+    assert PASSWORD not in out and "not-my-password" not in out
+
+
 def test_signup_waits_for_the_admin(hotel, monkeypatch):  # noqa: F811
     monkeypatch.setattr(auth, "NO_LOGIN", email(hotel["manager"]))  # which hotel the sign-up page belongs to
     mail, pw = f"new-{uuid.uuid4().hex[:8]}@example.test", "my-own-password"

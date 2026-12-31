@@ -103,6 +103,7 @@ test('found item: match, return asked, manager rejects, asked again, manager app
   await expect(card).toHaveCount(0)
   await page.getByRole('button', { name: 'Given back' }).click()
   await expect(page.getByRole('listitem').filter({ hasText: item })).toBeVisible()
+  await expect(page.getByRole('listitem').filter({ hasText: item }).locator('dl > div')).toHaveText(['Guest booking reference: BK-4471', /^Given back on: .*\d/, 'Return asked by: Front Desk A', 'Approved by: Manager A'])
   await shot(page, info, '3-manager-given-back')
   await logOut(page)
 

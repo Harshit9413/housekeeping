@@ -106,6 +106,7 @@
     "INVALID_LOGIN": "Wrong email or password. Check both and try again.",
     "WRONG_PASSWORD": "The current password is wrong. Try again.",
     "WEAK_PASSWORD": "This password is too easy to guess. Please choose a stronger one: mix letters and numbers, and do not use a common word like \"password123\".",
+    "SAME_PASSWORD": "Choose a password that is different from your current one.",
     "INVALID_PIN": "Wrong PIN. Try again.",
     "PIN_LOCKED": "Locked after wrong PINs. Try later or ask your supervisor.",
     "LOGIN_LOCKED": "Too many wrong tries. Wait 5 minutes and try again.",
@@ -272,7 +273,10 @@
     "floor": "Floor {{floor}}",
     "floorCount_one": "{{count}} room",
     "floorCount_other": "{{count}} rooms",
-    "arrivalsReady": "Ready for arriving guests: {{ready}} of {{total}} rooms"
+    "arrivalsReady": "Ready for arriving guests: {{ready}} of {{total}} rooms",
+    "no_stay": "No guests staying on",
+    "no_departures": "No check-outs left today",
+    "no_arrivals": "No check-ins today"
   },
   "desk": {
     "arrivals": "Arrivals waiting",
@@ -529,6 +533,10 @@
     "askItem": "Give back to a guest: {{item}}",
     "guest": "Guest booking reference",
     "guestItem": "Guest booking reference, for: {{item}}",
+    "backOn": "Given back on",
+    "askedBy": "Return asked by",
+    "approvedBy": "Approved by",
+    "notRecorded": "Not recorded",
     "idChecked": "I checked the guest's ID",
     "idCheckedItem": "I checked the guest's ID, for: {{item}}",
     "askGo": "Ask manager to approve",

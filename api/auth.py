@@ -280,8 +280,7 @@ def signup(body: SignupIn) -> dict:
 
 @router.post("/password", status_code=204)
 def change_password(body: PasswordIn, response: Response, me: Me = Depends(require(*WEB_ROLES))) -> None:
-    """Your own password. Ends your logins on every other device."""
-    strong(body.new)
+    """Your own password. Ends your logins on every other device. The current password is checked before anything is said about the new one."""
     with hotel_tx(me.hotel_id) as c:
         old = c.execute(text("SELECT password_hash FROM users WHERE id = :i FOR UPDATE"), {"i": me.user_id}).scalar()
         if recent(c, "login_failed", me.user_id) >= MAX_WRONG_PINS:
@@ -290,6 +289,9 @@ def change_password(body: PasswordIn, response: Response, me: Me = Depends(requi
             audit(c, me.hotel_id, "login_failed", me.user_id, {})
             c.commit()
             raise fail(400, "WRONG_PASSWORD", "The current password is wrong.")
+        if verify(old, body.new):
+            raise fail(400, "SAME_PASSWORD", "Choose a password that is different from your current one.")
+        strong(body.new)
         version = c.execute(
             text("""UPDATE users SET password_hash = :p, session_version = session_version + 1, updated_at = now(),
                     updated_by = :by WHERE id = :i RETURNING session_version"""),

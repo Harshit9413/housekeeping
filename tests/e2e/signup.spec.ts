@@ -46,6 +46,9 @@ test('management signs up, the admin approves, then they log in and change their
   await expect(page.getByText('Change my password')).toHaveCount(0) // only on the Profile page
   await openSection(page, 'Profile')
   await page.getByLabel('Current password').fill('first-password')
+  await page.getByLabel('New password').fill('first-password')
+  await page.getByRole('button', { name: 'Change password', exact: true }).click()
+  await expect(page.getByText('Choose a password that is different from your current one.')).toBeVisible()
   await page.getByLabel('New password').fill('second-password')
   await page.getByRole('button', { name: 'Change password', exact: true }).click()
   await expect(page.getByText('Password changed.')).toBeVisible()

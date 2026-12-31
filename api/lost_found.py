@@ -128,9 +128,10 @@ def list_items(status: Literal["held", "returned", "disposed"] | None = None, pa
             "SELECT i.id, i.room_id, r.number, i.place, i.description, i.category, i.valuable, i.storage_place, i.hold_until, "
             "i.status, i.guest_ref, i.return_requested_at, i.id_checked, i.returned_at, i.disposed_at, i.created_at, "
             "EXISTS (SELECT 1 FROM photos p WHERE p.lost_item_id = i.id) AS has_photo, "
-            "i.return_requested_by = :me AS asked_by_me, ar.name = 'manager' AS asked_by_manager "
+            "i.return_requested_by = :me AS asked_by_me, ar.name = 'manager' AS asked_by_manager, "
+            "au.display_name AS return_requested_name, bu.display_name AS return_approved_name "  # none = not recorded, never guessed
             "FROM lost_items i LEFT JOIN rooms r ON r.id = i.room_id LEFT JOIN users au ON au.id::text = i.return_requested_by "
-            "LEFT JOIN roles ar ON ar.id = au.role_id "
+            "LEFT JOIN roles ar ON ar.id = au.role_id LEFT JOIN users bu ON bu.id::text = i.return_approved_by "
             "WHERE (CAST(:s AS text) IS NULL OR i.status = :s) AND (NOT :past OR i.hold_until <= now()) "
             "ORDER BY i.created_at DESC, i.id DESC LIMIT 500"), {"s": status, "past": past_hold, "me": str(me.user_id)}).mappings()  # fmt: skip
         # ponytail: LIMIT 500 and no paging; add paging when a hotel keeps more items than that

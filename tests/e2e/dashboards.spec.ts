@@ -28,6 +28,7 @@ test('dashboards: manager numbers → supervisor gives rooms → cleaner sees th
   await expect(manager.locator('[data-stage]')).toHaveCount(6)
   await manager.locator('[data-stat="stay"]').getByRole('button').click()
   await expect(manager.getByRole('heading', { name: 'All rooms' })).toBeVisible()
+  await manager.getByRole('button', { name: /^All \d/ }).click() // a guest who checks out leaves the "staying on" list
   for (const n of [first, second]) {
     const card = manager.getByRole('listitem').filter({ has: manager.getByText(`Room ${n}`, { exact: true }) })
     await card.getByRole('button', { name: `Guest checked out, room ${n}` }).click()
@@ -76,4 +77,42 @@ test('the four list pages show their numbers and fit the screen', async ({ page 
     for (const stat of await page.locator('[data-stat]').all()) await expect(stat).toContainText(/\d/)
     await shot(page, info, `page-${name.split(' ')[0].toLowerCase()}`)
   }
+})
+
+// Bug 34: each card's link shows exactly the rooms the card counts, also when there are none; refresh and Back keep it.
+test('dashboard cards open the rooms they count', async ({ page }, info) => {
+  // 2 staying on, 0 leaving, 1 coming; the rest is empty
+  let stays = ['occupied', 'occupied', 'arrival_today']
+  await page.route('**/api/v1/rooms', async (r) => {
+    const real = await (await r.fetch()).json()
+    await r.fulfill({ json: { ...real, rooms: real.rooms.map((x: object, i: number) => ({ ...x, occupancy: stays[i] ?? 'vacant' })) } })
+  })
+  await logIn(page, 'Manager A')
+  const cards = page.getByRole('main').getByRole('listitem').filter({ has: page.getByText(/^Room \d+$/) })
+  const chips = page.getByRole('group', { name: 'Show rooms' })
+  for (const [key, show, label, n, none] of [['stay', 'occupied', 'Guests staying on', 2, ''], ['departures', 'due_out', 'Check-outs left', 0, 'No check-outs left today'], ['arrivals', 'arrival_today', 'Check-ins today', 1, '']] as const) {
+    await openSection(page, 'Dashboard')
+    const card = page.locator(`[data-stat="${key}"]`)
+    await expect(card).toContainText(`${label}${n}`)
+    await card.getByRole('button').click()
+    for (const again of [async () => {}, () => page.reload(), async () => { await openSection(page, 'Lost and found'); await page.goBack() }]) {
+      await again()
+      await expect(page).toHaveURL(new RegExp(`/manager/rooms/?\\?show=${show}$`))
+      await expect(chips.locator('[aria-pressed="true"]')).toHaveText(`${label} (${n})`)
+      await expect(cards).toHaveCount(n)
+      if (none) await expect(page.getByText(none)).toBeVisible()
+    }
+    await shot(page, info, `5-${key}`)
+  }
+  stays = ['arrival_today', 'arrival_today', 'arrival_today'] // the 10-second update
+  await expect(cards).toHaveCount(3, { timeout: 15_000 })
+  await expect(chips.locator('[aria-pressed="true"]')).toHaveText('Check-ins today (3)')
+  await chips.getByRole('button', { name: /Dirty|Clean/ }).first().click()
+  await expect(page).toHaveURL(/show=(dirty|clean)$/)
+  await expect(chips.getByRole('button', { name: /Check-ins today/ })).toHaveCount(0)
+  await chips.getByRole('button', { name: /^All \d/ }).click()
+  await expect(page).toHaveURL(/\/manager\/rooms\/?$/)
+  await expect(cards.nth(3)).toBeVisible()
+  await page.goto('/manager/rooms/?show=castle') // nonsense in the address = all rooms
+  await expect(chips.locator('[aria-pressed="true"]')).toHaveText(/^All/)
 })

@@ -145,7 +145,7 @@ function Advice({ ai }: { ai: Ai }) {
   )
 }
 
-type Row = RoomFlags & Out & { id: string; number: string; floor: number; task_status: string | null }
+type Row = RoomFlags & Out & { occupancy: string; id: string; number: string; floor: number; task_status: string | null }
 const BLOCKED = ['out_of_order', 'out_of_service']
 /** What staff may change. Never Clean, Inspected or Ready: the server refuses those too (only agent #4 sets Ready). */
 function actions(r: Row) {
