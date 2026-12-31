@@ -1,9 +1,10 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Alert, Skeleton, useLoad } from './ui'
 
 type Report = {
   date: string
+  today: string
   time_zone: string
   numbers: Record<string, { value: number | null; formula: string }>
   maintenance: { name: string; repairs_fixed: number; avg_wait_minutes: number | null; avg_fix_minutes: number | null; good_work: number; sent_back: number }[]
@@ -11,20 +12,29 @@ type Report = {
     inspections_passed: number; pass_rate: number | null; rooms_per_hour: number | null }[]
 }
 
+const FIRST = '2000-01-01' // the server refuses older days
+
 /** Daily report for manager and supervisor. Every number shows how it is counted (no hidden scores). */
 export default function DailyReport() {
   const { t } = useTranslation()
-  const [date, setDate] = useState('') // empty: today in hotel time
+  const [today, setToday] = useState('') // on the hotel's clock, from the server
+  const [typed, setTyped] = useState('') // empty: today
+  const [date, setDate] = useState('') // the last allowed day: only this one is asked from the server
+  const wrong = typed > today ? 'errors.FUTURE_DATE' : typed && typed < FIRST ? 'errors.BAD_INPUT' : ''
+  useEffect(() => { if (!wrong) setDate(typed) }, [typed, wrong])
   const { data: shown, error } = useLoad<Report>(`/reports/daily${date ? `?date=${date}` : ''}`, 60_000)
+  useEffect(() => { if (shown) setToday(shown.today) }, [shown])
   const n = (v: number | null) => v ?? t('report.empty')
   return (
     <section className="space-y-4">
       <h2 className="heading text-2xl font-extrabold">{t('report.title')}</h2>
       <label className="block w-fit">{t('report.date')}
-        <input type="date" className="field" value={date || shown?.date || ''} onChange={(e) => setDate(e.target.value)} /></label>
-      <Alert text={error} />
-      {!shown && !error && <Skeleton />}
-      {shown && <>
+        <input type="date" className="field" min={FIRST} max={today} disabled={!today} value={typed || today} onChange={(e) => setTyped(e.target.value)}
+               aria-invalid={!!wrong} aria-describedby={wrong ? 'day-error' : undefined} /></label>
+      {wrong && <p id="day-error" role="alert" className="font-semibold text-red-800">⚠ {t(wrong)}</p>}
+      {!wrong && <Alert text={error} />}
+      {!wrong && !shown && !error && <Skeleton />}
+      {!wrong && shown && <>
         <p className="text-sm text-stone-600">{t('report.timeZone', { zone: shown.time_zone })}</p>
         <dl className="stagger grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
           {Object.entries(shown.numbers).map(([k, { value, formula }]) => (
@@ -79,7 +89,7 @@ export default function DailyReport() {
           <p className="text-sm text-stone-600">{t('report.maintenanceHow')}</p>
         </>}
       </>}
-      <Week date={date} />
+      {!wrong && <Week date={date} />}
     </section>
   )
 }

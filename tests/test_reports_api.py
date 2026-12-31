@@ -1,8 +1,11 @@
 """Daily report on real PostgreSQL: real Start / Finish / Pass / Fail / Ready events, then moved to fixed hotel-clock
 times so every number can be checked by hand. Roles, hotel walls and the hotel's time zone. Fake data only."""
 
+import datetime
 import uuid
+from zoneinfo import ZoneInfo
 
+import pytest
 from sqlalchemy import text
 
 from tests.conftest import owner
@@ -146,6 +149,30 @@ def test_roles_and_bad_input(h):
     assert login(h["manager"]).get(f"{API}/reports/week", params={"date": "2000-01-01"}).status_code == 200
     r = login(h["supervisor"]).get(f"{API}/reports/daily")  # no date: today, hotel time
     assert r.status_code == 200 and r.json()["time_zone"] == TZ
+
+
+@pytest.mark.parametrize("hour", [0, 12, 23])  # just after midnight, midday, just before midnight on the hotel's clock
+def test_a_day_after_the_hotels_today_is_refused(h, hour):
+    """The hotel's clock decides what is a future day: in most zones the UTC date is another day around midnight."""
+    now = datetime.datetime.now(datetime.UTC)
+    tz = next(z for n in range(-14, 13) if now.astimezone(ZoneInfo(z := f"Etc/GMT{n:+d}")).hour == hour)
+    with owner().begin() as c:
+        c.execute(text("UPDATE hotels SET time_zone = :z WHERE id = :h"), {"z": tz, "h": h["id"]})
+    today = now.astimezone(ZoneInfo(tz)).date()
+    day = datetime.timedelta(days=1)
+    for role in ("manager", "supervisor"):
+        for path in ("daily", "week"):
+            ask = lambda d: login(h[role]).get(f"{API}/reports/{path}", params={"date": str(d)})  # noqa: B023, E731
+            for d in (today, today - day):
+                r = ask(d)
+                assert r.status_code == 200, (role, path, d)
+                last = r.json() if path == "daily" else r.json()[-1]
+                assert last["date"] == str(d) and last["today"] == str(today)
+            for d in (today + day, today + 400 * day, "9999-12-31"):
+                r = ask(d)
+                assert (r.status_code, r.json()["code"], r.json()["message"]) == (400, "FUTURE_DATE", "Choose today or an earlier date."), (role, path, d)
+    r = report(h["manager"], "")  # an empty date
+    assert r.status_code == 400 and r.json()["code"] == "BAD_INPUT"
 
 
 def test_week_is_seven_daily_reports(h):

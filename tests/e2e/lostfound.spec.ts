@@ -134,6 +134,52 @@ test('daily report: numbers with their formula, per cleaner, another day', async
   await expect(page.getByRole('definition').filter({ hasText: /^(0|—)$/ }).first()).toBeVisible()
 })
 
+for (const person of ['Manager A', 'Supervisor A']) test(`daily report: a future day shows one message and asks nothing (${person})`, async ({ page }, info) => {
+  const asked: string[] = []
+  let today = '' // set below: the hotel's clock passes midnight
+  await page.route('**/api/v1/reports/**', async (r) => {
+    asked.push(r.request().url())
+    const res = await r.fetch(), body = await res.json()
+    if (today) for (const d of [body].flat()) d.today = today
+    await r.fulfill({ response: res, json: body })
+  })
+  await page.clock.install()
+  await logIn(page, person)
+  await openSection(page, 'Daily report')
+  const field = page.getByLabel('Day', { exact: true }), message = page.getByText('Choose today or an earlier date.'), week = page.getByRole('heading', { name: 'Last 7 days' })
+  await expect(field).toBeEnabled({ timeout: 15_000 })
+  const now = await field.inputValue()
+  const day = (n: number) => new Date(Date.parse(now) + n * 86_400_000).toISOString().slice(0, 10)
+  await expect(field).toHaveAttribute('max', now)
+  await field.fill(day(-1))
+  await expect.poll(() => asked.filter((u) => u.endsWith(day(-1))).length).toBe(2) // the day and its week
+  for (const d of [day(1), '2027-02-10', '2099-12-31']) {
+    await field.fill(d)
+    await expect(message).toHaveCount(1)
+    await expect(field).toHaveAccessibleDescription(/Choose today or an earlier date/)
+    await expect(page.locator('main').getByRole('alert')).toHaveCount(1)
+    await expect(page.getByText('not in the right form')).toHaveCount(0)
+    await expect(week).toHaveCount(0)
+    expect(asked.filter((u) => u.includes(d))).toEqual([])
+  }
+  await noSeriousAxe(page)
+  await shot(page, info, `future-day-${person.replace(' ', '-')}`)
+  await field.fill('') // empty: today again
+  await expect(field).toHaveValue(now)
+  await expect(message).toHaveCount(0)
+  await expect(week).toBeVisible()
+  // Midnight passes while tomorrow is typed: the next refresh knows the new day and the field allows it.
+  await field.fill(day(1))
+  await expect(message).toHaveCount(1)
+  today = day(1)
+  await page.route(`**/api/v1/reports/**date=${today}`, (r) => r.fallback({ url: r.request().url().replace(today, now) })) // the real server's day has not changed
+  await page.clock.fastForward(61_000)
+  await expect(message).toHaveCount(0)
+  await expect(field).toHaveAttribute('max', today)
+  await expect(week).toBeVisible()
+  await page.unrouteAll({ behavior: 'ignoreErrors' }) // a refresh may still be running
+})
+
 // Own rooms (occupied in the seed, not used by any other spec), one per screen size.
 const ROOM = { desktop: '205', phone: '206' }
 

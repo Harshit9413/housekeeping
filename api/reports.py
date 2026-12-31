@@ -15,9 +15,9 @@ from db import hotel_tx
 
 router = APIRouter(prefix="/api/v1")
 
-WINDOW = ("SELECT day, tz, day::timestamp AT TIME ZONE tz AS a, (day + 1)::timestamp AT TIME ZONE tz AS b FROM "
-          "(SELECT coalesce(CAST(:d AS date), (now() AT TIME ZONE time_zone)::date) AS day, time_zone AS tz "
-          "FROM hotels WHERE id = :h) x")  # fmt: skip
+WINDOW = ("SELECT day, tz, today, day::timestamp AT TIME ZONE tz AS a, (day + 1)::timestamp AT TIME ZONE tz AS b FROM "
+          "(SELECT coalesce(CAST(:d AS date), today) AS day, today, tz FROM "
+          "(SELECT (now() AT TIME ZONE time_zone)::date AS today, time_zone AS tz FROM hotels WHERE id = :h) t) x")  # fmt: skip
 IN_DAY = "e.hotel_id = :h AND e.created_at >= :a AND e.created_at < :b"
 # The newest event of a kind for the same task (or room) at or before event e.
 NEWEST = ("SELECT {col} FROM events_outbox o WHERE o.hotel_id = e.hotel_id AND o.event_name = '{name}' "
@@ -119,6 +119,7 @@ class FixerRow(BaseModel):
 
 class DailyReport(BaseModel):
     date: datetime.date
+    today: datetime.date  # on the hotel's clock: the last day the screen lets you choose
     time_zone: str
     numbers: dict[str, Num]
     cleaners: list[CleanerRow]
@@ -133,15 +134,22 @@ def pct(part, whole):
     return None if not whole else round(100 * part / whole, 1)
 
 
-def asked_day(date: datetime.date | None = None) -> datetime.date | None:
-    """One day past the UTC date is still "today" for a hotel in the east."""
-    if date and not datetime.date(2000, 1, 1) <= date <= datetime.datetime.now(datetime.UTC).date() + datetime.timedelta(days=1):
+READER = Depends(require("manager", "supervisor"))
+
+
+def asked_day(date: datetime.date | None = None, me: Me = READER) -> datetime.date | None:
+    """From the year 2000 until today on the hotel's clock."""
+    if date and date < datetime.date(2000, 1, 1):
         raise fail(400, "BAD_INPUT", "Choose a day from the year 2000 until today.")
+    if date:
+        with hotel_tx(me.hotel_id) as c:
+            if date > c.execute(text(WINDOW), {"h": me.hotel_id, "d": None}).one().today:
+                raise fail(400, "FUTURE_DATE", "Choose today or an earlier date.")
     return date
 
 
 @router.get("/reports/daily")
-def daily(date: datetime.date | None = Depends(asked_day), me: Me = Depends(require("manager", "supervisor"))) -> DailyReport:
+def daily(date: datetime.date | None = Depends(asked_day), me: Me = READER) -> DailyReport:
     with hotel_tx(me.hotel_id) as c:
         w = c.execute(text(WINDOW), {"h": me.hotel_id, "d": date}).one()
         p = {"h": me.hotel_id, "a": w.a, "b": w.b}
@@ -185,11 +193,11 @@ def daily(date: datetime.date | None = Depends(asked_day), me: Me = Depends(requ
                            rooms_per_hour=None if not r.mins else round(60 * r.timed / float(r.mins), 1)) for r in people]  # fmt: skip
     maintenance = [FixerRow(name=f.name, repairs_fixed=f.fixed, avg_wait_minutes=avg(f.wait, f.waited),
                             avg_fix_minutes=avg(f.mins, f.timed), good_work=f.good, sent_back=f.sent_back) for f in fixers]  # fmt: skip
-    return DailyReport(date=w.day, time_zone=w.tz, numbers=numbers, cleaners=cleaners, maintenance=maintenance)
+    return DailyReport(date=w.day, today=w.today, time_zone=w.tz, numbers=numbers, cleaners=cleaners, maintenance=maintenance)
 
 
 @router.get("/reports/week")
-def week(date: datetime.date | None = Depends(asked_day), me: Me = Depends(require("manager", "supervisor"))) -> list[DailyReport]:
+def week(date: datetime.date | None = Depends(asked_day), me: Me = READER) -> list[DailyReport]:
     """The 7 hotel days ending on date (default today), oldest first: the daily report once per day."""
     last = daily(date, me).date
     return [daily(last - datetime.timedelta(days=i), me) for i in range(6, -1, -1)]
