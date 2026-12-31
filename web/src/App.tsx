@@ -31,10 +31,9 @@ export default function App() {
   const [at] = usePath()
   const signup = at === 'signup'
   const [hotel, setHotel] = useState(phoneHotel) // opened with the staff phone link
-  // Someone logged in never sees the login on the main address or /login: RoleHome opens their start page.
-  // Only "Log in as someone else" (/login?other, on another role's page) shows it to them.
+  // Someone logged in: the main address opens their start page (RoleHome), /login always shows the login, to log in as someone else.
   const atLogin = (at === undefined || at === 'login') && !phoneHotel()
-  const other = !!me && atLogin && new URLSearchParams(location.search).has('other')
+  const other = !!me && atLogin && at === 'login'
   useEffect(() => { if (me) { setWho(undefined); setEmail(false) } }, [at]) // eslint-disable-line react-hooks/exhaustive-deps
   /** Opens the page asked for before the login (`next`, only one of this role's pages), or the start page. */
   const loggedIn = (is: Me) => {

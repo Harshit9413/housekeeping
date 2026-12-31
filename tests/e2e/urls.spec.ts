@@ -72,8 +72,6 @@ test('after the login you get the page you asked for, but only one of your own',
   await expect(page).toHaveURL('/manager/linen')
   await expect(page.getByRole('navigation', { name: 'Sections' }).getByRole('button', { name: 'Linen' })).toHaveAttribute('aria-pressed', 'true')
   for (const next of ['//example.com', 'https://example.com/manager', '/hotel', '/admin/users', '/manager/nothing-here', '/manager/../hotel']) {
-    await page.context().clearCookies() // someone logged in would not get the login at all
-    await page.evaluate(() => sessionStorage.clear())
     await page.goto(`/login?next=${encodeURIComponent(next)}`)
     await typeLogin(page, 'Manager A')
     await expect(page, next).toHaveURL('/manager')
@@ -87,8 +85,7 @@ test('the main address is the staff login; the hotel website stays on /hotel', a
   await expect(loginForm(page)).toBeFocused()
   await typeLogin(page, 'Admin A')
   await expect(page).toHaveURL('/admin')
-  await page.goto('/front-desk') // logged in as Admin, log in as someone else: that person's page opens
-  await page.getByRole('button', { name: 'Log in as someone else' }).click()
+  await page.goto('/login') // logged in as Admin, log in as someone else: that person's page opens
   await expect(loginForm(page)).toBeFocused()
   await typeLogin(page, 'Front Desk A')
   await expect(page).toHaveURL('/front-desk')
@@ -104,7 +101,7 @@ test('the main address is the staff login; the hotel website stays on /hotel', a
 })
 
 for (const [person, role] of [['Front Desk A', 'front-desk'], ['Manager A', 'manager'], ['Supervisor A', 'supervisor'], ['Admin A', 'admin'], ['Cleaner A1', 'cleaner'], ['Maintenance A1', 'maintenance']]) {
-  test(`/ and /login open the start page of ${person} while logged in`, async ({ page, context }) => {
+  test(`logged in as ${person}: / opens the start page, /login the login`, async ({ page, context }) => {
     test.setTimeout(90_000)
     const hello = (p: Page) => p.getByRole('heading', { name: `Hello, ${person}` })
     // The names screen (as on the demo hotel): it must not be seen, not even for a moment.
@@ -116,13 +113,21 @@ for (const [person, role] of [['Front Desk A', 'front-desk'], ['Manager A', 'man
     await expect(hello(page)).toBeVisible()
     await context.route('**/api/v1/auth/people', (r) => r.fulfill({ json: [{ user_id: 'u1', display_name: 'Cleaner A1', role: 'staff' }] }))
     const tab = await context.newPage() // a new tab of the same browser: the browser's newest login
-    for (const p of [page, tab]) for (const path of ['/', '/login', '/login?next=/nothing-here']) {
-      await p.goto(path)
+    for (const p of [page, tab]) {
+      await p.goto('/')
       await expect(hello(p)).toBeVisible()
       await expect(p).toHaveURL(`/${role}`)
-      expect(await p.evaluate(() => (window as unknown as { sawLogin?: boolean }).sawLogin ?? false), path).toBe(false)
+      expect(await p.evaluate(() => (window as unknown as { sawLogin?: boolean }).sawLogin ?? false)).toBe(false)
     }
     await context.unroute('**/api/v1/auth/people')
+    for (const p of [page, tab]) {
+      await p.goto('/login')
+      await expect(loginForm(p)).toBeVisible()
+      await expect(p).toHaveURL('/login')
+      await expect(p.locator('[data-role]')).toHaveCount(0) // nothing of the role's screen
+      await p.goto(`/${role}`) // still logged in
+      await expect(hello(p)).toBeVisible()
+    }
     await logOut(page)
     for (const p of [page, tab]) for (const path of ['/', '/login']) {
       await p.goto(path)

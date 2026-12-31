@@ -22,7 +22,7 @@ export default function RoleHome({ me, onLogout }: { me: Me; onLogout: () => voi
   const Screen = SCREENS[me.role]
   const h1 = useRef<HTMLHeadingElement>(null)
   useEffect(() => h1.current?.focus(), [])
-  // From the main address, /login, the phone link or /signup: go to the start page.
+  // From the main address, the phone link or /signup: go to the start page.
   // Another role's address stays and says so. The server checks every request anyway.
   const [at] = usePath()
   const mine = ROLE_PATH[me.role]
@@ -70,7 +70,7 @@ export default function RoleHome({ me, onLogout }: { me: Me; onLogout: () => voi
           <h2 className="heading text-2xl font-extrabold">{t('home.notMine')}</h2>
           <p>{t('home.notMineText', { role: t(`roles.${me.role}`) })}</p>
           <button className="btn btn-primary" onClick={() => history.pushState(null, '', `/${mine}`)}>{t('home.toMine')}</button>
-          <button className="btn btn-ghost" onClick={() => history.pushState(null, '', `/login?other&next=${encodeURIComponent(location.pathname)}`)}>{t('home.otherLogin')}</button>
+          <button className="btn btn-ghost" onClick={() => history.pushState(null, '', `/login?next=${encodeURIComponent(location.pathname)}`)}>{t('home.otherLogin')}</button>
         </div>
       ) : Screen ? <Logout value={logout}><Screen /></Logout> : <p className="card">{t('home.empty')}</p>}
       {error && (
