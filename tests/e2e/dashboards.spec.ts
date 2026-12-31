@@ -25,7 +25,7 @@ test('dashboards: manager numbers → supervisor gives rooms → cleaner sees th
   // 1. Manager: the dashboard opens first; its link opens the room list, where two guests check out.
   const manager = await tab('Manager A')
   await expect(manager.locator('[data-stat="stay"]')).toContainText(/\d+/)
-  await expect(manager.locator('[data-stage]')).toHaveCount(5)
+  await expect(manager.locator('[data-stage]')).toHaveCount(6)
   await manager.locator('[data-stat="stay"]').getByRole('button').click()
   await expect(manager.getByRole('heading', { name: 'All rooms' })).toBeVisible()
   for (const n of [first, second]) {

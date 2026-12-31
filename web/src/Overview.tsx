@@ -2,7 +2,7 @@ import { type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Alert, Icon, initials, Skeleton, stage, STAGE_BG, STAGE_ICON, STAGES, useLoad } from './ui'
 
-type Room = { id: string; occupancy: string; condition: string; task_status: string | null }
+type Room = { id: string; occupancy: string; condition: string; task_status: string | null; to_inspect: boolean }
 type Linen = { linen_type: string; current_stock_clean: number; needed: number }
 type Numbers = Record<string, { value: number | null; formula: string }>
 type Person = { name: string; cleanings_finished: number; avg_cleaning_minutes: number | null; inspections_passed: number; inspections_failed: number }

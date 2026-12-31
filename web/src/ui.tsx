@@ -341,7 +341,7 @@ export function Empty({ scene, title, text }: { scene: SceneName; title: string;
 }
 
 /** Under the main status: the cleaning status an Out of service room keeps, and a warning when guests have booked it. */
-export type Out = { condition: string; cleaning: string | null; booked: number }
+export type Out = { condition: string; cleaning: string | null; booked: number; to_inspect: boolean }
 export function OutNote({ room }: { room: Out }) {
   const { t } = useTranslation()
   if (!room.condition.startsWith('out_of')) return null
@@ -358,16 +358,17 @@ export function OutChip({ out }: { out: boolean }) {
   return out ? <p className={`w-fit rounded-full px-2.5 text-sm font-semibold ${CHIP.out_of_service}`}><span aria-hidden>{ICON.out_of_service}</span> {t('condition.out_of_service')}</p> : null
 }
 
-/** One simple step per room for the dashboards. "ready" only when the server says so (isReady). */
-export const STAGES = ['dirty', 'progress', 'clean', 'ready', 'out'] as const
+/** One simple step per room for the dashboards. "ready" (isReady) and "check" (the rooms in Rooms to inspect) only when the server says so. */
+export const STAGES = ['dirty', 'progress', 'check', 'clean', 'ready', 'out'] as const
 export type Stage = (typeof STAGES)[number]
-export const stage = (r: { task_status: string | null; condition: string }): Stage =>
+export const stage = (r: { task_status: string | null; condition: string; to_inspect: boolean }): Stage =>
   r.condition.startsWith('out_of') ? 'out'
     : isReady(r) ? 'ready'
       : r.task_status === 'cleaning' ? 'progress'
+        : r.to_inspect ? 'check'
         : ['clean', 'inspected'].includes(r.condition) ? 'clean' : 'dirty'
-export const STAGE_BG: Record<Stage, string> = { dirty: 'bg-rose-700', progress: 'bg-amber-700', clean: 'bg-sky-700', ready: 'bg-emerald-700', out: 'bg-stone-600' }
-export const STAGE_ICON: Record<Stage, string> = { dirty: '🧹', progress: '🫧', clean: '✨', ready: '✅', out: '🔧' }
+export const STAGE_BG: Record<Stage, string> = { dirty: 'bg-rose-700', progress: 'bg-amber-700', check: 'bg-violet-700', clean: 'bg-sky-700', ready: 'bg-emerald-700', out: 'bg-stone-600' }
+export const STAGE_ICON: Record<Stage, string> = { dirty: '🧹', progress: '🫧', check: '🔍', clean: '✨', ready: '✅', out: '🔧' }
 
 // "Asha Rao" -> AR; a numbered name ("Cleaner A1") -> A1, so two people never look the same.
 export const initials = (name: string) => {

@@ -818,7 +818,8 @@
   "stage": {
     "dirty": "Dirty",
     "progress": "Being cleaned",
-    "clean": "Clean, not checked",
+    "check": "Clean, not checked",
+    "clean": "Clean",
     "ready": "Ready",
     "out": "Out of service"
   },

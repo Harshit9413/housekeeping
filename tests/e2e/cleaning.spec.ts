@@ -64,6 +64,17 @@ async function inspect(page: Page, info: TestInfo, room: (typeof ROOM)['desktop'
   const button = page.getByRole('button', { name: `${pass ? 'Pass' : 'Fail'} room ${room.number}` })
   await expect(button).toBeVisible({ timeout: 15_000 })
   await shot(page, info, `${round}-supervisor-list`)
+  // The Room board says "Clean, not checked" for exactly the rooms in this list; a clean room with a guest in it is "Clean".
+  const listed = await page.getByRole('button', { name: /^Fail room / }).count()
+  await openSection(page, 'Room board')
+  await expect(page.locator(`[data-tile="${room.number}"]`)).toContainText('Clean, not checked')
+  await expect(page.locator('[data-tile]').filter({ hasText: 'Clean, not checked' })).toHaveCount(listed)
+  await expect(page.locator('[data-tile][title^="Occupied"]').filter({ hasText: 'Clean, not checked' })).toHaveCount(0)
+  await expect(page.locator('[data-tile][title^="Occupied"]').filter({ hasText: /Clean$|Clean(?!,)/ }).first()).toBeVisible()
+  const legend = page.getByRole('list', { name: 'Colours' }).getByRole('listitem')
+  await expect(legend.filter({ hasText: 'Clean, not checked' })).toHaveText(new RegExp(`Clean, not checked ${listed}$`))
+  await shot(page, info, `${round}-supervisor-board`)
+  await openSection(page, 'Rooms to inspect')
   await button.click()
   await expect(said(page)).toContainText(`Room ${room.number} ${pass ? 'passed' : 'failed'}`)
   await expect(said(page)).toBeFocused() // ISS-045: focus goes to the result, not lost
@@ -78,8 +89,14 @@ test('checkout → clean → fail → clean again → pass → ready', async ({ 
 
   // 1. Manager: all rooms with counts, then "Guest checked out".
   await logIn(page, 'Manager A')
+  const stage = async (s: string) => { const n = page.locator(`[data-stage="${s}"] b`); await expect(n).toHaveText(/^\d+$/); return Number(await n.textContent()) }
+  const steps = await Promise.all(['dirty', 'progress', 'check', 'clean', 'ready', 'out'].map(stage))
+  await expect(page.locator('[data-stage="check"]')).toContainText('Clean, not checked')
+  expect(steps[3]).toBeGreaterThan(0) // clean rooms with a guest have their own line
+  await shot(page, info, '0-manager-dashboard')
   await openSection(page, 'All rooms')
   await expect(page.getByRole('heading', { name: 'All rooms' })).toBeVisible()
+  await expect(page.getByRole('group', { name: 'Show rooms' }).getByRole('button', { name: `All ${steps.reduce((a, b) => a + b)}` })).toBeVisible() // every room is counted once
   await expect(page.getByRole('heading', { name: 'Floor 1', exact: true })).toBeVisible()
   await expect(page.getByText(/Ready for arriving guests: \d+ of \d+ rooms/)).toBeVisible()
   await expect(card).toContainText('Occupied · Clean')

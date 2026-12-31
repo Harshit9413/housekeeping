@@ -17,6 +17,7 @@ from sqlalchemy import text
 
 from db.rooms import ARRIVAL
 from db.rooms import OUT as BLOCKED
+from db.rooms import STAY_DONE
 
 TODAY = "(SELECT (now() AT TIME ZONE time_zone)::date FROM hotels WHERE id = :h)"
 # The guest said no: wait until a cleaner or supervisor clears it. Green counts only on its own hotel day.
@@ -26,10 +27,10 @@ WHY_HELD = {"dnd": "guest asked: do not disturb", "refused_service": "guest refu
 ON_SHIFT = (f"s.is_active AND EXISTS (SELECT 1 FROM shifts sh WHERE sh.hotel_id = :h AND sh.staff_id = s.id "
             f"AND sh.shift_date = {TODAY} AND sh.status <> 'absent')")  # fmt: skip
 # Every cleaner on shift today with their count of rooms; the supervisor's own moves (api/tasks.py) use the same numbers.
-# n = the cleaner's open tasks (even ones left from yesterday) + tasks they finished today.
+# n = the cleaner's open tasks (even ones left from yesterday) + tasks they finished today. Cleaned with the guest in = finished.
 LOAD = ("SELECT s.id, s.display_name AS name, s.max_credits_per_shift AS lim, "
         "(SELECT count(*) FROM tasks t WHERE t.hotel_id = :h AND t.staff_id = s.id "
-        f"AND (t.status <> 'ready' OR (t.updated_at AT TIME ZONE (SELECT time_zone FROM hotels WHERE id = :h))::date = {TODAY})) AS n "
+        f"AND ((t.status <> 'ready' AND NOT EXISTS (SELECT 1 FROM rooms r WHERE r.hotel_id = t.hotel_id AND r.id = t.room_id AND {STAY_DONE})) OR (t.updated_at AT TIME ZONE (SELECT time_zone FROM hotels WHERE id = :h))::date = {TODAY})) AS n "
         f"FROM staff s WHERE s.hotel_id = :h AND s.staff_kind = 'cleaner' AND {ON_SHIFT}")  # fmt: skip
 FREEST = text(f"SELECT id, n, lim FROM ({LOAD}) x WHERE n < lim ORDER BY n, id LIMIT 1")
 

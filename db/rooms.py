@@ -23,6 +23,15 @@ BY_HAND = "r.condition IN ('out_of_order', 'out_of_service')"
 OUT = (f"({BY_HAND} OR EXISTS (SELECT 1 FROM repairs br WHERE br.hotel_id = r.hotel_id AND br.room_id = r.id "
        "AND br.blocks_room AND br.fixed_at IS NULL))")
 STATUS = f"CASE WHEN {OUT} AND NOT {BY_HAND} THEN 'out_of_service' ELSE r.condition END"  # the main status on every staff screen
+# No inspection while a guest is staying (owner's rule, bug 23). r = the room, t = its newest task.
+GUEST_IN = "r.occupancy IN ('occupied', 'due_out')"
+# Rooms to inspect, and "Clean, not checked" on the Room board and the Dashboard: finished by a cleaner, waiting for a Pass or
+# Fail; or passed but still Not ready (ISS-046, only a Fail is left).
+TO_INSPECT = (f"(NOT {GUEST_IN} AND NOT {OUT} AND ((r.condition = 'clean' AND t.status <> 'ready') OR (r.condition = 'inspected' AND t.status = 'not_ready')) "
+              "AND EXISTS (SELECT 1 FROM events_outbox fe WHERE fe.hotel_id = t.hotel_id AND fe.event_name = 'cleaning_done' AND fe.payload->>'task_id' = t.id::text))")
+# Cleaned with the guest in: nobody inspects it, so nothing is waiting any more. The task itself stays Not ready (only agent #4 sets
+# Ready, after a Pass) and is used again by the next cleaning or the checkout.
+STAY_DONE = f"({GUEST_IN} AND r.condition IN ('clean', 'inspected') AND t.status = 'not_ready')"
 FIELDS = {"occupancy", "condition", "dnd", "refused_service", "make_up_room", "late_checkout", "early_arrival", "vip", "arrival_at", "green_on"}
 
 

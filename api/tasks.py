@@ -24,7 +24,7 @@ from db.events import add_event
 from db.jobs import add_job
 from db.models import MINIBAR_ITEMS
 from db.photos import SLOTS, current_photos
-from db.rooms import ARRIVAL, BY_HAND, OCCUPANCY, OUT, STATUS
+from db.rooms import ARRIVAL, BY_HAND, OCCUPANCY, OUT, STATUS, STAY_DONE, TO_INSPECT
 from worker.agents import a02_priority
 from worker.agents.a01_assignment import BLOCKED, HELD, LOAD, TODAY
 
@@ -166,12 +166,11 @@ AI = "(SELECT a.output FROM agent_runs a WHERE a.hotel_id = t.hotel_id AND a.age
 
 @router.get("/inspections")
 def to_inspect(me: Me = Depends(require(*INSPECTORS))) -> list[dict]:
-    """S-03: rooms waiting for Pass or Fail (Clean, task open), and rooms passed but still Not ready (Fail only, ISS-046)."""
+    """S-03: rooms waiting for Pass or Fail, by the rule the Room board and the Dashboard count with (db.rooms.TO_INSPECT)."""
     with hotel_tx(me.hotel_id) as c:
         rows = c.execute(text(f"SELECT t.id, t.priority_reason, {ROOM}, s.display_name AS cleaner, "
                               f"r.condition = 'inspected' AS passed, d.photos, {AI} AS ai FROM tasks t {JOIN}CROSS JOIN LATERAL ({LAST_DONE}) d "
-                              f"WHERE {NEWEST} AND ((r.condition = 'clean' AND t.status <> 'ready') "
-                              f"OR (r.condition = 'inspected' AND t.status = 'not_ready')) {ORDER}")).mappings()  # fmt: skip
+                              f"WHERE {NEWEST} AND {TO_INSPECT} {ORDER}")).mappings()  # fmt: skip
         return [dict(r) for r in rows]
 
 
@@ -229,11 +228,13 @@ RUSH_REASONS = ("guest_waiting", "early_arrival", "vip_arrival")  # a pick list,
 def rooms(me: Me = Depends(require("manager", "supervisor", "front_desk"))) -> dict:
     """M-01 and F-01: every room with its newest task (open, or Ready from #4), a code-only ready time, the next guest's
     arrival time and "late" (that guest would wait), and how many rooms are in each condition. condition = the main status (Out of service first);
-    cleaning = the cleaning status kept under a repair, null when the room was closed by hand. The front desk never sees who cleans (PERMISSIONS: no staff data for front desk)."""
+    cleaning = the cleaning status kept under a repair, null when the room was closed by hand. task_status is null when nothing is waiting,
+    also after a cleaning with the guest in. The front desk never sees who cleans (PERMISSIONS: no staff data for front desk)."""
     with hotel_tx(me.hotel_id) as c:
         rows = [dict(r) for r in c.execute(text(
             f"SELECT r.id, {ROOM}, {OCCUPANCY} AS occupancy, {STATUS} AS condition, CASE WHEN NOT {BY_HAND} THEN r.condition END AS cleaning, "
-            f"{NEEDS_CLEANER} AS needs_cleaner, {BOOKED} AS booked, t.id AS task_id, t.status AS task_status, t.staff_id, s.display_name AS cleaner, "
+            f"{NEEDS_CLEANER} AS needs_cleaner, {BOOKED} AS booked, coalesce({TO_INSPECT}, false) AS to_inspect, t.id AS task_id, "
+            f"CASE WHEN NOT {STAY_DONE} THEN t.status END AS task_status, t.staff_id, s.display_name AS cleaner, "
             f"q.n * {MINUTES_PER_ROOM} AS ready_in_minutes, coalesce(t.priority = 0 AND t.status <> 'ready', false) AS rushed, "
             f"{ARRIVAL} AS arrival_at, coalesce(t.status IS DISTINCT FROM 'ready' AND NOT (t.id IS NULL AND r.condition = 'inspected') "
             f"AND now() + interval '1 minute' * "
@@ -367,7 +368,7 @@ def change(room_id: uuid.UUID, body: ChangeIn, me: Me = Depends(require(*INSPECT
     (Dirty, then agents #2 and #1 make and give out a cleaning task)."""
     with hotel_tx(me.hotel_id) as c:
         r = c.execute(text("SELECT r.id, r.condition, r.version, EXISTS (SELECT 1 FROM tasks t WHERE t.hotel_id = r.hotel_id "
-                           "AND t.room_id = r.id AND t.status <> 'ready') AS open FROM rooms r WHERE r.id = :r FOR UPDATE OF r"),
+                           f"AND t.room_id = r.id AND t.status <> 'ready' AND NOT {STAY_DONE}) AS open FROM rooms r WHERE r.id = :r FOR UPDATE OF r"),
                       {"r": room_id}).first()  # fmt: skip
         if r is None:
             raise fail(404, "NOT_FOUND", "Room not found.")
